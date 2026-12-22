@@ -129,8 +129,12 @@ func (f *fakeStore) ListSitesByOrg(context.Context, uint32) ([]sites.Site, error
 
 type plainSealer struct{}
 
-func (plainSealer) Seal(p []byte) ([]byte, error) { return append([]byte("sealed:"), p...), nil }
-func (plainSealer) Open(s []byte) ([]byte, error) { return bytes.TrimPrefix(s, []byte("sealed:")), nil }
+func (plainSealer) Seal(p []byte, _ string) ([]byte, error) {
+	return append([]byte("sealed:"), p...), nil
+}
+func (plainSealer) Open(s []byte, _ string) ([]byte, error) {
+	return bytes.TrimPrefix(s, []byte("sealed:")), nil
+}
 
 // fakeSource has 3 events (pages of 2) and one visit per site and day.
 type fakeSource struct{ visitorIDs []bool }

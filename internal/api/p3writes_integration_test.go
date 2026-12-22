@@ -357,5 +357,5 @@ func ptr[T any](v T) *T { return &v }
 // plainSealer seals nothing (channel URLs in tests).
 type plainSealer struct{}
 
-func (plainSealer) Seal(b []byte) ([]byte, error) { return b, nil }
-func (plainSealer) Open(b []byte) ([]byte, error) { return b, nil }
+func (plainSealer) Seal(b []byte, _ string) ([]byte, error) { return b, nil }
+func (plainSealer) Open(b []byte, _ string) ([]byte, error) { return b, nil }

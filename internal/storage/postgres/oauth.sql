@@ -19,8 +19,8 @@ VALUES ($1, $2, $3, sqlc.narg(client_uri), sqlc.narg(logo_uri), $4, $5);
 
 -- name: CreateOAuthCode :exec
 INSERT INTO oauth_codes (code_hash, client_id, user_id, org_id, redirect_uri, code_challenge, resource, scopes, site_ids,
-                         refresh_days, expires_at, restrictions)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
+                         refresh_days, expires_at, restrictions, aal_from_idp)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13);
 
 -- OAuthCodeOrg is the org of a code, in any org, 0 if unknown (adnek_oauth_code_org, migration 00047);
 -- OAuthCodeByHash then reads the code scoped to that org.
@@ -29,7 +29,7 @@ SELECT COALESCE(adnek_oauth_code_org(sqlc.arg(code_hash)::bytea), 0)::integer AS
 
 -- name: OAuthCodeByHash :one
 SELECT code_hash, client_id, user_id, org_id, redirect_uri, code_challenge, resource, scopes, site_ids, refresh_days,
-       expires_at, used_at, grant_id, restrictions
+       expires_at, used_at, grant_id, restrictions, aal_from_idp
 FROM oauth_codes WHERE code_hash = $1;
 
 -- name: UseOAuthCode :execrows
@@ -48,16 +48,17 @@ RETURNING id, created_at;
 UPDATE oauth_clients SET last_used_at = now() WHERE client_id = $1;
 
 -- name: InsertOAuthToken :exec
-INSERT INTO oauth_tokens (token_hash, grant_id, kind, expires_at) VALUES ($1, $2, $3, $4);
+INSERT INTO oauth_tokens (token_hash, grant_id, kind, expires_at, scopes) VALUES ($1, $2, $3, $4, sqlc.narg(scopes)::text[]);
 
 -- OAuthTokenOrg is the org of a token's grant, in any org, 0 if unknown (adnek_oauth_token_org, migration 00046);
 -- OAuthTokenByHash then reads the token scoped to that org.
 -- name: OAuthTokenOrg :one
 SELECT COALESCE(adnek_oauth_token_org(sqlc.arg(token_hash)::bytea), 0)::integer AS org_id;
 
+-- scopes: the token's own (an access token narrowed on refresh), else the grant's.
 -- name: OAuthTokenByHash :one
 SELECT t.token_hash, t.grant_id, t.kind, t.expires_at, t.used_at,
-       g.org_id, g.user_id, g.client_id, g.resource, g.scopes, g.site_ids, g.refresh_days, g.created_at, g.last_used_at,
+       g.org_id, g.user_id, g.client_id, g.resource, COALESCE(t.scopes, g.scopes)::text[] AS scopes, g.site_ids, g.refresh_days, g.created_at, g.last_used_at,
        g.expires_at AS grant_expires_at, g.revoked_at, g.restrictions, g.aal_from_idp
 FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id
 WHERE t.token_hash = $1;

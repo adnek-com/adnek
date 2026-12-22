@@ -302,7 +302,7 @@ func (s *Server) handleDetails(w http.ResponseWriter, r *http.Request) {
 	d := ConsentDetails{Client: consentClient(ar), Resource: ar.resource, Orgs: orgs, DurationsDays: durations, DefaultDuration: 30}
 	for _, sc := range ar.scopes {
 		// Unticked: visitor data, writes and what only MCP may grant (members, audit: §6.5).
-		d.Scopes = append(d.Scopes, ConsentScope{Scope: sc, Default: sc != authz.VisitsRead && !isWriteScope(sc) && authz.OAuthGrantable(sc)})
+		d.Scopes = append(d.Scopes, ConsentScope{Scope: sc, Default: sc != authz.VisitsRead && !authz.Writes(sc) && authz.OAuthGrantable(sc)})
 	}
 	writeJSON(w, http.StatusOK, d)
 }
@@ -325,8 +325,6 @@ func consentClient(ar *authRequest) ConsentClient {
 	}
 	return c
 }
-
-func isWriteScope(p authz.Permission) bool { return !strings.HasSuffix(string(p), ":read") }
 
 // consentOrgs evaluates every org the user belongs to: mcp:connect, mcp_enabled, the client trust policy and
 // the requested scopes the user holds there and the org policy allows (§3.3, §7.4).
@@ -357,7 +355,7 @@ func (s *Server) consentOrgs(r *http.Request, p authz.Principal, ar *authRequest
 		case o.ClientAllowlist && !(ar.client.Registration == RegCIMD && slices.Contains(o.AllowedHosts, hostOf(ar.client.ID))):
 			co.Reason = "client_not_allowed"
 		default:
-			held := heldIn(p, o.ID)
+			held := authz.Held(p.Grants, o.ID)
 			for _, sc := range ar.scopes {
 				if grantable(held, pol, sc, ar.resource == s.mcp) {
 					co.Scopes = append(co.Scopes, sc)
@@ -389,18 +387,6 @@ func hostOf(raw string) string {
 		return ""
 	}
 	return strings.ToLower(u.Hostname())
-}
-
-// heldIn returns the permissions the user holds in org: the org role plus every site grant there.
-func heldIn(p authz.Principal, org uint32) []authz.Permission {
-	m := p.Grants.Orgs[org]
-	held := m.Role.Permissions(m.VisitorData)
-	for _, g := range p.Grants.Sites {
-		if g.OrgID == org {
-			held = append(held, g.Role.Permissions(g.VisitorData)...)
-		}
-	}
-	return held
 }
 
 // grantable reports whether scope may be granted in an org: the user holds everything it implies, and the org's MCP
@@ -527,6 +513,8 @@ func (s *Server) consent(r *http.Request, p authz.Principal, ar *authRequest, d 
 		Hash: sha(code), ClientID: ar.client.ID, UserID: p.UserID, OrgID: d.OrgID, RedirectURI: ar.redirectURI,
 		CodeChallenge: ar.challenge, Resource: ar.resource, Scopes: scopes, SiteIDs: d.SiteIDs,
 		RefreshDays: d.DurationDays, ExpiresAt: s.now().Add(CodeTTL), Restrictions: restr,
+		// IAM-5: an SSO session's IdP-asserted MFA in this org carries over to the grant, as for ID-JAG grants.
+		AALFromIdP: idpMFAIn(p, d.OrgID),
 	}
 	// The org the user chose (validated above): row-level security on oauth_codes (migration 00047).
 	if err := s.d.Store.CreateOAuthCode(authz.WithTenant(r.Context(), d.OrgID), c); err != nil {
@@ -547,3 +535,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
 }
+
+// idpMFAIn reports whether p's two-step verification came from org's identity provider (an SSO session's AAL 2 that
+// counts only in that org, authz.Principal.MFAOrgID): a grant consented to with it keeps it in that org.
+func idpMFAIn(p authz.Principal, org uint32) bool { return p.MFAOrgID == org && p.AAL >= 2 }

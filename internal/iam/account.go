@@ -23,7 +23,7 @@ const (
 	LinkPasswordReset = "password_reset" // reset of an existing password
 	LinkEmailVerify   = "email_verify"
 
-	SetupLinkTTL        = 30 * 24 * time.Hour // re-printed at every start while no user exists
+	SetupLinkTTL        = 24 * time.Hour // re-printed at every start while no user exists; replaces earlier ones
 	AccountSetupLinkTTL = 24 * time.Hour
 	PasswordResetTTL    = 30 * time.Minute
 	EmailVerifyTTL      = 24 * time.Hour
@@ -269,7 +269,7 @@ func (s *Service) checkTOTP(ctx context.Context, u User, code string) (bool, err
 	if u.TOTPSecretEnc == nil || s.sealer == nil {
 		return false, nil
 	}
-	secret, err := s.sealer.Open(u.TOTPSecretEnc)
+	secret, err := s.sealer.Open(u.TOTPSecretEnc, SealedIn(totpColumn, u.ID))
 	if err != nil {
 		return false, err
 	}
@@ -290,13 +290,13 @@ func (s *Service) ReauthPassword(ctx context.Context, old Session, password, cod
 		return NewSession{}, err
 	}
 	acct, second := accountKey(u.Email, c), "2fa:"+itoa(u.ID)
-	for _, k := range []struct {
-		l   *Limiter
-		key string
-	}{{s.loginAccount, acct}, {s.secondFactor, second}} {
-		if ra, blocked := k.l.Blocked(k.key, now); blocked {
-			return NewSession{}, &RateLimitError{RetryAfter: ra}
-		}
+	if ra, blocked := s.secondFactor.Blocked(second, now); blocked {
+		return NewSession{}, &RateLimitError{RetryAfter: ra}
+	}
+	// Each check counts before it runs (Try) and is given back when it passes, so parallel guesses cannot pass the
+	// limits together.
+	if ra, ok := s.loginAccount.Try(acct, now); !ok {
+		return NewSession{}, &RateLimitError{RetryAfter: ra}
 	}
 	hash := u.PasswordHash
 	if hash == "" {
@@ -304,23 +304,28 @@ func (s *Service) ReauthPassword(ctx context.Context, old Session, password, cod
 	}
 	ok, _, err := CheckPassword(hash, password)
 	if err != nil {
+		s.loginAccount.Give(acct, now)
 		return NewSession{}, err
 	}
 	if !ok || u.PasswordHash == "" || u.Status != "active" {
-		s.loginAccount.Add(acct, now)
 		return NewSession{}, ErrInvalidCredentials
 	}
+	s.loginAccount.Give(acct, now)
 	aal := uint8(1)
 	switch {
 	case u.TOTPSecretEnc != nil:
+		if ra, ok := s.secondFactor.Try(second, now); !ok {
+			return NewSession{}, &RateLimitError{RetryAfter: ra}
+		}
 		ok, err := s.checkTOTP(ctx, u, code)
 		if err != nil {
+			s.secondFactor.Give(second, now)
 			return NewSession{}, err
 		}
 		if !ok {
-			s.secondFactor.Add(second, now)
 			return NewSession{}, ErrInvalidCredentials
 		}
+		s.secondFactor.Give(second, now)
 		aal = 2
 	case u.HasPasskey:
 		return NewSession{}, fmt.Errorf("%w: confirm with your passkey", ErrInvalidInput)
@@ -353,7 +358,7 @@ func (s *Service) SealState(sd *webauthn.SessionData) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	enc, err := s.sealer.Seal(b)
+	enc, err := s.sealer.Seal(b, webauthnState)
 	if err != nil {
 		return "", err
 	}
@@ -370,7 +375,7 @@ func (s *Service) OpenState(state string) (webauthn.SessionData, error) {
 	if err != nil {
 		return sd, ErrInvalidCredentials
 	}
-	b, err := s.sealer.Open(enc)
+	b, err := s.sealer.Open(enc, webauthnState)
 	if err != nil || json.Unmarshal(b, &sd) != nil {
 		return sd, ErrInvalidCredentials
 	}

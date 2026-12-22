@@ -241,7 +241,8 @@ func (q *Queries) CreateLegacyServiceAccount(ctx context.Context, arg CreateLega
 }
 
 const createLink = `-- name: CreateLink :exec
-WITH purge AS (DELETE FROM auth_links WHERE expires_at < now() - interval '1 day')
+WITH purge AS (DELETE FROM auth_links WHERE expires_at < now() - interval '1 day'
+                  OR ($2::text = 'setup' AND purpose = 'setup' AND used_at IS NULL AND created_at < now() - interval '5 minutes'))
 INSERT INTO auth_links (token_hash, purpose, user_id, expires_at) VALUES ($1, $2, $4, $3)
 `
 
@@ -252,7 +253,8 @@ type CreateLinkParams struct {
 	UserID    pgtype.Int8
 }
 
-// CreateLink also purges links that expired more than a day ago.
+// CreateLink also purges links that expired more than a day ago. A new setup link replaces the open ones of earlier
+// starts (created more than 5 minutes ago), so only the latest logged setup URLs work; pods of one rollout keep theirs.
 func (q *Queries) CreateLink(ctx context.Context, arg CreateLinkParams) error {
 	_, err := q.db.Exec(ctx, createLink,
 		arg.TokenHash,
@@ -502,13 +504,17 @@ func (q *Queries) CreatedServiceAccounts(ctx context.Context, arg CreatedService
 	return items, nil
 }
 
-const deleteLoginAttempt = `-- name: DeleteLoginAttempt :exec
+const deleteLoginAttempt = `-- name: DeleteLoginAttempt :execrows
 DELETE FROM login_attempts WHERE token_hash = $1
 `
 
-func (q *Queries) DeleteLoginAttempt(ctx context.Context, tokenHash []byte) error {
-	_, err := q.db.Exec(ctx, deleteLoginAttempt, tokenHash)
-	return err
+// DeleteLoginAttempt reports whether it deleted the attempt: only one request completes it.
+func (q *Queries) DeleteLoginAttempt(ctx context.Context, tokenHash []byte) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteLoginAttempt, tokenHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteMembership = `-- name: DeleteMembership :execrows
@@ -617,17 +623,6 @@ func (q *Queries) DisableCreatedServiceAccounts(ctx context.Context, arg Disable
 		return nil, err
 	}
 	return items, nil
-}
-
-const failLoginAttempt = `-- name: FailLoginAttempt :one
-UPDATE login_attempts SET failures = failures + 1 WHERE token_hash = $1 RETURNING failures
-`
-
-func (q *Queries) FailLoginAttempt(ctx context.Context, tokenHash []byte) (int16, error) {
-	row := q.db.QueryRow(ctx, failLoginAttempt, tokenHash)
-	var failures int16
-	err := row.Scan(&failures)
-	return failures, err
 }
 
 const ingestServiceAccountID = `-- name: IngestServiceAccountID :one
@@ -2344,6 +2339,31 @@ func (q *Queries) TruncateAuditIPs(ctx context.Context, cutoff time.Time) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const tryLoginAttempt = `-- name: TryLoginAttempt :one
+UPDATE login_attempts SET failures = failures + 1
+WHERE token_hash = $1 AND expires_at > now() AND failures < $2::int
+RETURNING user_id, failures
+`
+
+type TryLoginAttemptParams struct {
+	TokenHash []byte
+	MaxTries  int32
+}
+
+type TryLoginAttemptRow struct {
+	UserID   int64
+	Failures int16
+}
+
+// TryLoginAttempt counts one second-factor try of an unexpired attempt with fewer than max_tries (failures counts
+// every try): atomic, so parallel requests never get more tries than allowed. No row = gone, expired or used up.
+func (q *Queries) TryLoginAttempt(ctx context.Context, arg TryLoginAttemptParams) (TryLoginAttemptRow, error) {
+	row := q.db.QueryRow(ctx, tryLoginAttempt, arg.TokenHash, arg.MaxTries)
+	var i TryLoginAttemptRow
+	err := row.Scan(&i.UserID, &i.Failures)
+	return i, err
 }
 
 const unownedTokens = `-- name: UnownedTokens :many

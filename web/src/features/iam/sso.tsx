@@ -77,6 +77,10 @@ export function ssoErrorText(code: string): string {
       return t(
         'This account’s email address isn’t confirmed yet. Sign in with your password, confirm the address, then use single sign-on.',
       )
+    case 'link_required':
+      return t(
+        'This account already has its own sign-in. Sign in with your password or passkey first, then use single sign-on to link it.',
+      )
     case 'no_account':
       return t('Your account isn’t a member of this organization. Ask an owner to invite you.')
     case 'disabled':

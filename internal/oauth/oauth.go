@@ -97,6 +97,9 @@ type Code struct {
 	UsedAt        *time.Time
 	GrantID       int64              // 0 = not redeemed yet
 	Restrictions  authz.Restrictions // the consent's choice (toolsets), copied to the grant
+	// AALFromIdP: the consenting SSO session's two-step verification came from this org's identity provider; copied to
+	// the grant (Grant.AALFromIdP).
+	AALFromIdP bool
 }
 
 // Grant is a user's consent for one client, org and resource (oauth_grants).
@@ -132,6 +135,9 @@ type Token struct {
 	Kind      string
 	ExpiresAt time.Time
 	UsedAt    *time.Time
+	// Scopes narrow an access token issued by a refresh that asked for fewer (nil = the grant's). Reading a token
+	// returns them as its Grant's Scopes.
+	Scopes []authz.Permission
 }
 
 // UserGrant is an active grant as listed under Account → Connected apps (§10). *postgres.DB lists and revokes

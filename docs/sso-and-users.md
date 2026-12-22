@@ -17,7 +17,8 @@ other ways:
 
 - **Setup URL.** While no user exists the server logs a one-time setup URL (`/setup?token=…`, look for
   `no user exists yet`); it opens a wizard for the admin account, the organization and the first website. A new URL is
-  logged at every start, and all of them stop working once a user exists.
+  logged at every start and replaces the earlier ones; it works for 24 hours (restart for a new one) and stops working
+  once a user exists.
 - **Headless.** `ADNEK_ADMIN_EMAIL` plus `ADNEK_ADMIN_PASSWORD_FILE` (or `ADNEK_ADMIN_PASSWORD`) create the
   administrator at start while no user exists; `ADNEK_ADMIN_ORG` names the organization.
 
@@ -32,6 +33,9 @@ someone as owner, or resending an owner invitation, works only in a browser sess
 ("Confirm it's you"), like promoting a member to owner; API tokens get `403 session_required`. On the command
 line: `adnek user create --email E --org-id N [--role viewer]` prints a one-time setup link, and
 `adnek user reset-password --email E` prints a reset link (no SMTP needed).
+
+An invitation can be accepted only while its inviter may still grant the role: it stops working when the inviter is
+removed, demoted or disabled (enabling them again revives it until it expires).
 
 ## Roles
 
@@ -73,7 +77,9 @@ picker shows what each role can and cannot do; the full matrix is
 | OAuth tokens | `adko_`, `adkr_` | MCP clients such as Claude or ChatGPT, after you approve them on a consent screen; a connection lasts at most 30 days, then the app signs in again. Agents' OAuth clients (client ID `adkc_`) and identity assertion grants get `adko_` access tokens without a refresh token. |
 
 Tokens carry scopes (`stats:read`, `visits:read`, `config:write`, `ingest:write`, …) that can never exceed the
-creator's own permissions, and can be limited to single websites and apps (`site_ids`). Default lifetime is 90 days.
+creator's own permissions, and can be limited to single websites and apps (`site_ids`). A token limited to some websites and
+apps changes nothing organization-wide (members, invitations, organization settings, all-sites objects such as
+calculated metrics). Default lifetime is 90 days.
 
 OAuth clients only ever get the scopes marked in the OAuth column of the [permission matrix](#permission-matrix) and
 `config:write`. Connections to MCP (`/mcp`, never `/api/v1`) can also get `sites:create`, `sites:manage`,
@@ -149,6 +155,10 @@ sign-on, owners only). Requirements:
   A verified domain belongs to one organization. An IdP account already linked to an adnek user signs in only while
   that user's email domain is still verified by the org: removing a domain, or switching the connection to another
   IdP, cannot keep reaching accounts outside the org's verified domains.
+- **Linking existing accounts by email:** the first SSO sign-in links an existing adnek account with the same verified
+  address only when that account has no second factor of its own and belongs to no other organization. Otherwise the
+  person signs in with their password or passkey first and then uses single sign-on in the same browser, which links
+  it; the IdP alone cannot take over an account that other organizations or its own second factor protect.
 
 What adnek requests and checks: Authorization Code flow with PKCE (S256), `state` (sealed cookie, 10 minutes) and
 `nonce`; scopes `openid email profile` (+ `groups` when groups map to roles and the IdP advertises it). The ID token
@@ -218,6 +228,10 @@ such as `mfa`/`otp`/`hwk`/`swk`/`fido`, OIDC `acr` or SAML `AuthnContextClassRef
 verification* (every sign-in counts; no adnek passkey/TOTP needed) or *require evidence from the IdP* (sign-ins
 without it are rejected). The evidence is stored with the session and in the `sso.login` audit entry; the test
 sign-in shows whether a sign-in would count. Step-up for sensitive actions always asks the IdP for a fresh sign-in.
+An AI client you connect from such an SSO session (the consent screen) keeps the IdP's two-step verification for that
+organization, as identity assertion grants do. Personal API tokens count only your own passkey or authenticator app:
+in an organization that requires two-step verification you need one of them to create a personal token.
+Removing your last passkey or authenticator app takes two-step verification away from all your open sessions at once.
 
 ## Permission matrix
 

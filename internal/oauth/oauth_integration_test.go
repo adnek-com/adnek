@@ -559,6 +559,13 @@ func TestConformance(t *testing.T) {
 		if status != 200 {
 			t.Fatalf("exchange = %d %v", status, tok)
 		}
+		// GAP-2: another client holding the used code gets invalid_grant and cannot revoke the grant.
+		if status, m := e.exchange(t, dcr, code, verifier, loopback, nil); status != 400 || m["error"] != "invalid_grant" {
+			t.Errorf("foreign replay = %d %v", status, m)
+		}
+		if _, err := e.srv.VerifyToken(e.ctx, tok["access_token"].(string), e.srv.MCPResource()); err != nil {
+			t.Errorf("a foreign client's replay revoked the grant: %v", err)
+		}
 		if status, m := e.exchange(t, e.cimd, code, verifier, loopback, nil); status != 400 || m["error"] != "invalid_grant" {
 			t.Errorf("replay = %d %v", status, m)
 		}
@@ -585,8 +592,12 @@ func TestConformance(t *testing.T) {
 			t.Errorf("widening refresh = %d %v", status, m)
 		}
 		status, tok2 := refresh(tok["refresh_token"].(string), "resource", e.base+"/mcp", "scope", "stats:read")
-		if status != 200 || tok2["refresh_token"] == tok["refresh_token"] || tok2["scope"] != "stats:read sites:read" {
+		if status != 200 || tok2["refresh_token"] == tok["refresh_token"] || tok2["scope"] != "stats:read" {
 			t.Fatalf("rotation = %d %v", status, tok2)
+		}
+		// IAM-6: the narrowed scope applies to the new access token.
+		if p, err := e.srv.VerifyToken(e.ctx, tok2["access_token"].(string), e.srv.MCPResource()); err != nil || !slices.Equal(p.Cred.Scopes, []authz.Permission{authz.StatsRead}) {
+			t.Errorf("narrowed token scopes = %v, %v", p.Cred.Scopes, err)
 		}
 		if resp := e.mcp(t, tok2["access_token"].(string), ""); resp.StatusCode != http.StatusOK {
 			t.Errorf("rotated token = %d", resp.StatusCode)

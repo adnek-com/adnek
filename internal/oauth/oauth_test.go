@@ -15,6 +15,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 
 	"github.com/adnek-com/adnek/internal/authz"
+	"github.com/adnek-com/adnek/internal/iam"
 )
 
 func TestPublicIP(t *testing.T) {
@@ -316,5 +317,17 @@ func TestChallenges(t *testing.T) {
 	if err != nil || cs[0].Scheme != "bearer" || cs[0].Params["error"] != "insufficient_scope" ||
 		cs[0].Params["scope"] != "stats:read config:write" || cs[0].Params["resource_metadata"] == "" {
 		t.Errorf("403 challenge %q = %+v, %v", h, cs, err)
+	}
+}
+
+// IAM-5: a consent in an SSO session whose two-step verification came from the org's IdP gives a grant that counts as
+// two-step verification there (and only there), like the session.
+func TestIDPMFAIn(t *testing.T) {
+	sso := authz.Principal{AAL: 2, MFAOrgID: 3}
+	if !idpMFAIn(sso, 3) || idpMFAIn(sso, 4) || idpMFAIn(authz.Principal{AAL: 2}, 3) || idpMFAIn(authz.Principal{AAL: 1, MFAOrgID: 3}, 3) {
+		t.Error("idpMFAIn")
+	}
+	if aal, org := grantAAL(iam.User{}, Grant{OrgID: 3, AALFromIdP: idpMFAIn(sso, 3)}); aal != 2 || org != 3 {
+		t.Errorf("grant AAL = %d in %d, want 2 in org 3", aal, org)
 	}
 }

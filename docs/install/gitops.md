@@ -185,7 +185,7 @@ not allow. Two ways without it for the administrator:
   exists, and ignores the settings once one does; remove the password from the Secret after the first sign-in.
 - **Setup link:** without `ADNEK_ADMIN_EMAIL`, adnek logs a one-time setup URL at every start while no user exists
   (`kubectl logs` of an api or `all` pod, look for `no user exists yet`); a wizard creates the administrator, the
-  organization and the first website.
+  organization and the first website. Each start replaces the URLs of earlier starts; a URL works for 24 hours.
 
 The first website can come from the values too, so nothing needs a click or an exec:
 

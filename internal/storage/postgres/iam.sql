@@ -102,10 +102,15 @@ INSERT INTO login_attempts (token_hash, user_id, expires_at) VALUES ($1, $2, $3)
 -- name: LoginAttemptByHash :one
 SELECT user_id, failures, expires_at FROM login_attempts WHERE token_hash = $1 AND expires_at > now();
 
--- name: FailLoginAttempt :one
-UPDATE login_attempts SET failures = failures + 1 WHERE token_hash = $1 RETURNING failures;
+-- TryLoginAttempt counts one second-factor try of an unexpired attempt with fewer than max_tries (failures counts
+-- every try): atomic, so parallel requests never get more tries than allowed. No row = gone, expired or used up.
+-- name: TryLoginAttempt :one
+UPDATE login_attempts SET failures = failures + 1
+WHERE token_hash = $1 AND expires_at > now() AND failures < sqlc.arg(max_tries)::int
+RETURNING user_id, failures;
 
--- name: DeleteLoginAttempt :exec
+-- DeleteLoginAttempt reports whether it deleted the attempt: only one request completes it.
+-- name: DeleteLoginAttempt :execrows
 DELETE FROM login_attempts WHERE token_hash = $1;
 
 -- name: OrgPolicy :one
@@ -284,9 +289,11 @@ SELECT id FROM orgs ORDER BY id;
 -- name: UpdateUserProfile :execrows
 UPDATE users SET name = $2, locale = $3 WHERE id = $1;
 
--- CreateLink also purges links that expired more than a day ago.
+-- CreateLink also purges links that expired more than a day ago. A new setup link replaces the open ones of earlier
+-- starts (created more than 5 minutes ago), so only the latest logged setup URLs work; pods of one rollout keep theirs.
 -- name: CreateLink :exec
-WITH purge AS (DELETE FROM auth_links WHERE expires_at < now() - interval '1 day')
+WITH purge AS (DELETE FROM auth_links WHERE expires_at < now() - interval '1 day'
+                  OR ($2::text = 'setup' AND purpose = 'setup' AND used_at IS NULL AND created_at < now() - interval '5 minutes'))
 INSERT INTO auth_links (token_hash, purpose, user_id, expires_at) VALUES ($1, $2, sqlc.narg(user_id), $3);
 
 -- UseLink consumes an open link of one of the given purposes (single use, also across pods).

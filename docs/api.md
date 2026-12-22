@@ -33,7 +33,9 @@ curl -s https://analytics.example.com/api/v1/query \
 Send `Authorization: Bearer <token>` with a personal token (`adkp_…`) or a service token (`adks_…`).
 
 - A token is bound to one organization and optionally to some websites and apps (`site_ids`; omit it for all, an empty
-  list is `422`).
+  list is `422`). A token restricted to some websites and apps can read organization data but change nothing
+  organization-wide (members, invitations, organization settings, all-sites segments, dashboards and calculated
+  metrics): that answers `403 site_restricted`.
 - It carries scopes such as `sites:read`, `stats:read`, `visits:read` (visitor-level data), `config:write` and
   `ingest:write`. The effective rights are the token's scopes intersected with its owner's current role, on every
   request.

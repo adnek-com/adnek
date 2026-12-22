@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/netip"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -317,6 +318,43 @@ func TestIntegration(t *testing.T) {
 		}
 	})
 
+	// IAM-1: parallel guesses are counted before they are checked, so a burst never gets more tries than the limits.
+	t.Run("parallel guesses stay within the limits", func(t *testing.T) {
+		u := e.member(t, e.org, authz.RoleAnalyst)
+		secret, _, _ := e.svc.BeginTOTP(u)
+		if err := e.svc.ConfirmTOTP(e.ctx, u.ID, secret, totpNow(t, secret, 0)); err != nil {
+			t.Fatal(err)
+		}
+		burst := func(try func() error) (checked int) {
+			var mu sync.Mutex
+			var wg sync.WaitGroup
+			for range 20 {
+				wg.Go(func() {
+					err := try()
+					var alert *iam.AlertError // the try that used up the attempt
+					if errors.Is(err, iam.ErrInvalidCredentials) || errors.As(err, &alert) {
+						mu.Lock()
+						checked++
+						mu.Unlock()
+					}
+				})
+			}
+			wg.Wait()
+			return checked
+		}
+		res, err := e.svc.LoginPassword(e.ctx, u.Email, password, client)
+		if err != nil || res.AttemptToken == "" {
+			t.Fatal(res, err)
+		}
+		if n := burst(func() error { _, err := e.svc.LoginTOTP(e.ctx, res.AttemptToken, "999999", client); return err }); n > iam.AttemptMaxFailures {
+			t.Errorf("%d second-factor guesses checked for one attempt, want at most %d", n, iam.AttemptMaxFailures)
+		}
+		other := iam.Client{IP: netip.MustParseAddr("198.51.100.77")}
+		if n := burst(func() error { _, err := e.svc.LoginPassword(e.ctx, u.Email, "wrong password", other); return err }); n > 5 {
+			t.Errorf("%d password guesses checked, want at most 5", n)
+		}
+	})
+
 	t.Run("passkeys", func(t *testing.T) {
 		u := e.member(t, e.org, authz.RoleViewer)
 		key := newSoftKey(t, rpID, rpOrigin)
@@ -445,6 +483,21 @@ func TestIntegration(t *testing.T) {
 		if err := e.svc.AcceptInvitation(e.ctx, ltok, lu.ID); !errors.Is(err, iam.ErrInvitationInvalid) {
 			t.Errorf("accepted after inviter demotion = %v", err)
 		}
+		// IAM-4: so is one whose inviter is disabled (until they are enabled again).
+		boss := e.member(t, org, authz.RoleAdmin)
+		bossP, _ := e.login(t, boss)
+		offboarded := email("offboarded")
+		dtok, _, err := e.svc.Invite(e.ctx, bossP, iam.NewInvitation{OrgID: org, Email: offboarded, Role: authz.RoleAdmin, Delivery: "email"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.svc.SetMemberDisabled(e.ctx, system, org, boss.ID, true); err != nil {
+			t.Fatal(err)
+		}
+		du, _ := e.svc.CreateUser(e.ctx, iam.NewUser{Email: offboarded})
+		if err := e.svc.AcceptInvitation(e.ctx, dtok, du.ID); !errors.Is(err, iam.ErrInvitationInvalid) {
+			t.Errorf("accepted while the inviter is disabled = %v", err)
+		}
 		if _, err := e.svc.Invitation(e.ctx, "no-such-token"); !errors.Is(err, iam.ErrInvitationInvalid) {
 			t.Errorf("unknown token = %v", err)
 		}
@@ -497,6 +550,10 @@ func TestIntegration(t *testing.T) {
 		p, _ = e.svc.VerifyToken(e.ctx, plain)
 		if d := authz.Decide(p, authz.GoalsWrite, res); d.Reason != authz.ReasonMFARequired {
 			t.Errorf("org MFA = %+v", d)
+		}
+		// IAM-5: ... so such a user cannot create one there (it would be refused on every call).
+		if _, _, err := e.svc.CreatePersonalToken(e.ctx, analystP, iam.TokenRequest{OrgID: org, Name: "y", Scopes: []authz.Permission{authz.StatsRead}}); !errors.Is(err, iam.ErrInvalidInput) {
+			t.Errorf("PAT without a second factor in an MFA org = %v", err)
 		}
 		e.exec(t, `UPDATE org_policies SET mfa_required = false WHERE org_id = $1`, org)
 		// Expiry, revocation, removal.

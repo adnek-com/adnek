@@ -23,17 +23,11 @@ func actorRole(actor authz.Principal, orgID uint32) (authz.OrgRole, bool) {
 	return m.Role, ok
 }
 
-// mayManage reports whether actor may change or remove a member holding target: only owners touch owners, and
-// nobody touches a role above their own (§3.2).
+// mayManage reports whether actor may change or remove a member holding target: nobody touches a role above their
+// own (§3.2), so only owners touch owners.
 func mayManage(actor authz.Principal, orgID uint32, target authz.OrgRole) bool {
 	r, ok := actorRole(actor, orgID)
-	if !ok {
-		return false
-	}
-	if target == authz.RoleOwner {
-		return r == authz.RoleOwner
-	}
-	return authz.CanAssign(r, target)
+	return ok && authz.CanAssign(r, target)
 }
 
 // Members lists the org's members.
@@ -175,8 +169,7 @@ func holdsMembersManage(actor authz.Principal, orgID uint32) bool {
 	if actor.Kind == authz.KindSystem {
 		return true
 	}
-	m, ok := actor.Grants.Orgs[orgID]
-	return ok && slices.Contains(m.Role.Permissions(m.VisitorData), authz.MembersManage)
+	return actor.Grants.Orgs[orgID].Holds(authz.MembersManage)
 }
 
 // SetSiteGrant gives a member a site role on one site of org (grants only add access, §2.3).

@@ -66,6 +66,7 @@ var reasonDetail = map[string]string{
 	authz.ReasonPolicy:          "an organisation policy blocks this operation",
 	authz.ReasonMFARequired:     "this organisation requires a second factor (passkey or authenticator app); enrol one under Account",
 	authz.ReasonSSORequired:     "this organisation requires single sign-on; tokens work again after your next SSO sign-in",
+	authz.ReasonSiteRestricted:  "a credential restricted to some sites cannot change organization-wide settings",
 }
 
 // decisionError maps a denied authz decision to the §6.6 response.
@@ -267,7 +268,7 @@ func (h *handlers) require(ctx context.Context, perm authz.Permission, r authz.R
 	}
 	d := authz.Decide(p, perm, r, flags...)
 	if !d.Allowed() {
-		if !strings.HasSuffix(string(perm), ":read") {
+		if authz.Writes(perm) {
 			h.audit(ctx, audit.Event{OrgID: r.OrgID, SiteID: r.SiteID, Action: "authz.denied", Outcome: audit.Denied,
 				Details: map[string]any{"permission": string(perm), "reason": d.Reason}})
 		}

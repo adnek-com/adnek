@@ -109,6 +109,8 @@ type Store interface {
 	// BreakGlassOwners counts the org's active owners who can sign in without SSO (password or passkey).
 	BreakGlassOwners(ctx context.Context, orgID uint32) (int, error)
 	Membership(ctx context.Context, orgID uint32, userID int64) (authz.Membership, error)
+	// UserGrants are the user's memberships (and site grants) in every org.
+	UserGrants(ctx context.Context, userID int64) (authz.Grants, map[uint32]authz.OrgPolicy, error)
 	UpdateSAMLMetadata(ctx context.Context, connectionID int64, metadata string) error
 	// ConsumeSAMLAssertion records an accepted assertion ID until expiresAt; false = already recorded (replay).
 	ConsumeSAMLAssertion(ctx context.Context, connectionID int64, assertionID string, expiresAt time.Time) (bool, error)
@@ -137,6 +139,13 @@ type Config struct {
 	Audit     func(ctx context.Context, e audit.Event)                 // nil = no audit
 	Client    func(r *http.Request) iam.Client                         // caller address and reduced user agent
 }
+
+// Bindings of the values SSO seals (iam.SealedIn): the connection's columns, bound to its org, and the sign-in state.
+const (
+	clientSecretColumn = "sso_connections.secret_enc"
+	spKeyColumn        = "sso_connections.saml_sp_key_enc"
+	stateBinding       = "sso_state"
+)
 
 // Service implements SSO.
 type Service struct {
@@ -327,7 +336,7 @@ func (s *Service) prepareOIDC(c *Connection, old Connection, in Input) error {
 		if len(in.ClientSecret) > 4096 {
 			return invalid("the client secret is too long")
 		}
-		if c.SecretEnc, err = s.cfg.Sealer.Seal([]byte(in.ClientSecret)); err != nil {
+		if c.SecretEnc, err = s.cfg.Sealer.Seal([]byte(in.ClientSecret), iam.SealedIn(clientSecretColumn, int64(c.OrgID))); err != nil {
 			return err
 		}
 	}

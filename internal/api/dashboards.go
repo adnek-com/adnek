@@ -257,7 +257,7 @@ func registerDashboards(api huma.API, h *handlers) {
 		set(&d.Widgets, b.Widgets)
 		if b.Visibility != nil && *b.Visibility != d.Visibility {
 			d.Visibility = *b.Visibility
-			if err := h.requireSharedDashboard(ctx, p, d, s); err != nil {
+			if err := h.requireSharedDashboard(ctx, d, s); err != nil {
 				return nil, err
 			}
 		}
@@ -497,7 +497,7 @@ func (h *handlers) saveNewDashboard(ctx context.Context, p authz.Principal, d si
 		return nil, problem(http.StatusForbidden, authz.ReasonRole, "this credential has no user or service account to own a private dashboard")
 	}
 	if d.Visibility == sites.SegmentOrg {
-		if err := h.requireSharedDashboard(ctx, p, d, s); err != nil {
+		if err := h.requireSharedDashboard(ctx, d, s); err != nil {
 			return nil, err
 		}
 	}
@@ -564,19 +564,15 @@ func dashboardView(p authz.Principal, d sites.Dashboard, s sites.Site) Dashboard
 	editable := mine && d.Visibility == sites.SegmentPrivate
 	if d.Visibility == sites.SegmentOrg {
 		r := dashboardResource(d, s)
-		editable = authz.Decide(p, authz.DashboardsWrite, r).Allowed() && (r.SiteID != 0 || p.Cred.SiteIDs == nil)
+		editable = authz.Decide(p, authz.DashboardsWrite, r).Allowed()
 	}
 	return Dashboard{Dashboard: d, Mine: mine, Editable: editable}
 }
 
 // requireSharedDashboard authorizes dashboards:write for a shared dashboard (or a visibility change). All-sites
 // dashboards need it on the org, so credentials restricted to some sites cannot change them.
-func (h *handlers) requireSharedDashboard(ctx context.Context, p authz.Principal, d sites.Dashboard, s sites.Site) error {
-	r := dashboardResource(d, s)
-	if r.SiteID == 0 && p.Cred.SiteIDs != nil {
-		return problem(http.StatusForbidden, authz.ReasonRole, "a credential restricted to some sites cannot change all-sites shared dashboards")
-	}
-	_, err := h.require(ctx, authz.DashboardsWrite, r)
+func (h *handlers) requireSharedDashboard(ctx context.Context, d sites.Dashboard, s sites.Site) error {
+	_, err := h.require(ctx, authz.DashboardsWrite, dashboardResource(d, s))
 	return err
 }
 
@@ -632,7 +628,7 @@ func (h *handlers) visibleDashboard(ctx context.Context, id int64) (authz.Princi
 func (h *handlers) editableDashboard(ctx context.Context, id int64) (authz.Principal, sites.Dashboard, sites.Site, error) {
 	p, d, s, err := h.visibleDashboard(ctx, id)
 	if err == nil && d.Visibility == sites.SegmentOrg {
-		err = h.requireSharedDashboard(ctx, p, d, s)
+		err = h.requireSharedDashboard(ctx, d, s)
 	}
 	return p, d, s, err
 }

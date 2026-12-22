@@ -241,6 +241,15 @@ func TestIAMEndToEnd(t *testing.T) {
 	if err != nil || setupTok == "" {
 		t.Fatalf("setup token: %q %v", setupTok, err)
 	}
+	// SUP-6: a new setup link replaces the open ones of earlier starts (only the latest logged URLs work).
+	s.exec(`UPDATE auth_links SET created_at = now() - interval '1 hour' WHERE purpose = 'setup'`)
+	if setupTok, err = s.svc.SetupToken(s.ctx); err != nil {
+		t.Fatal(err)
+	}
+	var open int
+	if err := s.db.Pool.QueryRow(s.ctx, `SELECT count(*) FROM auth_links WHERE purpose = 'setup'`).Scan(&open); err != nil || open != 1 {
+		t.Errorf("open setup links = %d, %v; want 1", open, err)
+	}
 	setup := map[string]any{"token": setupTok, "email": "Admin@A.example", "password": pw, "name": "Ada",
 		"org_name": "Org A", "site_name": "Site A", "domain": "a.example", "timezone": "Europe/Berlin"}
 	s.must(http.StatusNotFound, s.do(anon, http.MethodPost, "/api/v1/auth/setup", map[string]any{"token": "nope", "email": "x@a.example", "password": pw}))

@@ -204,6 +204,8 @@ const (
 	ReasonMFARequired     = "mfa_required"
 	ReasonReauth          = "reauth_required"
 	ReasonSSORequired     = "sso_required"
+	// ReasonSiteRestricted: a credential restricted to some sites (site_ids) asked for an org-level write.
+	ReasonSiteRestricted = "site_restricted"
 )
 
 // Decision is the result of Decide.
@@ -256,6 +258,11 @@ func Decide(p Principal, perm Permission, r Resource, flags ...Flag) Decision {
 	// A site outside the credential's site_ids is invisible (§6.6), whatever the role says.
 	if r.SiteID != 0 && p.Cred.SiteIDs != nil && !slices.Contains(p.Cred.SiteIDs, r.SiteID) {
 		return deny(NotFound, "")
+	}
+	// ... and it changes nothing org-wide (members, invitations, org settings, all-sites objects), which would reach
+	// the sites outside its list.
+	if r.SiteID == 0 && p.Cred.SiteIDs != nil && Writes(perm) {
+		return deny(Forbidden, ReasonSiteRestricted)
 	}
 
 	// 2./3. role permissions: org role ∪ site grant; visitor data add-on and site switch.

@@ -45,15 +45,15 @@ func secretsCmd(ctx context.Context, args []string, stdout, stderr io.Writer) er
 		return err
 	}
 	defer db.Close()
-	n, err := db.ResealSecrets(ctx, func(v []byte) ([]byte, bool, error) {
+	n, err := db.ResealSecrets(ctx, func(v []byte, binding string) ([]byte, bool, error) {
 		if sealer.Current(v) {
 			return nil, false, nil
 		}
-		pt, err := sealer.Open(v)
+		pt, err := sealer.Open(v, binding)
 		if err != nil {
 			return nil, false, err
 		}
-		out, err := sealer.Seal(pt)
+		out, err := sealer.Seal(pt, binding) // v1 and v2 values become v3, bound to their row
 		return out, true, err
 	})
 	if err != nil {

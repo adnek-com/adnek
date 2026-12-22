@@ -264,13 +264,20 @@ func (db *DB) LoginAttemptByHash(ctx context.Context, hash []byte) (iam.LoginAtt
 	return iam.LoginAttempt{UserID: r.UserID, Failures: int(r.Failures), ExpiresAt: r.ExpiresAt}, nil
 }
 
-func (db *DB) FailLoginAttempt(ctx context.Context, hash []byte) (int, error) {
-	n, err := db.q.FailLoginAttempt(ctx, hash)
-	return int(n), iamErr("fail login attempt", err)
+func (db *DB) TryLoginAttempt(ctx context.Context, hash []byte, maxTries int) (iam.LoginAttempt, error) {
+	r, err := db.q.TryLoginAttempt(ctx, pgdb.TryLoginAttemptParams{TokenHash: hash, MaxTries: int32(maxTries)})
+	if err != nil {
+		return iam.LoginAttempt{}, iamErr("try login attempt", err)
+	}
+	return iam.LoginAttempt{UserID: r.UserID, Failures: int(r.Failures)}, nil
 }
 
 func (db *DB) DeleteLoginAttempt(ctx context.Context, hash []byte) error {
-	return iamErr("delete login attempt", db.q.DeleteLoginAttempt(ctx, hash))
+	n, err := db.q.DeleteLoginAttempt(ctx, hash)
+	if err == nil && n == 0 {
+		return iam.ErrNotFound
+	}
+	return iamErr("delete login attempt", err)
 }
 
 func policy(r pgdb.OrgPolicyRow) authz.OrgPolicy {

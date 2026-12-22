@@ -1524,6 +1524,8 @@ export const de: Catalog = {
     'Diese E-Mail-Domain ist für das Single Sign-on dieser Organisation nicht erlaubt.',
   'This account’s email address isn’t confirmed yet. Sign in with your password, confirm the address, then use single sign-on.':
     'Die E-Mail-Adresse dieses Kontos ist noch nicht bestätigt. Mit dem Passwort anmelden, die Adresse bestätigen und danach Single Sign-on nutzen.',
+  'This account already has its own sign-in. Sign in with your password or passkey first, then use single sign-on to link it.':
+    'Dieses Konto hat bereits eine eigene Anmeldung. Zuerst mit Passwort oder Passkey anmelden, dann Single Sign-on nutzen, um es zu verknüpfen.',
   'Your identity provider didn’t confirm a fresh sign-in. Try again or ask your administrator.':
     'Der Identitätsanbieter hat keine neue Anmeldung bestätigt. Erneut versuchen oder den Administrator fragen.',
   'Your account isn’t a member of this organization. Ask an owner to invite you.':

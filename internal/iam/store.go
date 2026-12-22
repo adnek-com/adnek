@@ -233,8 +233,10 @@ type Store interface {
 	RevokeUserSessions(ctx context.Context, userID, exceptID int64) error
 	CreateLoginAttempt(ctx context.Context, hash []byte, userID int64, expiresAt time.Time) error
 	LoginAttemptByHash(ctx context.Context, hash []byte) (LoginAttempt, error) // unexpired only
-	FailLoginAttempt(ctx context.Context, hash []byte) (int, error)
-	DeleteLoginAttempt(ctx context.Context, hash []byte) error
+	// TryLoginAttempt counts one second-factor try of an unexpired attempt that has had fewer than maxTries and returns
+	// it with the tries so far (Failures); ErrNotFound when it is gone, expired or used up.
+	TryLoginAttempt(ctx context.Context, hash []byte, maxTries int) (LoginAttempt, error)
+	DeleteLoginAttempt(ctx context.Context, hash []byte) error // ErrNotFound when it was already gone
 
 	// Orgs, memberships, grants
 	OrgPolicy(ctx context.Context, orgID uint32) (authz.OrgPolicy, error)

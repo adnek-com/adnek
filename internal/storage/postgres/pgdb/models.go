@@ -417,6 +417,7 @@ type OauthCode struct {
 	UsedAt        *time.Time
 	GrantID       pgtype.Int8
 	Restrictions  []byte
+	AalFromIdp    bool
 }
 
 type OauthGrant struct {
@@ -443,6 +444,7 @@ type OauthToken struct {
 	ExpiresAt time.Time
 	CreatedAt time.Time
 	UsedAt    *time.Time
+	Scopes    []string
 }
 
 type Org struct {

@@ -69,7 +69,7 @@ Every variable the server reads, grouped by topic. The source is
 
 | Variable | Default | Description |
 |---|---|---|
-| `ADNEK_TRUSTED_PROXIES` | – | Comma list of CIDRs whose `X-Forwarded-For` (client address) and `X-Forwarded-Host` (host separation) adnek trusts. Empty: the headers are ignored. List only your own proxies. |
+| `ADNEK_TRUSTED_PROXIES` | – | Comma list of CIDRs whose `X-Forwarded-For` (client address) and `X-Forwarded-Host` (host separation) adnek trusts. Empty: the headers are ignored, and behind a proxy every client then shares its address (one client's failed sign-ins rate-limit everyone); adnek logs a warning once when a private or loopback peer sends `X-Forwarded-For` while the list is empty. Of `X-Forwarded-Host` adnek uses the last value. List only your own proxies. |
 | `ADNEK_ADMIN_HOSTS` | – | Extra host names that serve the full surface (UI, API, MCP, OAuth) besides the host of `ADNEK_BASE_URL`, for example `localhost` or an internal name. Tracking hosts of websites and apps serve only the collector paths ([multi-domain tracking](tracking/multi-domain.md)). |
 | `ADNEK_STRICT_HOSTS` | `false` | `true`: 404 for every request whose host is neither an admin host nor a configured tracking host. `/healthz` and `/readyz` still answer on IP addresses and `localhost`, for probes. `false` keeps single-host installs reachable under any name. |
 | `ADNEK_PUBLIC_IPS` | – | The instance's public IPv4 and IPv6 addresses. Settings shows them as the A/AAAA target of a tracking host, and its check verifies them. Empty: Settings explains how to find them. |
@@ -92,7 +92,7 @@ Every variable the server reads, grouped by topic. The source is
 | `ADNEK_OAUTH_DCR` | `true` | Dynamic Client Registration (`/oauth/register`) for MCP clients without a metadata document. The default stays on until 2027-07. |
 | `ADNEK_ALLOW_ORG_CREATE` | `true` | Every signed-in user may create organizations (account menu › Create organization…, `POST /api/v1/orgs`) and becomes their owner. `false`: only instance administrators may, for example on a shared instance where an operator hands out organizations. |
 | `ADNEK_SSO_PRIVATE_ISSUERS` | `false` | Single sign-on may reach identity providers and SAML metadata URLs on private addresses (RFC 1918, IPv6 ULA) and over `http`, for example an internal Keycloak or ADFS. Loopback, link-local and cloud metadata addresses stay blocked. Off: identity provider requests go through the same SSRF guard as webhooks (public addresses, `https`). See [single sign-on](sso-and-users.md#single-sign-on-oidc-and-saml). |
-| `ADNEK_AUDIT_RETENTION_MONTHS` | `13` | How long the audit log keeps events (1–1200; `0` keeps everything). A daily job deletes older ones. GDPR requests (`gdpr.*`) and instance-admin actions (`instance.*`) stay at least 36 months (GDPR Art. 5(2)). Instance admins read the log of every organization under Settings › Instance › Audit log; the first user is one, `adnek user instance-admin --email E --grant` adds more. |
+| `ADNEK_AUDIT_RETENTION_MONTHS` | `13` | How long the audit log keeps events (1–1200; `0` keeps everything). A daily job deletes older ones. Requests can only add events: the database refuses to change or delete them for the request role (`adnek_app`), so only that job and an operator can. GDPR requests (`gdpr.*`) and instance-admin actions (`instance.*`) stay at least 36 months (GDPR Art. 5(2)). Instance admins read the log of every organization under Settings › Instance › Audit log; the first user is one, `adnek user instance-admin --email E --grant` adds more. |
 
 ### First administrator and website
 
@@ -351,7 +351,9 @@ turns these features on from then on. The Helm chart refuses to create its Secre
 
 `ADNEK_SECRET_KEY` seals TOTP secrets, SSO client secrets and SAML SP keys, notification channel URLs and webhook
 secrets, and the secret access keys of data export buckets. Each sealed value names the key that sealed it (a 4-byte
-key id; values from before 2026-12 have none and still open). The key also keyed the pseudonyms (user ids, audit ids,
+key id; values from before 2026-12 have none and still open). Values sealed since this release are also bound to their
+user or organization and column, so a value copied to another row does not open; `adnek secrets rotate` binds older
+values too. The key also keyed the pseudonyms (user ids, audit ids,
 visit links). Those move to `ADNEK_PSEUDONYM_KEY` and are never rotated, because ClickHouse stores them.
 
 1. Pin the pseudonyms: `ADNEK_PSEUDONYM_KEY=<current ADNEK_SECRET_KEY>`. Do this once; skip it if already set.

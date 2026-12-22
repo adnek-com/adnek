@@ -1025,9 +1025,15 @@ func (h *handlers) invite(ctx context.Context, p authz.Principal, in iam.NewInvi
 		}
 	}
 	now, key := time.Now(), itoa(int64(in.OrgID))
-	if ra, b := h.invites.Blocked(key, now); b {
+	if ra, ok := h.invites.Try(key, now); !ok { // counted up front, so parallel requests cannot pass the limit together
 		return iam.Invitation{}, "", rateLimited(ra)
 	}
+	invited := false
+	defer func() {
+		if !invited {
+			h.invites.Give(key, now)
+		}
+	}()
 	in.Delivery = "link"
 	if mail.Enabled(h.o.Mail) {
 		in.Delivery = "email"
@@ -1039,7 +1045,7 @@ func (h *handlers) invite(ctx context.Context, p authz.Principal, in iam.NewInvi
 	if err != nil {
 		return iam.Invitation{}, "", iamError(ctx, err)
 	}
-	h.invites.Add(key, now)
+	invited = true
 	url := h.link("/invite", tok)
 	if in.Delivery == "email" {
 		if err := h.mailInvite(ctx, p, inv, url); err != nil {

@@ -129,6 +129,13 @@ func (s *Service) AcceptInvitation(ctx context.Context, token string, userID int
 	if inv.InvitedBy == 0 {
 		return ErrInvitationInvalid
 	}
+	// The inviter must still be allowed to grant the role: an active account (disabling them voids their open
+	// invitations until they are enabled again) holding members:manage and a role that covers it.
+	if inviter, err := s.store.UserByID(ctx, inv.InvitedBy); errors.Is(err, ErrNotFound) || err == nil && inviter.Status != "active" {
+		return ErrInvitationInvalid
+	} else if err != nil {
+		return err
+	}
 	m, err := s.store.Membership(ctx, inv.OrgID, inv.InvitedBy)
 	if errors.Is(err, ErrNotFound) {
 		return ErrInvitationInvalid
@@ -136,7 +143,7 @@ func (s *Service) AcceptInvitation(ctx context.Context, token string, userID int
 	if err != nil {
 		return err
 	}
-	if !slices.Contains(m.Role.Permissions(m.VisitorData), authz.MembersManage) || !authz.CanAssign(m.Role, inv.Role) {
+	if !m.Holds(authz.MembersManage) || !authz.CanAssign(m.Role, inv.Role) {
 		return ErrInvitationInvalid
 	}
 	verify := inv.Delivery == "email"
@@ -405,21 +412,6 @@ type TokenRequest struct {
 	ClientJWKS  []byte
 }
 
-// heldPermissions is what grants allow in org: org role ∪ site grants of that org.
-func heldPermissions(g authz.Grants, orgID uint32) []authz.Permission {
-	m, ok := g.Orgs[orgID]
-	if !ok {
-		return nil
-	}
-	perms := m.Role.Permissions(m.VisitorData)
-	for _, sg := range g.Sites {
-		if sg.OrgID == orgID {
-			perms = append(perms, sg.Role.Permissions(sg.VisitorData)...)
-		}
-	}
-	return perms
-}
-
 // tokenKind says what a token is for (tokenSpec): a personal token, a service token, or an agent's service token.
 type tokenKind uint8
 
@@ -491,13 +483,25 @@ func (s *Service) CreatePersonalToken(ctx context.Context, creator authz.Princip
 	if creator.Kind != authz.KindUser {
 		return "", Token{}, ErrForbidden
 	}
-	perms := heldPermissions(creator.Grants, in.OrgID)
+	perms := authz.Held(creator.Grants, in.OrgID)
 	if perms == nil {
 		return "", Token{}, ErrForbidden
 	}
 	exp, err := s.tokenSpec(ctx, &in, perms, personalToken, false)
 	if err != nil {
 		return "", Token{}, err
+	}
+	// IAM-5: a personal token counts as two-step verification only through the owner's own passkey or authenticator
+	// app (IdP-asserted MFA is not the token's); in an org that requires it, a token without one would be refused on
+	// every call.
+	if pol, err := s.store.OrgPolicy(ctx, in.OrgID); err != nil {
+		return "", Token{}, err
+	} else if pol.MFARequired {
+		if u, err := s.store.UserByID(ctx, creator.UserID); err != nil {
+			return "", Token{}, err
+		} else if !u.HasSecondFactor() {
+			return "", Token{}, fmt.Errorf("%w: this organisation requires two-step verification; personal tokens need a passkey or authenticator app on your account", ErrInvalidInput)
+		}
 	}
 	return s.createToken(ctx, PrefixPersonal, Token{
 		OrgID: in.OrgID, Name: strings.TrimSpace(in.Name), Kind: TokenKindPersonal, UserID: creator.UserID,
@@ -526,12 +530,11 @@ func (s *Service) CreateServiceToken(ctx context.Context, creator authz.Principa
 		kind = agentToken
 	}
 	// Only a person signed in as owner or admin chooses "never expires" for an agent (the API: session and step-up).
-	r, _ := actorRole(creator, in.OrgID)
-	ownerOrAdmin := creator.Kind == authz.KindUser && (r == authz.RoleOwner || r == authz.RoleAdmin)
+	ownerOrAdmin := creator.Kind == authz.KindUser && creator.Grants.Orgs[in.OrgID].Holds(authz.ServiceAccountsManage)
 	if in.OAuthClient && kind != agentToken {
 		return "", Token{}, fmt.Errorf("%w: OAuth client credentials are for agents", ErrInvalidInput)
 	}
-	exp, err := s.tokenSpec(ctx, &in, heldPermissions(g, in.OrgID), kind, ownerOrAdmin)
+	exp, err := s.tokenSpec(ctx, &in, authz.Held(g, in.OrgID), kind, ownerOrAdmin)
 	if err != nil {
 		return "", Token{}, err
 	}

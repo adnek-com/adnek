@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { withReauth } from '@/features/iam/reauth'
 import { api, unwrap } from '@/lib/api/client'
 import type { paths } from '@/lib/api/schema.gen'
 
@@ -23,8 +24,11 @@ export function useDataExport(orgId: number | undefined) {
 export function useSaveDataExport(orgId: number) {
   const qc = useQueryClient()
   return useMutation({
+    // Sensitive (raw data leaves the instance): a stale sign-in is confirmed again first.
     mutationFn: (body: DataExportBody) =>
-      unwrap(api.PUT('/api/v1/orgs/{org_id}/data-export', { ...path(orgId), body })),
+      withReauth(() =>
+        unwrap(api.PUT('/api/v1/orgs/{org_id}/data-export', { ...path(orgId), body })),
+      ),
     onSuccess: (d) => qc.setQueryData(key(orgId), d),
   })
 }
@@ -32,10 +36,14 @@ export function useSaveDataExport(orgId: number) {
 export function useDeleteDataExport(orgId: number) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async () => {
-      const { response, error } = await api.DELETE('/api/v1/orgs/{org_id}/data-export', path(orgId))
-      if (!response.ok) await unwrap(Promise.resolve({ error, response }))
-    },
+    mutationFn: () =>
+      withReauth(async () => {
+        const { response, error } = await api.DELETE(
+          '/api/v1/orgs/{org_id}/data-export',
+          path(orgId),
+        )
+        if (!response.ok) await unwrap(Promise.resolve({ error, response }))
+      }),
     onSuccess: () => qc.setQueryData(key(orgId), { destination: null, sites: [] }),
   })
 }

@@ -94,3 +94,38 @@ func TestSSOStepUpNeedsFreshAuthTime(t *testing.T) {
 		t.Errorf("fresh step-up = %q", res3.Header.Get("Location"))
 	}
 }
+
+// IAM-3: an existing account with its own second factor, or with memberships in other orgs, is not linked by email
+// on an SSO sign-in (the org's IdP would get past the user's MFA and into the other orgs); signed in as the account,
+// the user links it.
+func TestSSOEmailLinkNeedsTheAccount(t *testing.T) {
+	now := time.Now()
+	for name, u := range map[string]iam.User{
+		"own second factor": {ID: 42, Email: "ada@corp.example", Status: "active", EmailVerifiedAt: &now, TOTPSecretEnc: []byte{1}},
+		"other org":         {ID: 42, Email: "ada@corp.example", Status: "active", EmailVerifiedAt: &now},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			h.users.users[42] = u
+			h.store.elsewhere = map[int64]uint32{}
+			if !u.HasSecondFactor() {
+				h.store.elsewhere[42] = 7
+			}
+			res := h.login(t, StartPath+"?email=ada@corp.example&return_to=/", nil)
+			if loc := res.Header.Get("Location"); cookie(res, sessionCookie) != nil || loc != "/login?sso_error=link_required" {
+				t.Fatalf("callback = %d %q, want sso_error=link_required and no session", res.StatusCode, loc)
+			}
+			if _, linked := h.store.identities["sub-1"]; linked {
+				t.Fatal("identity linked although the sign-in was refused")
+			}
+			// Signed in as the account, the same sign-in links it.
+			h.users.sessions["own"] = iam.Session{ID: 99, UserID: 42}
+			res = h.get(StartPath + "?email=ada@corp.example&return_to=/")
+			q := h.idp.authorize(t, res.Header.Get("Location"))
+			res = h.get(CallbackPath+"?"+q.Encode(), cookie(res, stateCookie), &http.Cookie{Name: sessionCookie, Value: "own"})
+			if sc := cookie(res, sessionCookie); sc == nil || h.users.sessions[sc.Value].UserID != 42 {
+				t.Fatalf("signed-in link refused: %d %q", res.StatusCode, res.Header.Get("Location"))
+			}
+		})
+	}
+}

@@ -152,7 +152,7 @@ func registerSegments(api huma.API, h *handlers) {
 			return nil, problem(http.StatusForbidden, authz.ReasonRole, "this credential has no user or service account to own a private segment")
 		}
 		if seg.Visibility == sites.SegmentOrg {
-			if err := h.requireShared(ctx, p, seg, s); err != nil {
+			if err := h.requireShared(ctx, seg, s); err != nil {
 				return nil, err
 			}
 		}
@@ -181,7 +181,7 @@ func registerSegments(api huma.API, h *handlers) {
 		set(&seg.Filter, b.Filter)
 		if b.Visibility != nil && *b.Visibility != seg.Visibility {
 			seg.Visibility = *b.Visibility
-			if err := h.requireShared(ctx, p, seg, s); err != nil { // sharing and unsharing both act on shared state
+			if err := h.requireShared(ctx, seg, s); err != nil { // sharing and unsharing both act on shared state
 				return nil, err
 			}
 		}
@@ -232,19 +232,15 @@ func (h *handlers) segmentView(p authz.Principal, seg sites.Segment, s sites.Sit
 	editable := mine && seg.Visibility == sites.SegmentPrivate
 	if seg.Visibility == sites.SegmentOrg {
 		r := segmentResource(seg, s)
-		editable = authz.Decide(p, authz.SegmentsWrite, r).Allowed() && (r.SiteID != 0 || p.Cred.SiteIDs == nil)
+		editable = authz.Decide(p, authz.SegmentsWrite, r).Allowed()
 	}
 	return Segment{Segment: seg, Mine: mine, Editable: editable}
 }
 
 // requireShared authorizes segments:write for a shared segment (or a visibility change). All-sites segments
 // need it on the org, so credentials restricted to some sites cannot change them.
-func (h *handlers) requireShared(ctx context.Context, p authz.Principal, seg sites.Segment, s sites.Site) error {
-	r := segmentResource(seg, s)
-	if r.SiteID == 0 && p.Cred.SiteIDs != nil {
-		return problem(http.StatusForbidden, authz.ReasonRole, "a credential restricted to some sites cannot change all-sites shared segments")
-	}
-	_, err := h.require(ctx, authz.SegmentsWrite, r)
+func (h *handlers) requireShared(ctx context.Context, seg sites.Segment, s sites.Site) error {
+	_, err := h.require(ctx, authz.SegmentsWrite, segmentResource(seg, s))
 	return err
 }
 
@@ -294,7 +290,7 @@ func (h *handlers) editableSegment(ctx context.Context, id int64) (authz.Princip
 		return p, seg, s, decisionError(d)
 	}
 	if seg.Visibility == sites.SegmentOrg {
-		if err := h.requireShared(ctx, p, seg, s); err != nil {
+		if err := h.requireShared(ctx, seg, s); err != nil {
 			return p, seg, s, err
 		}
 	}

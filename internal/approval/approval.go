@@ -279,7 +279,8 @@ func MayDecide(a Approval, approver authz.Principal, sa Account) bool {
 	if sa.SupervisorUserID != 0 && approver.UserID == sa.SupervisorUserID {
 		return true
 	}
-	return approver.Grants.Orgs[a.OrgID].Role == authz.RoleOwner
+	m, ok := approver.Grants.Orgs[a.OrgID]
+	return ok && authz.CanAssign(m.Role, authz.RoleOwner) // an owner: only owners hold everything an owner does
 }
 
 // WriteRef is a write tool call by reference (mcp_writes): its client_ref (idempotency key per credential) or a used

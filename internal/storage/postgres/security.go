@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/adnek-com/adnek/internal/authz"
+	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/sites"
 	"github.com/adnek-com/adnek/internal/storage/postgres/pgdb"
 )
@@ -69,20 +70,21 @@ func (db *DB) QueueOrphanSites(ctx context.Context, refs []sites.Site) (int, err
 	return n, nil
 }
 
-// sealedColumns are the columns holding iam.Sealer values (table, id column, sealed column).
-var sealedColumns = [][3]string{
-	{"users", "id", "totp_secret_enc"},
-	{"sso_connections", "id", "secret_enc"},
-	{"sso_connections", "id", "saml_sp_key_enc"},
-	{"notification_channels", "id", "url_sealed"},
-	{"notification_channels", "id", "secret_sealed"},
-	{"export_destinations", "org_id", "secret_sealed"},
+// sealedColumns are the columns holding iam.Sealer values (table, id column, sealed column, owner column: the user or
+// org a value is bound to, iam.SealedIn).
+var sealedColumns = [][4]string{
+	{"users", "id", "totp_secret_enc", "id"},
+	{"sso_connections", "id", "secret_enc", "org_id"},
+	{"sso_connections", "id", "saml_sp_key_enc", "org_id"},
+	{"notification_channels", "id", "url_sealed", "org_id"},
+	{"notification_channels", "id", "secret_sealed", "org_id"},
+	{"export_destinations", "org_id", "secret_sealed", "org_id"},
 }
 
-// ResealSecrets passes every sealed value to reseal and stores the result when it reports a change, in one
+// ResealSecrets passes every sealed value with its binding (iam.SealedIn) to reseal and stores the result when it reports a change, in one
 // transaction (`adnek secrets rotate`, SEC-11). It returns how many values changed.
 // ponytail: plain SQL over a fixed column list, one transaction; batch it if an instance ever has millions of them.
-func (db *DB) ResealSecrets(ctx context.Context, reseal func([]byte) ([]byte, bool, error)) (int, error) {
+func (db *DB) ResealSecrets(ctx context.Context, reseal func(v []byte, binding string) ([]byte, bool, error)) (int, error) {
 	tx, err := db.Pool.Begin(ctx)
 	if err != nil {
 		return 0, err
@@ -90,18 +92,18 @@ func (db *DB) ResealSecrets(ctx context.Context, reseal func([]byte) ([]byte, bo
 	defer func() { _ = tx.Rollback(ctx) }()
 	n := 0
 	for _, c := range sealedColumns {
-		rows, err := tx.Query(ctx, "SELECT "+c[1]+", "+c[2]+" FROM "+c[0]+" WHERE "+c[2]+" IS NOT NULL FOR UPDATE")
+		rows, err := tx.Query(ctx, "SELECT "+c[1]+", "+c[3]+", "+c[2]+" FROM "+c[0]+" WHERE "+c[2]+" IS NOT NULL FOR UPDATE")
 		if err != nil {
 			return n, fmt.Errorf("reseal %s.%s: %w", c[0], c[2], err)
 		}
 		type row struct {
-			id  int64
-			val []byte
+			id, owner int64
+			val       []byte
 		}
 		var todo []row
 		for rows.Next() {
 			var r row
-			if err := rows.Scan(&r.id, &r.val); err != nil {
+			if err := rows.Scan(&r.id, &r.owner, &r.val); err != nil {
 				rows.Close()
 				return n, err
 			}
@@ -112,7 +114,7 @@ func (db *DB) ResealSecrets(ctx context.Context, reseal func([]byte) ([]byte, bo
 			return n, err
 		}
 		for _, r := range todo {
-			out, changed, err := reseal(r.val)
+			out, changed, err := reseal(r.val, iam.SealedIn(c[0]+"."+c[2], r.owner))
 			if err != nil {
 				return n, fmt.Errorf("reseal %s.%s id %d: %w", c[0], c[2], r.id, err)
 			}

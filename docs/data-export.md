@@ -29,7 +29,8 @@ The `site=` and `date=` folders are Hive-style partitions; every row also carrie
 are not exported (their websites and apps are). Files are NDJSON only; every warehouse loads it. The pane has a switch
 to pause the export without losing the settings.
 
-**Set it up** under Settings › Organization › Data export (owners and admins): the S3 endpoint (e.g.
+**Set it up** under Settings › Organization › Data export (owners and admins, in the browser; saving or removing it asks
+you to confirm your sign-in when it is older than 10 minutes, and tokens cannot change it): the S3 endpoint (e.g.
 `https://s3.eu-central-1.amazonaws.com`, a MinIO, SeaweedFS, Ceph, Cloudflare R2, Hetzner or Wasabi URL), the bucket,
 an optional prefix, the region (empty means `us-east-1`, which most S3-compatible services accept), an access key ID
 and its secret. The secret is stored encrypted with `ADNEK_SECRET_KEY` (without the key the export is unavailable) and

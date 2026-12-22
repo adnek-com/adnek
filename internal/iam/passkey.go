@@ -118,7 +118,9 @@ func (s *Service) FinishPasskeyLogin(ctx context.Context, sd webauthn.SessionDat
 		if err != nil || a.UserID != u.ID {
 			return NewSession{}, ErrUnauthenticated
 		}
-		if err := s.store.DeleteLoginAttempt(ctx, sha(attemptToken)); err != nil {
+		if err := s.store.DeleteLoginAttempt(ctx, sha(attemptToken)); errors.Is(err, ErrNotFound) {
+			return NewSession{}, ErrUnauthenticated // completed by a parallel request
+		} else if err != nil {
 			return NewSession{}, err
 		}
 	}
