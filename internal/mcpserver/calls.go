@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"reflect"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
+	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 )
 
@@ -58,6 +60,22 @@ type callNote struct {
 type deniedError string
 
 func (e deniedError) Error() string { return string(e) }
+
+// toolError maps the error of an analysis (what, e.g. "funnel") to the tool error every read tool returns: invalid
+// queries and a busy org pass with their message, which tells the model what to fix; a visitor-level refusal is
+// denied (as REST's 403); a timeout says so; anything else is logged and hidden.
+func toolError(ctx context.Context, what string, err error) error {
+	switch {
+	case errors.Is(err, semantic.ErrVisitorLevel):
+		return deniedError(err.Error())
+	case errors.Is(err, semantic.ErrInvalidQuery), errors.Is(err, querylimit.ErrBusy):
+		return err
+	case errors.Is(err, context.DeadlineExceeded):
+		return errors.New("query timed out; narrow the date range or add filters")
+	}
+	slog.ErrorContext(ctx, what, "err", err)
+	return errors.New(what + " failed")
+}
 
 // noteCall records a handler's outcome for auditCalls.
 func noteCall(ctx context.Context, out any, err error) {

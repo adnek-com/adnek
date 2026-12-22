@@ -96,7 +96,7 @@ func registerRecordings(api huma.API, h *handlers) {
 			filters = append(filters, seg...)
 		}
 		if in.From == "" || in.To == "" {
-			today := time.Now().In(siteLocation(s)).Format(time.DateOnly)
+			today := time.Now().In(SiteLocation(s)).Format(time.DateOnly)
 			in.From, in.To = cmp.Or(in.From, today), cmp.Or(in.To, today)
 		}
 		res, err := h.o.Recordings.Recordings(ctx, orgID, in.ID, semantic.RecordingsQuery{

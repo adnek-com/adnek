@@ -9,7 +9,6 @@ import (
 
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -102,14 +101,8 @@ func (t tools) runFunnel(ctx context.Context, req *mcp.CallToolRequest, in RunFu
 		q.PerSite = !t.crossSite(ctx, s.OrgID).Any()
 	}
 	res, err := t.o.RunFunnel(ctx, scope, f.FunnelDefinition, q)
-	switch {
-	case errors.Is(err, semantic.ErrInvalidQuery), errors.Is(err, querylimit.ErrBusy), errors.Is(err, semantic.ErrVisitorLevel):
-		return nil, semantic.FunnelResult{}, err
-	case errors.Is(err, context.DeadlineExceeded):
-		return nil, semantic.FunnelResult{}, errors.New("query timed out; narrow the date range or add filters")
-	case err != nil:
-		slog.ErrorContext(ctx, "funnel", "err", err)
-		return nil, semantic.FunnelResult{}, errors.New("funnel failed")
+	if err != nil {
+		return nil, semantic.FunnelResult{}, toolError(ctx, "funnel", err)
 	}
 	check := semantic.Query{Filters: q.Filters}
 	if q.Breakdown != "" {

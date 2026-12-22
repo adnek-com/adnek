@@ -24,7 +24,6 @@ import (
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/notify"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -580,30 +579,16 @@ func (t tools) sites(ctx context.Context, req *mcp.CallToolRequest, perm authz.P
 
 // sitesOf authorizes perm on every id for p and returns the sites, which all belong to one org.
 func (t tools) sitesOf(ctx context.Context, p authz.Principal, perm authz.Permission, ids ...uint32) ([]sites.Site, error) {
-	list, err := t.o.Sites.SitesByIDs(ctx, ids)
-	if err != nil {
+	list, err := api.AuthorizeSites(ctx, t.o.Sites, p, perm, ids) // the rule REST applies
+	var refused *api.SiteRefusal
+	switch {
+	case errors.As(err, &refused):
+		return nil, denied(refused.Decision, refused.ID)
+	case err != nil && !errors.Is(err, api.ErrMixedOrgs):
 		slog.ErrorContext(ctx, "load sites", "err", err)
 		return nil, errors.New("could not check site access")
 	}
-	byID := make(map[uint32]sites.Site, len(list))
-	for _, s := range list {
-		byID[s.ID] = s
-	}
-	out := make([]sites.Site, 0, len(ids))
-	for _, id := range ids {
-		s, ok := byID[id]
-		if !ok {
-			return nil, denied(authz.Decision{Outcome: authz.NotFound}, id)
-		}
-		if d := authz.Decide(p, perm, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled)); !d.Allowed() {
-			return nil, denied(d, id)
-		}
-		if len(out) > 0 && out[0].OrgID != s.OrgID {
-			return nil, errors.New("site_ids must belong to one organization")
-		}
-		out = append(out, s)
-	}
-	return out, nil
+	return list, err
 }
 
 func (t tools) listSites(ctx context.Context, req *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, SitesOutput, error) {
@@ -611,21 +596,11 @@ func (t tools) listSites(ctx context.Context, req *mcp.CallToolRequest, _ struct
 	if err != nil {
 		return nil, SitesOutput{}, err
 	}
-	list, err := t.o.Sites.ListSitesByOrg(ctx, p.OrgID) // MCP credentials are tokens, always bound to one org
+	// MCP credentials are tokens, always bound to one org; groups get kind group and site_ids, as REST's listSites
+	readable, err := api.ReadableSites(ctx, t.o.Sites, t.o.Explore, p, p.OrgID)
 	if err != nil {
 		slog.ErrorContext(ctx, "list sites", "err", err)
 		return nil, SitesOutput{}, errors.New("could not list sites")
-	}
-	var readable []sites.Site
-	for _, s := range list {
-		if authz.Decide(p, authz.SitesRead, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled)).Allowed() {
-			readable = append(readable, s)
-		}
-	}
-	if t.o.Explore != nil { // groups: kind group + site_ids, only when every member is readable (explore.go)
-		readable = api.MarkGroups(ctx, t.o.Explore, t.o.Sites, p.OrgID, readable, func(s sites.Site) bool {
-			return authz.Decide(p, authz.StatsRead, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled)).Allowed()
-		})
 	}
 	out := SitesOutput{Sites: api.WithActivity(ctx, readable, t.activity, p.OrgID)}
 	if out.Sites == nil {
@@ -750,14 +725,8 @@ func (t tools) runQuery(ctx context.Context, p authz.Principal, list []sites.Sit
 		q.SiteIDs = scope.SiteIDs
 	}
 	res, err := t.o.Engine.Run(ctx, scope, q)
-	switch {
-	case errors.Is(err, semantic.ErrInvalidQuery), errors.Is(err, querylimit.ErrBusy), errors.Is(err, semantic.ErrVisitorLevel):
-		return nil, nil, err // the message tells the model what to fix
-	case errors.Is(err, context.DeadlineExceeded):
-		return nil, nil, errors.New("query timed out; narrow the date range or add filters")
-	case err != nil:
-		slog.ErrorContext(ctx, "run query", "err", err)
-		return nil, nil, errors.New("query failed")
+	if err != nil {
+		return nil, nil, toolError(ctx, "query", err)
 	}
 	if t.o.Catalog.VisitorLevel(q) { // every visitor-data access is audited, as in REST
 		t.audit(ctx, p, audit.Event{OrgID: scope.OrgID, Action: "visits.read", TargetType: "query",

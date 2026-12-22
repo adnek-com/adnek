@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -42,6 +43,31 @@ func SetErrorGroupState(ctx context.Context, exception semantic.ExceptionFunc, s
 		st.IgnoreBase = g.Events
 	}
 	return store.SetErrorGroupState(ctx, st)
+}
+
+// ErrorGroupsPeriod checks the source and resolves the period of an error group list, for REST and MCP alike: days
+// YYYY-MM-DD in loc, to defaults to today and from to 29 days before to. It returns [from, the day after to). Errors
+// wrap semantic.ErrInvalidQuery.
+func ErrorGroupsPeriod(from, to, source string, loc *time.Location, now time.Time) (time.Time, time.Time, error) {
+	if source != "" && !slices.Contains([]string{"browser", "server", "app"}, source) {
+		return time.Time{}, time.Time{}, fmt.Errorf("%w: source must be browser, server or app", semantic.ErrInvalidQuery)
+	}
+	end := now.In(loc)
+	if to != "" {
+		var err error
+		if end, err = time.ParseInLocation(time.DateOnly, to, loc); err != nil {
+			return time.Time{}, time.Time{}, fmt.Errorf("%w: to must be a date YYYY-MM-DD", semantic.ErrInvalidQuery)
+		}
+	}
+	end = time.Date(end.Year(), end.Month(), end.Day()+1, 0, 0, 0, 0, loc)
+	start := end.AddDate(0, 0, -30)
+	if from != "" {
+		var err error
+		if start, err = time.ParseInLocation(time.DateOnly, from, loc); err != nil {
+			return time.Time{}, time.Time{}, fmt.Errorf("%w: from must be a date YYYY-MM-DD", semantic.ErrInvalidQuery)
+		}
+	}
+	return start, end, nil
 }
 
 // ErrorGroupsInput is the request of listErrorGroups.
@@ -112,24 +138,9 @@ func registerErrorGroups(api huma.API, h *handlers) {
 			}
 			q.Filters = append(q.Filters, seg...)
 		}
-		if in.Source != "" && !slices.Contains([]string{"browser", "server", "app"}, in.Source) {
-			return nil, huma.Error422UnprocessableEntity("source must be browser, server or app")
+		if q.From, q.To, err = ErrorGroupsPeriod(in.From, in.To, in.Source, SiteLocation(s), time.Now()); err != nil {
+			return nil, huma.Error422UnprocessableEntity(strings.TrimPrefix(err.Error(), semantic.ErrInvalidQuery.Error()+": "))
 		}
-		loc := siteLocation(s)
-		to := time.Now().In(loc)
-		if in.To != "" {
-			if to, err = time.ParseInLocation(time.DateOnly, in.To, loc); err != nil {
-				return nil, huma.Error422UnprocessableEntity("to must be a date YYYY-MM-DD")
-			}
-		}
-		to = time.Date(to.Year(), to.Month(), to.Day()+1, 0, 0, 0, 0, loc)
-		from := to.AddDate(0, 0, -30)
-		if in.From != "" {
-			if from, err = time.ParseInLocation(time.DateOnly, in.From, loc); err != nil {
-				return nil, huma.Error422UnprocessableEntity("from must be a date YYYY-MM-DD")
-			}
-		}
-		q.From, q.To = from, to
 		list, err := h.o.ErrorGroups(ctx, s.OrgID, s.ID, q)
 		switch {
 		case errors.Is(err, semantic.ErrVisitorLevel):

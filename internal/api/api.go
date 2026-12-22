@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -375,18 +376,11 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 		slices.Sort(orgs)
 		for _, orgID := range orgs {
 			ctx := authz.WithTenant(ctx, orgID) // one org at a time (row-level security)
-			list, err := o.Sites.ListSitesByOrg(ctx, orgID)
+			readable, err := ReadableSites(ctx, o.Sites, o.CustomReports, p, orgID)
 			if err != nil {
 				slog.ErrorContext(ctx, "list sites", "err", err)
 				return nil, huma.Error500InternalServerError("could not list sites")
 			}
-			var readable []sites.Site // a new slice: the store's may be shared
-			for _, s := range list {
-				if authz.Decide(p, authz.SitesRead, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled)).Allowed() {
-					readable = append(readable, s)
-				}
-			}
-			readable = h.withGroups(ctx, p, orgID, readable) // explore.go
 			if len(readable) > 0 {
 				h.touchOrg(ctx, p, orgID)
 				out.Body.Sites = append(out.Body.Sites, WithActivity(ctx, readable, h.activity, orgID)...)
@@ -494,45 +488,87 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 	return api
 }
 
-// querySites authorizes stats:read on every site of a query and returns the query scope: their
-// org, the sites and whether the caller holds visits:read on all of them. Any site the caller cannot see is 404;
-// sites of two orgs are 400 only when the caller can read all of them (§6.5, no enumeration).
-func (h *handlers) querySites(ctx context.Context, ids []uint32) (semantic.Scope, error) {
-	var scope semantic.Scope
-	list, err := h.o.Sites.SitesByIDs(ctx, ids)
+// SiteLoader loads sites by id (the org of a site always comes from the site).
+type SiteLoader interface {
+	SitesByIDs(ctx context.Context, ids []uint32) ([]sites.Site, error)
+}
+
+// SiteRefusal is AuthorizeSites' refusal of one site: its id and the decision (NotFound for a site that does not exist).
+type SiteRefusal struct {
+	ID       uint32
+	Decision authz.Decision
+}
+
+func (e *SiteRefusal) Error() string {
+	return fmt.Sprintf("site %d refused: %s", e.ID, e.Decision.Reason)
+}
+
+// ErrMixedOrgs refuses sites of more than one organization in one request.
+var ErrMixedOrgs = errors.New("site_ids must belong to one organization")
+
+// AuthorizeSites is the site-access rule REST (querySites) and MCP share: it loads ids and decides perm on each for p,
+// in order, and returns the sites. A site that does not exist or that p may not use is a *SiteRefusal; sites of two
+// orgs are ErrMixedOrgs, only once p may use all of them (§6.5, no enumeration); a load failure is returned wrapped.
+// The transports map these to their own errors.
+func AuthorizeSites(ctx context.Context, store SiteLoader, p authz.Principal, perm authz.Permission, ids []uint32) ([]sites.Site, error) {
+	list, err := store.SitesByIDs(ctx, ids)
 	if err != nil {
-		slog.ErrorContext(ctx, "load sites", "err", err)
-		return scope, huma.Error500InternalServerError("could not check site access")
+		return nil, fmt.Errorf("load sites: %w", err)
 	}
 	byID := make(map[uint32]sites.Site, len(list))
 	for _, s := range list {
 		byID[s.ID] = s
 	}
+	out := make([]sites.Site, 0, len(ids))
 	mixed := false
-	var (
-		rs []authz.Resource
-		p  authz.Principal
-	)
 	for _, id := range ids {
 		s, ok := byID[id]
 		if !ok {
-			return scope, errNotFound("site")
+			return nil, &SiteRefusal{ID: id, Decision: authz.Decision{Outcome: authz.NotFound, Perm: perm}}
 		}
-		r := authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled)
-		if p, err = h.require(ctx, authz.StatsRead, r); err != nil {
-			var pe *Problem
-			if !errors.As(err, &pe) {
-				return scope, errNotFound("site")
-			}
-			return scope, err
+		if d := authz.Decide(p, perm, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled)); !d.Allowed() {
+			return nil, &SiteRefusal{ID: id, Decision: d}
 		}
-		mixed = mixed || (scope.OrgID != 0 && s.OrgID != scope.OrgID)
-		scope.OrgID = s.OrgID
-		scope.SiteIDs = append(scope.SiteIDs, s.ID)
-		rs = append(rs, r)
+		mixed = mixed || (len(out) > 0 && out[0].OrgID != s.OrgID)
+		out = append(out, s)
 	}
 	if mixed {
-		return scope, huma.Error400BadRequest("site_ids must belong to one organization")
+		return nil, ErrMixedOrgs
+	}
+	return out, nil
+}
+
+// querySites authorizes stats:read on every site of a query and returns the query scope: their
+// org, the sites and whether the caller holds visits:read on all of them. Any site the caller cannot see is 404;
+// sites of two orgs are 400 only when the caller can read all of them (§6.5, no enumeration).
+func (h *handlers) querySites(ctx context.Context, ids []uint32) (semantic.Scope, error) {
+	var scope semantic.Scope
+	p, err := principal(ctx)
+	if err != nil {
+		return scope, err
+	}
+	list, err := AuthorizeSites(ctx, h.o.Sites, p, authz.StatsRead, ids)
+	var refused *SiteRefusal
+	switch {
+	case errors.As(err, &refused) && refused.Decision.Outcome == authz.NotFound:
+		return scope, errNotFound("site")
+	case errors.As(err, &refused):
+		return scope, decisionError(refused.Decision)
+	case errors.Is(err, ErrMixedOrgs):
+		return scope, huma.Error400BadRequest(err.Error())
+	case err != nil:
+		slog.ErrorContext(ctx, "load sites", "err", err)
+		return scope, huma.Error500InternalServerError("could not check site access")
+	}
+	var rs []authz.Resource
+	for _, s := range list {
+		scope.OrgID = s.OrgID
+		scope.SiteIDs = append(scope.SiteIDs, s.ID)
+		rs = append(rs, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled))
+	}
+	if scope.OrgID != 0 {
+		authz.Scope(ctx, scope.OrgID) // row-level security: the request now reads this org
+		h.touchOrg(ctx, p, scope.OrgID)
 	}
 	scope.VisitorLevel = authz.VisitorLevel(p, rs...)
 	// Groups report on their members: stats:read on every member, aggregates only.

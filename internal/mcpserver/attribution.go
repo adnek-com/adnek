@@ -3,14 +3,11 @@ package mcpserver
 import (
 	"cmp"
 	"context"
-	"errors"
-	"log/slog"
 	"slices"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/adnek-com/adnek/internal/authz"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -66,14 +63,8 @@ func (t tools) getAttribution(ctx context.Context, req *mcp.CallToolRequest, in 
 			"does not allow over MCP; use conversions or goal:<id> (credited without revenue)")
 	}
 	res, err := t.o.Attribution(ctx, site.OrgID, ids, q)
-	switch {
-	case errors.Is(err, semantic.ErrInvalidQuery), errors.Is(err, querylimit.ErrBusy):
-		return nil, semantic.Attribution{}, err
-	case errors.Is(err, context.DeadlineExceeded):
-		return nil, semantic.Attribution{}, errors.New("query timed out; narrow the date range")
-	case err != nil:
-		slog.ErrorContext(ctx, "attribution", "err", err)
-		return nil, semantic.Attribution{}, errors.New("attribution failed")
+	if err != nil {
+		return nil, semantic.Attribution{}, toolError(ctx, "attribution", err)
 	}
 	out := *res
 	switch {

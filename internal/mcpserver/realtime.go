@@ -2,14 +2,11 @@ package mcpserver
 
 import (
 	"context"
-	"errors"
-	"log/slog"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/adnek-com/adnek/internal/authz"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 )
 
@@ -51,12 +48,8 @@ func (t tools) getRealtime(ctx context.Context, req *mcp.CallToolRequest, in Rea
 		return nil, RealtimeOutput{}, err
 	}
 	s, err := t.o.Realtime.Realtime(ctx, list[0].OrgID, in.SiteID)
-	if errors.Is(err, querylimit.ErrBusy) {
-		return nil, RealtimeOutput{}, err
-	}
 	if err != nil {
-		slog.ErrorContext(ctx, "realtime snapshot", "err", err)
-		return nil, RealtimeOutput{}, errors.New("realtime snapshot failed")
+		return nil, RealtimeOutput{}, toolError(ctx, "realtime snapshot", err)
 	}
 	out := RealtimeOutput{
 		GeneratedAt: s.GeneratedAt, LastEventAt: s.LastEventAt, VisitorsNow: s.VisitorsNow, VisitsNow: s.VisitsNow,

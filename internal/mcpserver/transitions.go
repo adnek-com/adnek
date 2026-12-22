@@ -2,13 +2,10 @@ package mcpserver
 
 import (
 	"context"
-	"errors"
-	"log/slog"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/adnek-com/adnek/internal/authz"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 )
 
@@ -44,14 +41,8 @@ func (t tools) getTransitions(ctx context.Context, req *mcp.CallToolRequest, in 
 		q.Timezone = list[0].Timezone
 	}
 	res, err := t.o.Transitions(ctx, list[0].OrgID, in.SiteID, q)
-	switch {
-	case errors.Is(err, semantic.ErrInvalidQuery), errors.Is(err, querylimit.ErrBusy):
-		return nil, semantic.Transitions{}, err
-	case errors.Is(err, context.DeadlineExceeded):
-		return nil, semantic.Transitions{}, errors.New("query timed out; narrow the date range or add filters")
-	case err != nil:
-		slog.ErrorContext(ctx, "transitions", "err", err)
-		return nil, semantic.Transitions{}, errors.New("transitions failed")
+	if err != nil {
+		return nil, semantic.Transitions{}, toolError(ctx, "transitions", err)
 	}
 	out := semantic.Transitions{Page: clean(res.Page), Pageviews: res.Pageviews, Previous: cleanGroups(res.Previous), Next: cleanGroups(res.Next)}
 	return nil, out, nil

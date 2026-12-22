@@ -4,15 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"slices"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/adnek-com/adnek/internal/api"
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 )
 
@@ -28,8 +27,8 @@ type ExceptionInput struct {
 // ErrorGroupsInput is the argument of list_error_groups.
 type ErrorGroupsInput struct {
 	SiteID    uint32            `json:"site_id" jsonschema:"The website or app (site_id from list_sites)."`
-	From      string            `json:"from" jsonschema:"First day, YYYY-MM-DD in timezone."`
-	To        string            `json:"to" jsonschema:"Last day (inclusive), YYYY-MM-DD in timezone. Max range 3660 days."`
+	From      string            `json:"from,omitempty" jsonschema:"First day, YYYY-MM-DD in timezone; default 29 days before to."`
+	To        string            `json:"to,omitempty" jsonschema:"Last day (inclusive), YYYY-MM-DD in timezone; default today. Max range 3660 days."`
 	Timezone  string            `json:"timezone,omitempty" jsonschema:"IANA time zone of from and to; default the site's (list_sites)."`
 	Source    string            `json:"source,omitempty" jsonschema:"Only exceptions from browser, server (backends) or app."`
 	State     string            `json:"state,omitempty" jsonschema:"open, regressed, resolved, ignored or all; default every state but ignored."`
@@ -97,16 +96,10 @@ Answers "what broke since the last deploy?": a group whose first_seen lies in th
 
 // groupsError maps an engine error to a tool error (details are logged, not shown).
 func groupsError(ctx context.Context, err error, what string) error {
-	switch {
-	case errors.Is(err, semantic.ErrExceptionNotFound):
+	if errors.Is(err, semantic.ErrExceptionNotFound) {
 		return errors.New("exception group not found; list the groups with list_error_groups")
-	case errors.Is(err, semantic.ErrInvalidQuery), errors.Is(err, querylimit.ErrBusy), errors.Is(err, semantic.ErrVisitorLevel):
-		return err
-	case errors.Is(err, context.DeadlineExceeded):
-		return errors.New("query timed out")
 	}
-	slog.ErrorContext(ctx, what, "err", err)
-	return errors.New(what + " failed")
+	return toolError(ctx, what, err)
 }
 
 func (t tools) getException(ctx context.Context, req *mcp.CallToolRequest, in ExceptionInput) (*mcp.CallToolResult, ExceptionOutput, error) {
@@ -145,21 +138,19 @@ func (t tools) listErrorGroups(ctx context.Context, req *mcp.CallToolRequest, in
 	if err := t.checkFilters(p, s.OrgID, filters); err != nil {
 		return nil, ErrorGroupsOutput{}, err
 	}
-	tz := in.Timezone
-	if tz == "" {
-		tz = list[0].Timezone
-	}
-	loc, err := time.LoadLocation(tz)
-	if err != nil || tz == "" || tz == "Local" {
-		loc = time.UTC
-		if in.Timezone != "" {
+	loc := api.SiteLocation(s)
+	if in.Timezone != "" {
+		if loc, err = time.LoadLocation(in.Timezone); err != nil || in.Timezone == "Local" {
 			return nil, ErrorGroupsOutput{}, errors.New("unknown timezone")
 		}
 	}
-	from, err1 := time.ParseInLocation(time.DateOnly, in.From, loc)
-	to, err2 := time.ParseInLocation(time.DateOnly, in.To, loc)
-	if err1 != nil || err2 != nil {
-		return nil, ErrorGroupsOutput{}, errors.New("from and to must be dates YYYY-MM-DD")
+	from, end, err := api.ErrorGroupsPeriod(in.From, in.To, in.Source, loc, time.Now()) // defaults and checks as REST
+	if err != nil {
+		return nil, ErrorGroupsOutput{}, err
+	}
+	to := end.AddDate(0, 0, -1)                                                                         // the last day
+	if err := checkWindow(p, from.Format(time.DateOnly), to.Format(time.DateOnly), 0, ""); err != nil { // the defaulted period
+		return nil, ErrorGroupsOutput{}, err
 	}
 	limit := in.Limit
 	if limit <= 0 {
@@ -170,7 +161,7 @@ func (t tools) listErrorGroups(ctx context.Context, req *mcp.CallToolRequest, in
 		first := to.AddDate(0, 0, 1-n)
 		ctx, note = semantic.WithSince(ctx, first), sinceNote(p, first)
 	}
-	gs, err := t.o.ErrorGroups(ctx, s.OrgID, s.ID, semantic.ErrorGroupQuery{From: from, To: to.AddDate(0, 0, 1),
+	gs, err := t.o.ErrorGroups(ctx, s.OrgID, s.ID, semantic.ErrorGroupQuery{From: from, To: end,
 		Source: in.Source, State: in.State, Release: in.Release, Env: in.Env, Limit: min(limit, 100), Filters: filters,
 		VisitorLevel: authz.VisitorLevel(p, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled))})
 	if err != nil {

@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strconv"
 	"strings"
 	"sync"
@@ -491,14 +490,10 @@ func (t tools) makeExport(ctx context.Context, p authz.Principal, in ExportInput
 
 // exportError keeps the messages a caller can act on (invalid request, busy) and hides the rest.
 func exportError(ctx context.Context, err error) error {
-	switch {
-	case errors.Is(err, notify.ErrInvalid):
+	if errors.Is(err, notify.ErrInvalid) {
 		return errors.New(strings.TrimPrefix(err.Error(), notify.ErrInvalid.Error()+": "))
-	case errors.Is(err, semantic.ErrInvalidQuery), errors.Is(err, querylimit.ErrBusy), errors.Is(err, context.DeadlineExceeded):
-		return err
 	}
-	slog.ErrorContext(ctx, "export pdf", "err", err)
-	return errors.New("the report failed")
+	return toolError(ctx, "the report", err)
 }
 
 // restrictedRunner runs the PDF report's queries with p's MCP restrictions (restrict: data classes, longest period,

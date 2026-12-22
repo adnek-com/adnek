@@ -2,15 +2,12 @@ package mcpserver
 
 import (
 	"context"
-	"errors"
-	"log/slog"
 	"slices"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 )
 
@@ -46,14 +43,8 @@ func (t tools) listRecordings(ctx context.Context, req *mcp.CallToolRequest, in 
 	}
 	res, err := t.o.Recordings.Recordings(ctx, s.OrgID, s.ID, semantic.RecordingsQuery{From: in.From, To: in.To,
 		Timezone: s.Timezone, Filters: in.Filters, MinDuration: in.MinDuration, MinPages: in.MinPages, Cursor: in.Cursor, Limit: in.Limit})
-	switch {
-	case errors.Is(err, semantic.ErrInvalidQuery), errors.Is(err, querylimit.ErrBusy):
-		return nil, semantic.RecordingList{}, err
-	case errors.Is(err, context.DeadlineExceeded):
-		return nil, semantic.RecordingList{}, errors.New("query timed out; narrow the date range or add filters")
-	case err != nil:
-		slog.ErrorContext(ctx, "recordings", "err", err)
-		return nil, semantic.RecordingList{}, errors.New("listing recordings failed")
+	if err != nil {
+		return nil, semantic.RecordingList{}, toolError(ctx, "listing recordings", err)
 	}
 	t.audit(ctx, p, audit.Event{OrgID: s.OrgID, SiteID: s.ID, Action: "visits.read", TargetType: "recordings",
 		Details: map[string]any{"view": "list", "from": in.From, "to": in.To, "recordings": len(res.Recordings), "via": "mcp"}})

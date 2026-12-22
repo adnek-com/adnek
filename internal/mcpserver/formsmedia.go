@@ -2,13 +2,10 @@ package mcpserver
 
 import (
 	"context"
-	"errors"
-	"log/slog"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/adnek-com/adnek/internal/authz"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 )
 
@@ -43,7 +40,7 @@ func (t tools) getForms(ctx context.Context, req *mcp.CallToolRequest, in FormsI
 	}
 	rep, err := t.o.Forms(ctx, list[0].OrgID, in.SiteID, q)
 	if err != nil {
-		return nil, semantic.FormsReport{}, reportErr(ctx, "forms", err)
+		return nil, semantic.FormsReport{}, toolError(ctx, "forms", err)
 	}
 	out := *rep
 	out.Forms = make([]semantic.FormRow, len(rep.Forms))
@@ -72,7 +69,7 @@ func (t tools) getMedia(ctx context.Context, req *mcp.CallToolRequest, in MediaI
 	}
 	rep, err := t.o.Media(ctx, list[0].OrgID, in.SiteID, q)
 	if err != nil {
-		return nil, semantic.MediaReport{}, reportErr(ctx, "media", err)
+		return nil, semantic.MediaReport{}, toolError(ctx, "media", err)
 	}
 	out := semantic.MediaReport{Media: make([]semantic.MediaRow, len(rep.Media))}
 	for i, r := range rep.Media {
@@ -80,16 +77,4 @@ func (t tools) getMedia(ctx context.Context, req *mcp.CallToolRequest, in MediaI
 		out.Media[i] = r
 	}
 	return nil, out, nil
-}
-
-// reportErr is the tool error of a failed report.
-func reportErr(ctx context.Context, report string, err error) error {
-	switch {
-	case errors.Is(err, semantic.ErrInvalidQuery), errors.Is(err, querylimit.ErrBusy):
-		return err
-	case errors.Is(err, context.DeadlineExceeded):
-		return errors.New("query timed out; narrow the date range")
-	}
-	slog.ErrorContext(ctx, report, "err", err)
-	return errors.New(report + " failed")
 }

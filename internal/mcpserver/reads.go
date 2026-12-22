@@ -201,7 +201,7 @@ func (t tools) listOrders(ctx context.Context, req *mcp.CallToolRequest, in Orde
 	}
 	orders, err := t.o.Orders(ctx, s.OrgID, s.ID, semantic.OrdersQuery{From: in.From, To: in.To, Timezone: in.Timezone, Limit: in.Limit})
 	if err != nil {
-		return nil, OrdersOutput{}, reportError(ctx, "orders", err)
+		return nil, OrdersOutput{}, toolError(ctx, "orders", err)
 	}
 	out := OrdersOutput{Currency: s.Currency, Orders: make([]semantic.Order, len(orders))}
 	for i, o := range orders { // order ids and items are sent by the website or app
@@ -224,7 +224,7 @@ func (t tools) getSubscriptions(ctx context.Context, req *mcp.CallToolRequest, i
 	}
 	rep, err := t.o.Subscriptions(ctx, s.OrgID, s.ID, semantic.SubscriptionsQuery{From: in.From, To: in.To, Timezone: in.Timezone})
 	if err != nil {
-		return nil, SubscriptionsOutput{}, reportError(ctx, "subscriptions", err)
+		return nil, SubscriptionsOutput{}, toolError(ctx, "subscriptions", err)
 	}
 	out := SubscriptionsOutput{Currency: s.Currency, SubscriptionsReport: *rep}
 	out.Plans = append([]semantic.SubscriptionFigures{}, rep.Plans...)

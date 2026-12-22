@@ -12,7 +12,6 @@ import (
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -140,14 +139,8 @@ func (t tools) getInsights(ctx context.Context, req *mcp.CallToolRequest, in Ins
 	q := in.InsightsQuery
 	q.SiteIDs = scope.SiteIDs
 	res, err := t.o.Catalog.RunInsights(ctx, t.o.Engine.Run, scope, q)
-	switch {
-	case errors.Is(err, semantic.ErrInvalidQuery), errors.Is(err, querylimit.ErrBusy):
-		return nil, semantic.Insights{}, err
-	case errors.Is(err, context.DeadlineExceeded):
-		return nil, semantic.Insights{}, errors.New("query timed out; narrow the date range or the dimensions")
-	case err != nil:
-		slog.ErrorContext(ctx, "insights", "err", err)
-		return nil, semantic.Insights{}, errors.New("insights failed")
+	if err != nil {
+		return nil, semantic.Insights{}, toolError(ctx, "insights", err)
 	}
 	for i := range res.Dimensions {
 		for _, l := range [][]semantic.Mover{res.Dimensions[i].Risers, res.Dimensions[i].Fallers, res.Dimensions[i].Relative} {

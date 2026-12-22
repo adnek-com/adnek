@@ -5,16 +5,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"slices"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/adnek-com/adnek/internal/api"
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/event"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -88,7 +87,7 @@ func (t tools) listVisits(ctx context.Context, req *mcp.CallToolRequest, in Visi
 	if err := t.checkFilters(p, s.OrgID, filters); err != nil {
 		return nil, semantic.VisitList{}, err
 	}
-	today := time.Now().In(siteLoc(s)).Format(time.DateOnly)
+	today := time.Now().In(api.SiteLocation(s)).Format(time.DateOnly)
 	from, to := cmp.Or(in.From, today), cmp.Or(in.To, today)
 	if err := checkWindow(p, from, to, 0, ""); err != nil { // the defaulted period (checkPeriod saw the arguments)
 		return nil, semantic.VisitList{}, err
@@ -224,23 +223,9 @@ func visitColumns(prefix string) []string {
 	return out
 }
 
-// siteLoc is the site's time zone, UTC if unknown.
-func siteLoc(s sites.Site) *time.Location {
-	if loc, err := time.LoadLocation(s.Timezone); err == nil && s.Timezone != "" {
-		return loc
-	}
-	return time.UTC
-}
-
 func visitsError(ctx context.Context, err error, what string) error {
-	switch {
-	case errors.Is(err, semantic.ErrVisitNotFound):
+	if errors.Is(err, semantic.ErrVisitNotFound) {
 		return errors.New(what + " not found")
-	case errors.Is(err, semantic.ErrInvalidQuery), errors.Is(err, querylimit.ErrBusy):
-		return err
-	case errors.Is(err, context.DeadlineExceeded):
-		return errors.New("query timed out; narrow the range or add filters")
 	}
-	slog.ErrorContext(ctx, "visits log", "err", err)
-	return errors.New("visits log failed")
+	return toolError(ctx, "visits log", err)
 }

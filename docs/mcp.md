@@ -331,7 +331,7 @@ Codes, counts and settings. They never show secrets and never show other people 
 | `get_heatmap` | Most-clicked elements and scroll reach of a page ([heatmaps](tracking/heatmaps.md)). | `stats:read` | read |
 | `get_bots`, `get_ai_traffic` | Bots by category, bot and page; AI referrals, agents, fetches and crawlers. | `stats:read` | read |
 | `get_forms`, `get_media` | Form and media analytics. | `stats:read` | read |
-| `get_exception`, `list_error_groups` | One error group with its latest stack trace; the error groups of a period with state and releases (`filters` and `segment_id` as in `query`). Class `error_text`. | `stats:read` | read |
+| `get_exception`, `list_error_groups` | One error group with its latest stack trace; the error groups of a period (default: the last 30 days in the site's time zone, as in REST) with state and releases (`filters` and `segment_id` as in `query`). Class `error_text`. | `stats:read` | read |
 | `list_orders`, `get_subscriptions` | Ecommerce orders; the subscriptions report. Class `commerce`. | `stats:read` | read |
 | `list_visits`, `get_visit`, `get_visitor_profile` | The visits log, one visit with its actions, a visitor or user profile. Every call audited as `visits.read`; also needs the visitor log switch of the website. | `visits:read` | read |
 | `list_recordings` | Metadata of [session recordings](tracking/recordings.md) with their visits, never the recording itself. | `visits:read` | read |
