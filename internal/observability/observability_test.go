@@ -106,8 +106,30 @@ func TestLogPathRedactsTokens(t *testing.T) {
 		t.Errorf("log leaks a token: %s", buf.String())
 	}
 	for p, want := range map[string]string{"/invite/abc": "/invite/[redacted]", "/invitex": "/invitex", "/setup": "/setup", "/api/v1/query": "/api/v1/query", "/oauth/token": "/oauth/token"} {
-		if got := logPath(p); got != want {
+		if got := logPath(httptest.NewRequest(http.MethodGet, p, nil)); got != want {
 			t.Errorf("logPath(%q) = %q, want %q", p, got, want)
 		}
+	}
+}
+
+// API routes with a {token} wildcard (invitations, public dashboards, share links, store endpoints) are logged
+// without the token (ARCH-10).
+func TestLogPathRedactsRouteTokens(t *testing.T) {
+	var buf bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	mux := http.NewServeMux()
+	for _, p := range []string{"GET /api/v1/invitations/{token}/accept", "GET /share/d/{token}", "POST /api/v1/store/{store}/{token}"} {
+		mux.HandleFunc(p, func(http.ResponseWriter, *http.Request) {})
+	}
+	h := HTTPMiddleware(log)(mux)
+	for _, r := range []*http.Request{
+		httptest.NewRequest(http.MethodGet, "/api/v1/invitations/SECRET1/accept", nil),
+		httptest.NewRequest(http.MethodGet, "/share/d/SECRET2", nil),
+		httptest.NewRequest(http.MethodPost, "/api/v1/store/apple/SECRET3", nil),
+	} {
+		h.ServeHTTP(httptest.NewRecorder(), r)
+	}
+	if out := buf.String(); strings.Contains(out, "SECRET") || !strings.Contains(out, "/api/v1/invitations/[redacted]/accept") {
+		t.Errorf("log leaks a token or lost the path: %s", out)
 	}
 }
