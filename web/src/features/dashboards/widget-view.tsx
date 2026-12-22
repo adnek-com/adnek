@@ -563,7 +563,7 @@ function RealtimeView({ data }: { data: WidgetData }) {
         </span>
       </p>
       <p className="text-callout text-fg-muted">
-        {n === 1 ? t('visitor') : t('visitors')} {t('in the last 5 minutes')}
+        {t('visitors in the last 5 minutes', { count: n })}
       </p>
     </div>
   )

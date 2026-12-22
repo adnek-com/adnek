@@ -165,8 +165,8 @@ export function FunnelBars({
                   </span>
                 )}
                 <span className="sr-only">
-                  {t(', step')} {i + 1}
-                  {t(': {count} {unit}, {percent} of entered', {
+                  {t(', step {n}: {count} {unit}, {percent} of entered', {
+                    n: i + 1,
                     count: formatCount(s.count),
                     unit: unitWord(unit),
                     percent: formatPercent(i === 0 ? 1 : s.from_first),

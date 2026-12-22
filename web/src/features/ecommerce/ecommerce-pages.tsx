@@ -531,7 +531,7 @@ function OrderRow({ order: o, time }: { order: Order; time: string }) {
           {o.items.length ? (
             <span className="flex min-w-0 flex-col">
               <span className="tabular-nums">
-                {formatCount(units)} {units === 1 ? t('item') : t('items')}
+                {t('{count} items', { count: units })}
               </span>
               <span className="truncate text-callout text-fg-subtle">
                 {names.slice(0, 2).join(', ')}
