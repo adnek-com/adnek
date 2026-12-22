@@ -357,7 +357,9 @@ function Builder({
         <DialogTitle>{funnel ? funnel.name : t('New funnel')}</DialogTitle>
         <DialogDescription>
           {created ? t('Created {created} · ', { created }) : ''}
-          {t('Counts {unit}, for all your history.', { unit: across ? t('visitors') : t('visits') })}
+          {t('Counts {unit}, for all your history.', {
+            unit: across ? t('visitors') : t('visits'),
+          })}
         </DialogDescription>
       </DialogHeader>
       {server && !nameTaken && <Banner tone="danger">{server.message}</Banner>}

@@ -530,9 +530,7 @@ function OrderRow({ order: o, time }: { order: Order; time: string }) {
         <td className="px-3 py-2 max-md:hidden">
           {o.items.length ? (
             <span className="flex min-w-0 flex-col">
-              <span className="tabular-nums">
-                {t('{count} items', { count: units })}
-              </span>
+              <span className="tabular-nums">{t('{count} items', { count: units })}</span>
               <span className="truncate text-callout text-fg-subtle">
                 {names.slice(0, 2).join(', ')}
                 {names.length > 2 ? ` +${names.length - 2}` : ''}
