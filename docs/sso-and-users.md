@@ -79,7 +79,9 @@ picker shows what each role can and cannot do; the full matrix is
 Tokens carry scopes (`stats:read`, `visits:read`, `config:write`, `ingest:write`, …) that can never exceed the
 creator's own permissions, and can be limited to single websites and apps (`site_ids`). A token limited to some websites and
 apps changes nothing organization-wide (members, invitations, organization settings, all-sites objects such as
-calculated metrics). Default lifetime is 90 days.
+calculated metrics), adds no websites or apps, and cannot read organization-level lists that need a manage permission
+(tokens, service accounts, embed profiles, data export settings, trash) ([API › Tokens](api.md#tokens)). Default
+lifetime is 90 days.
 Creating a service account, minting its tokens, changing its role or granting it visitor data needs a browser session
 with a fresh sign-in. An API token can still rename, disable, enable or delete it, or withdraw its visitor data.
 

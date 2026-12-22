@@ -45,8 +45,10 @@ docker compose exec adnek /adnek token create --org-id 1 --name "Claude" --scope
 ```
 
 The token is shown once and expires after 90 days. `--expires 30d|never` changes the lifetime, `--site-ids 1,2` limits
-it to some websites and apps. Older `adk_…` tokens keep working until v1.0. Replace `adks_...` in the examples below
-with your token.
+it to some websites and apps. Such a token changes nothing organization-wide: `create_site`, the organization-wide
+tools and organization-level lists that need a manage permission are refused (`site_restricted`, see
+[API › Tokens](api.md#tokens)); `get_access` shows what remains. Older `adk_…` tokens keep working until v1.0.
+Replace `adks_...` in the examples below with your token.
 
 Claude Code:
 
