@@ -21530,7 +21530,7 @@
         "x-adnek-permission": "service_accounts:manage"
       },
       "patch": {
-        "description": "Agents: group, supervisor_user_id and allowed_cidrs (an empty list allows any network) follow the rules of creation. Every change of an agent needs a session with step-up, as creating one does, except only disabling it. Assigning a supervisor to a suspended agent (unsupervised) lifts the suspension (audited as service_account.resumed).",
+        "description": "Changing role or granting visitor_data needs a session with step-up, as creating the account does. Agents: group, supervisor_user_id and allowed_cidrs (an empty list allows any network) follow the rules of creation. Every change of an agent needs a session with step-up, as creating one does, except only disabling it. Assigning a supervisor to a suspended agent (unsupervised) lifts the suspension (audited as service_account.resumed).",
         "operationId": "updateServiceAccount",
         "parameters": [
           {

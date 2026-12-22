@@ -658,15 +658,19 @@ func registerOrgs(api huma.API, h *handlers) {
 	huma.Register(api, op(huma.Operation{
 		OperationID: "updateServiceAccount", Method: http.MethodPatch, Path: "/api/v1/orgs/{org_id}/service-accounts/{id}",
 		Summary: "Change, disable or enable a service account", Tags: []string{"service-accounts"},
-		Description: "Agents: group, supervisor_user_id and allowed_cidrs (an empty list allows any network) follow the rules of " +
+		Description: "Changing role or granting visitor_data needs a session with step-up, as creating the account does. " +
+			"Agents: group, supervisor_user_id and allowed_cidrs (an empty list allows any network) follow the rules of " +
 			"creation. Every change of an agent needs a session with step-up, as creating one does, except only disabling " +
 			"it. Assigning a supervisor to a suspended agent (unsupervised) lifts the suspension (audited as " +
 			"service_account.resumed).",
 	}, string(authz.ServiceAccountsManage), false), func(ctx context.Context, in *UpdateServiceAccountInput) (*ServiceAccountOutput, error) {
 		b := in.Body
 		agentFields := b.Group != nil || b.SupervisorUserID != nil || b.AllowedCIDRs != nil
+		// Widening rights needs what creating the account needed: a role (or visitor data) handed out over a token
+		// would let a leaked token quietly raise an integration account it does not own.
+		sensitive := agentFields || b.Role != nil || (b.VisitorData != nil && *b.VisitorData)
 		var flags []authz.Flag
-		if agentFields {
+		if sensitive {
 			flags = append(flags, authz.Sensitive)
 		}
 		p, err := h.require(ctx, authz.ServiceAccountsManage, org(in.OrgID), flags...)
@@ -677,7 +681,7 @@ func registerOrgs(api huma.API, h *handlers) {
 			return nil, err
 		}
 		onlyDisable := b.Disabled != nil && *b.Disabled && b.Name == nil && b.Description == nil && b.Role == nil && b.VisitorData == nil
-		if !agentFields && !onlyDisable { // an agent's role, visitor data or name is sensitive too; stopping it is not
+		if !sensitive && !onlyDisable { // any other change of an agent is sensitive too; stopping it is not
 			sa, err := h.o.IAM.ServiceAccount(ctx, in.OrgID, in.ID)
 			if err != nil {
 				return nil, iamError(ctx, err)

@@ -371,6 +371,8 @@ func TestSessionOnlyRefusesTokens(t *testing.T) {
 		{http.MethodGet, "/api/v1/me/sessions", nil},
 		{http.MethodPost, "/api/v1/orgs/1/service-accounts", map[string]any{"name": "ci", "role": "viewer"}},
 		{http.MethodPost, "/api/v1/orgs/1/service-accounts/1/tokens", map[string]any{"name": "t", "scopes": []string{"stats:read"}}},
+		{http.MethodPatch, "/api/v1/orgs/1/service-accounts/1", map[string]any{"role": "admin"}},
+		{http.MethodPatch, "/api/v1/orgs/1/service-accounts/1", map[string]any{"visitor_data": true}},
 		{http.MethodPut, "/api/v1/orgs/1/policies", map[string]any{"mfa_required": true, "session_idle_minutes": 60, "session_max_hours": 24, "token_max_days": 30, "allow_non_expiring_tokens": false, "mcp_enabled": true}},
 		{http.MethodPost, "/api/v1/auth/reauth", map[string]any{"password": "x"}},
 	} {
