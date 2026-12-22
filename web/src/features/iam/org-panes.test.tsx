@@ -16,16 +16,11 @@ import { toast } from '@/components/ui/toast'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ApiError } from '@/lib/api/client'
 import * as api from './api'
-import {
-  emailsError,
-  InviteDialog,
-  MembersPane,
-  PoliciesPane,
-  ServiceAccountsPane,
-  splitEmails,
-} from './org-panes'
+import { emailsError, InviteDialog, MembersPane, splitEmails } from './members'
+import { PoliciesPane } from './policies'
 import { withReauth } from './reauth'
 import { ReauthGate } from './reauth-dialog'
+import { ServiceAccountsPane } from './service-accounts'
 
 vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),

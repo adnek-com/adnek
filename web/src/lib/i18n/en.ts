@@ -1437,7 +1437,7 @@ export const en = {
   'What can an {role} do?': 'What can an {role} do?',
   'What can a {role} do?': 'What can a {role} do?',
   // added
-  // components/layout/account-menu.tsx components/layout/app-palette.tsx components/layout/app-shell.tsx components/layout/ledger.tsx components/layout/site-switcher.tsx components/settings/list-editor.tsx components/settings/save-bar.tsx components/settings/show-once.tsx components/ui/code-block.tsx components/ui/command-palette.tsx components/ui/data-table.tsx components/ui/delta.tsx features/settings/overview.tsx features/settings/panes.ts features/settings/tracking-domain.tsx features/settings/tracking.tsx features/iam/audit.tsx features/iam/org-panes.tsx features/iam/you-panes.tsx features/sites/add-site.tsx features/sites/all-sites.tsx features/sites/features-pane.tsx features/sites/site-general-pane.tsx
+  // components/layout/account-menu.tsx components/layout/app-palette.tsx components/layout/app-shell.tsx components/layout/ledger.tsx components/layout/site-switcher.tsx components/settings/list-editor.tsx components/settings/save-bar.tsx components/settings/show-once.tsx components/ui/code-block.tsx components/ui/command-palette.tsx components/ui/data-table.tsx components/ui/delta.tsx features/settings/overview.tsx features/settings/panes.ts features/settings/tracking-domain.tsx features/settings/tracking.tsx features/iam/audit.tsx features/iam/members.tsx features/iam/security.tsx features/sites/add-site.tsx features/sites/all-sites.tsx features/sites/features-pane.tsx features/sites/site-general-pane.tsx
   'Account: {line1}{value}': 'Account: {line1}{value}',
   'Ctrl ,': 'Ctrl ,',
   'Add member': 'Add member',

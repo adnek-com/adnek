@@ -15,20 +15,16 @@ import { ApiError } from '@/lib/api/client'
 import * as api from './api'
 import { ConsentForm } from './consent'
 import { SecondFactorStep } from './login'
+import { AppsPane } from './my-apps'
+import { TokensPane } from './my-tokens'
+import { ProfilePane } from './profile'
 import { encodeQr } from './qr'
 import { registerReauth, withReauth } from './reauth'
 import { RolePicker } from './role-picker'
+import { passwordHint, recentSessions, SecurityPane } from './security'
 import { passwordError } from './setup-wizard'
 import { CreateTokenDialog } from './tokens'
 import { b64uToBytes, bytesToB64u } from './webauthn'
-import {
-  AppsPane,
-  ProfilePane,
-  passwordHint,
-  recentSessions,
-  SecurityPane,
-  TokensPane,
-} from './you-panes'
 
 vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),

@@ -2,11 +2,16 @@ import type { ComponentType } from 'react'
 import { ApprovalsPane } from '@/features/approvals/approvals'
 import { AiAccessPane } from './ai-access'
 import { AuditPane, InstanceAuditPane } from './audit'
+import { MembersPane } from './members'
+import { AppsPane } from './my-apps'
+import { TokensPane } from './my-tokens'
 import { OrgGeneralPane } from './org-general-pane'
-import { MembersPane, PoliciesPane, ServiceAccountsPane } from './org-panes'
 import { OrgTokensPane } from './org-tokens'
+import { PoliciesPane } from './policies'
+import { ProfilePane } from './profile'
+import { SecurityPane } from './security'
+import { ServiceAccountsPane } from './service-accounts'
 import { SSOPane } from './sso'
-import { AppsPane, ProfilePane, SecurityPane, TokensPane } from './you-panes'
 
 /** Settings panes of the IAM area; each owns its head row (Save changes, Invite people, …). */
 export const IAM_PANES: Record<string, ComponentType> = {
