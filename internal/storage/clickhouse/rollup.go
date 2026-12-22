@@ -42,6 +42,24 @@ func (db *DB) touchDays(ctx context.Context, orgID, siteID uint32, days []time.T
 	return nil
 }
 
+// forgetRollupDays deletes a site's rollup states and rows (every generation and zone) of the local days around the
+// UTC days (a local day starts up to 14 hours before or after its UTC day): without a state queries read those days
+// live and the job computes them again. GDPR erasure: rows that hold an erased visitor's hashes go now, not at the
+// next recompute (whose DELETE of older generations is never applied to disk).
+func (db *DB) forgetRollupDays(ctx context.Context, orgID, siteID uint32, days []time.Time) error {
+	var around []time.Time
+	for _, d := range days {
+		around = append(around, d.AddDate(0, 0, -1), d, d.AddDate(0, 0, 1))
+	}
+	for _, t := range []string{"rollup_state", "rollup_days"} { // the state first: no query serves a day without rows
+		if err := db.Conn.Exec(ctx, "DELETE FROM "+t+" WHERE org_id = ? AND site_id = ? AND has(arrayMap(x -> toDate(x), ?), day)",
+			orgID, siteID, around); err != nil {
+			return fmt.Errorf("delete rollup days of visits from %s: %w", t, err)
+		}
+	}
+	return nil
+}
+
 // dropRollupDays deletes a site's tokens and rollup rows of the days before before (nil: all days), after their
 // events were deleted, and bumps the token of the day before falls in (its remaining events are recomputed).
 func (db *DB) dropRollupDays(ctx context.Context, orgID, siteID uint32, before *time.Time) error {

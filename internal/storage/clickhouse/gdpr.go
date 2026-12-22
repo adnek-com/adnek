@@ -65,6 +65,12 @@ func (db *DB) DeleteVisits(ctx context.Context, orgID, siteID uint32, sessionIDs
 	if err := db.touchDays(ctx, orgID, siteID, days); err != nil { // the daily rollup of those days is outdated
 		return err
 	}
+	if len(days) > 0 { // no older rollup generation may keep the visitors' uniq states on disk (rollup.go)
+		if err := db.forgetRollupDays(ctx, orgID, siteID, days); err != nil {
+			return err
+		}
+		tables = append(slices.Clone(tables), "rollup_days")
+	}
 	for _, t := range tables {
 		if err := db.Conn.Exec(ctx, "ALTER TABLE "+t+" APPLY DELETED MASK"); err != nil {
 			return fmt.Errorf("purge deleted rows of %s: %w", t, err)
