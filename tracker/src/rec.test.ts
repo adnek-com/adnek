@@ -22,7 +22,7 @@ beforeEach(() => {
   ;(window as unknown as { adnek: (...a: unknown[]) => void }).adnek = (c, cb) =>
     c === 'getVisitorId'
       ? (cb as (v?: string) => void)(vid)
-      : c === 'getPage' && (cb as (u: string) => void)('https://a.example/workouts/:id')
+      : c === 'getPage' && (cb as (u: string) => void)('https://a.example/workouts/:id?token=s3cret')
   vi.stubGlobal('CompressionStream', class {})
 })
 
@@ -116,7 +116,7 @@ it('uploads the snapshot at once and the rest synchronously when the page goes a
   // The tracker's current (masked) page, in the upload and in the recording's page loads.
   const body = (n: number) =>
     (fetch.mock.calls[n][1].body as unknown as { parts: string[] }).parts.map(String)
-  expect(JSON.parse(body(1)[0]).url).toBe('https://a.example/workouts/:id')
-  expect(meta.data.href).toBe('https://a.example/workouts/:id')
+  expect(JSON.parse(body(1)[0]).url).toBe('https://a.example/workouts/:id?token=s3cret') // the collector strips it
+  expect(meta.data.href).toBe('https://a.example/workouts/:id') // the gzip data keeps no query string
   vi.unstubAllGlobals()
 })

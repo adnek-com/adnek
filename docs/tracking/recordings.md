@@ -56,7 +56,9 @@ The npm package (`@adnek/tracker`) does not record; use the snippet on pages you
 ```
 
 Attributes such as link targets, image addresses and placeholders stay as they are on the page; keep personal data
-out of URLs (adnek strips the usual credential parameters from page URLs anyway).
+out of URLs. The recording's page loads keep the page address without its query string; the page URL listed with the
+recording is stripped like any tracked URL (the usual credential parameters, the website's excluded parameters and URL
+rules). URL rules do not rewrite the paths inside the recording.
 
 ## Watching recordings
 
