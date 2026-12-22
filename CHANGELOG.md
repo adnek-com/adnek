@@ -29,23 +29,26 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   visitor's opt-out. `/matomo.php` and `/piwik.php` honour the opt-out cookie.
 - URL rules whose regular expression compiles too large are refused.
 - Public dashboard links exist only on dashboards shared with the organization and stop working when their creator
-  loses access; addresses in notification recipients and the delivery log are masked without `members:read` or
-  `alerts:write`.
+  loses access; addresses in notification recipients and the delivery log are masked without `members:read`.
 - The realtime stream re-checks access before every update.
-- Encrypted settings are bound to their owner and column (`adnek secrets rotate` re-seals older values).
+- Encrypted settings are bound to their owner and column (`adnek secrets rotate` re-seals older values). **Upgrade:**
+  pods of the previous version cannot open values written in the new format, so finish the rollout quickly (or use a
+  recreate strategy) and do not roll back past this version once TOTP, SSO, channel or export secrets were saved.
 - The embedded NATS opens no network port; `/healthz` on tracking hosts reveals the instance only to a signed check;
   setup links live 24 hours and older ones are deleted.
 - Recording uploads are rate-limited per client, and playback decompresses at most 128 MB per recording.
 
 ### Changed
 
-- Invalid queries answer **422** on every endpoint (query and report endpoints used to answer 400).
-- `ADNEK_DB_READER_PASSWORD` is required in the production compose, Dokploy and the k3s/hardened ClickHouse
-  manifests; it no longer falls back to the main database password. Add it before upgrading (see the deploy docs).
+- Invalid queries answer **422** on every endpoint, transitions included (query and report endpoints used to answer
+  400).
+- `ADNEK_DB_READER_PASSWORD` is required in the compose files (Tier S included), Dokploy and the k3s/hardened
+  ClickHouse manifests; it no longer falls back to the main database password. Add it to `.env` (or the Secret)
+  before upgrading; ClickHouse reads it at the next start (see the deploy docs).
 - ClickHouse migration 00046 drops the `sessions` compatibility table (renamed to `visits` in 0.0.2); SQL row
   policies on `adnek.sessions` can be removed.
-- Google Play store notifications need the endpoint's service account; endpoints without one refuse notifications
-  until it is set.
+- Google Play store notifications need the endpoint's service account; endpoints saved without one refuse every
+  notification until it is set, and Settings › Store notifications warns about them.
 - `ADNEK_EXPORT_ALLOWED_ENDPOINTS` (hosts) replaces `ADNEK_EXPORT_PRIVATE_ENDPOINTS`, which still works but is
   deprecated.
 - Changing a service account's role or granting it visitor data needs a session with a fresh sign-in.
@@ -58,8 +61,8 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 ### Fixed
 
 - A panic in ingestion, a background job or an MCP tool no longer stops the process; after an outage the queue
-  retries redelivered events in groups and stops on shutdown; dead letters stop replaying after three tries
-  (`adnek dead-letters --show/--purge`).
+  retries redelivered events in groups and stops together with the HTTP drain; dead letters stop replaying after
+  three tries (`adnek dead-letters --show/--purge`, also inside the container with the embedded NATS).
 - Groups in public dashboards, transitions, PDFs, alerts and scheduled reports show their members' data instead of
   zeros.
 - Per-visit dimensions in visit filters and funnel breakdowns are refused with a clear error instead of failing.
