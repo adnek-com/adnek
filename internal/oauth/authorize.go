@@ -525,6 +525,8 @@ func (s *Server) consent(r *http.Request, p authz.Principal, ar *authRequest, d 
 		Hash: sha(code), ClientID: ar.client.ID, UserID: p.UserID, OrgID: d.OrgID, RedirectURI: ar.redirectURI,
 		CodeChallenge: ar.challenge, Resource: ar.resource, Scopes: scopes, SiteIDs: d.SiteIDs,
 		RefreshDays: d.DurationDays, ExpiresAt: s.now().Add(CodeTTL), Restrictions: restr,
+		// IAM-5: an SSO session's IdP-asserted MFA in this org carries over to the grant, as for ID-JAG grants.
+		AALFromIdP: idpMFAIn(p, d.OrgID),
 	}
 	// The org the user chose (validated above): row-level security on oauth_codes (migration 00047).
 	if err := s.d.Store.CreateOAuthCode(authz.WithTenant(r.Context(), d.OrgID), c); err != nil {
@@ -545,3 +547,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
 }
+
+// idpMFAIn reports whether p's two-step verification came from org's identity provider (an SSO session's AAL 2 that
+// counts only in that org, authz.Principal.MFAOrgID): a grant consented to with it keeps it in that org.
+func idpMFAIn(p authz.Principal, org uint32) bool { return p.MFAOrgID == org && p.AAL >= 2 }

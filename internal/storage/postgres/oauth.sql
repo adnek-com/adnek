@@ -19,8 +19,8 @@ VALUES ($1, $2, $3, sqlc.narg(client_uri), sqlc.narg(logo_uri), $4, $5);
 
 -- name: CreateOAuthCode :exec
 INSERT INTO oauth_codes (code_hash, client_id, user_id, org_id, redirect_uri, code_challenge, resource, scopes, site_ids,
-                         refresh_days, expires_at, restrictions)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
+                         refresh_days, expires_at, restrictions, aal_from_idp)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13);
 
 -- OAuthCodeOrg is the org of a code, in any org, 0 if unknown (adnek_oauth_code_org, migration 00047);
 -- OAuthCodeByHash then reads the code scoped to that org.
@@ -29,7 +29,7 @@ SELECT COALESCE(adnek_oauth_code_org(sqlc.arg(code_hash)::bytea), 0)::integer AS
 
 -- name: OAuthCodeByHash :one
 SELECT code_hash, client_id, user_id, org_id, redirect_uri, code_challenge, resource, scopes, site_ids, refresh_days,
-       expires_at, used_at, grant_id, restrictions
+       expires_at, used_at, grant_id, restrictions, aal_from_idp
 FROM oauth_codes WHERE code_hash = $1;
 
 -- name: UseOAuthCode :execrows

@@ -96,6 +96,9 @@ type Code struct {
 	UsedAt        *time.Time
 	GrantID       int64              // 0 = not redeemed yet
 	Restrictions  authz.Restrictions // the consent's choice (toolsets), copied to the grant
+	// AALFromIdP: the consenting SSO session's two-step verification came from this org's identity provider; copied to
+	// the grant (Grant.AALFromIdP).
+	AALFromIdP bool
 }
 
 // Grant is a user's consent for one client, org and resource (oauth_grants).

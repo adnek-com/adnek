@@ -82,7 +82,7 @@ func (db *DB) CreateOAuthCode(ctx context.Context, c oauth.Code) error {
 	return iamErr("create oauth code", db.q.CreateOAuthCode(ctx, pgdb.CreateOAuthCodeParams{
 		CodeHash: c.Hash, ClientID: c.ClientID, UserID: c.UserID, OrgID: oid, RedirectUri: c.RedirectURI,
 		CodeChallenge: c.CodeChallenge, Resource: c.Resource, Scopes: strs(c.Scopes), SiteIds: siteIDs32(c.SiteIDs),
-		RefreshDays: int32(c.RefreshDays), ExpiresAt: c.ExpiresAt, Restrictions: restrictionsJSON(c.Restrictions),
+		RefreshDays: int32(c.RefreshDays), ExpiresAt: c.ExpiresAt, Restrictions: restrictionsJSON(c.Restrictions), AalFromIdp: c.AALFromIdP,
 	}))
 }
 
@@ -104,7 +104,7 @@ func (db *DB) OAuthCode(ctx context.Context, hash []byte) (oauth.Code, error) {
 		Hash: r.CodeHash, ClientID: r.ClientID, UserID: r.UserID, OrgID: uint32(r.OrgID), RedirectURI: r.RedirectUri,
 		CodeChallenge: r.CodeChallenge, Resource: r.Resource, Scopes: perms(r.Scopes), SiteIDs: siteIDsU(r.SiteIds),
 		RefreshDays: int(r.RefreshDays), ExpiresAt: r.ExpiresAt, UsedAt: r.UsedAt, GrantID: r.GrantID.Int64,
-		Restrictions: restrictionsOf(r.Restrictions),
+		Restrictions: restrictionsOf(r.Restrictions), AALFromIdP: r.AalFromIdp,
 	}, nil
 }
 

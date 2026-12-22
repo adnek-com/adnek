@@ -42,8 +42,8 @@ func (q *Queries) CreateOAuthClient(ctx context.Context, arg CreateOAuthClientPa
 
 const createOAuthCode = `-- name: CreateOAuthCode :exec
 INSERT INTO oauth_codes (code_hash, client_id, user_id, org_id, redirect_uri, code_challenge, resource, scopes, site_ids,
-                         refresh_days, expires_at, restrictions)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                         refresh_days, expires_at, restrictions, aal_from_idp)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 `
 
 type CreateOAuthCodeParams struct {
@@ -59,6 +59,7 @@ type CreateOAuthCodeParams struct {
 	RefreshDays   int32
 	ExpiresAt     time.Time
 	Restrictions  []byte
+	AalFromIdp    bool
 }
 
 func (q *Queries) CreateOAuthCode(ctx context.Context, arg CreateOAuthCodeParams) error {
@@ -75,6 +76,7 @@ func (q *Queries) CreateOAuthCode(ctx context.Context, arg CreateOAuthCodeParams
 		arg.RefreshDays,
 		arg.ExpiresAt,
 		arg.Restrictions,
+		arg.AalFromIdp,
 	)
 	return err
 }
@@ -347,7 +349,7 @@ func (q *Queries) OAuthClientByID(ctx context.Context, clientID string) (OAuthCl
 
 const oAuthCodeByHash = `-- name: OAuthCodeByHash :one
 SELECT code_hash, client_id, user_id, org_id, redirect_uri, code_challenge, resource, scopes, site_ids, refresh_days,
-       expires_at, used_at, grant_id, restrictions
+       expires_at, used_at, grant_id, restrictions, aal_from_idp
 FROM oauth_codes WHERE code_hash = $1
 `
 
@@ -369,6 +371,7 @@ func (q *Queries) OAuthCodeByHash(ctx context.Context, codeHash []byte) (OauthCo
 		&i.UsedAt,
 		&i.GrantID,
 		&i.Restrictions,
+		&i.AalFromIdp,
 	)
 	return i, err
 }

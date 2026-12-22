@@ -59,11 +59,12 @@ func TestOAuthStore(t *testing.T) {
 
 	code := oauth.Code{Hash: []byte("code-1"), ClientID: "dcr_1", UserID: u.ID, OrgID: org.ID, RedirectURI: "http://127.0.0.1/cb",
 		CodeChallenge: "c", Resource: "https://a.example/mcp", Scopes: []authz.Permission{authz.StatsRead}, SiteIDs: []uint32{},
-		RefreshDays: 30, ExpiresAt: now.Add(time.Minute)}
+		RefreshDays: 30, ExpiresAt: now.Add(time.Minute), AALFromIdP: true}
 	if err := db.CreateOAuthCode(ctx, code); err != nil {
 		t.Fatal(err)
 	}
-	if c, err := db.OAuthCode(ctx, code.Hash); err != nil || c.SiteIDs == nil || len(c.SiteIDs) != 0 || c.UsedAt != nil || c.GrantID != 0 {
+	if c, err := db.OAuthCode(ctx, code.Hash); err != nil || c.SiteIDs == nil || len(c.SiteIDs) != 0 || c.UsedAt != nil || c.GrantID != 0 ||
+		!c.AALFromIdP { // IAM-5: the consent session's IdP MFA reaches the grant
 		t.Errorf("code = %+v, %v (empty site list must stay distinct from nil)", c, err)
 	}
 	grant := oauth.Grant{OrgID: org.ID, UserID: u.ID, ClientID: "dcr_1", Resource: code.Resource, Scopes: code.Scopes,

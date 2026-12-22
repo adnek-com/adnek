@@ -551,6 +551,10 @@ func TestIntegration(t *testing.T) {
 		if d := authz.Decide(p, authz.GoalsWrite, res); d.Reason != authz.ReasonMFARequired {
 			t.Errorf("org MFA = %+v", d)
 		}
+		// IAM-5: ... so such a user cannot create one there (it would be refused on every call).
+		if _, _, err := e.svc.CreatePersonalToken(e.ctx, analystP, iam.TokenRequest{OrgID: org, Name: "y", Scopes: []authz.Permission{authz.StatsRead}}); !errors.Is(err, iam.ErrInvalidInput) {
+			t.Errorf("PAT without a second factor in an MFA org = %v", err)
+		}
 		e.exec(t, `UPDATE org_policies SET mfa_required = false WHERE org_id = $1`, org)
 		// Expiry, revocation, removal.
 		e.exec(t, `UPDATE api_tokens SET expires_at = now() - interval '1 second' WHERE id = $1`, tok.ID)

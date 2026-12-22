@@ -506,6 +506,18 @@ func (s *Service) CreatePersonalToken(ctx context.Context, creator authz.Princip
 	if err != nil {
 		return "", Token{}, err
 	}
+	// IAM-5: a personal token counts as two-step verification only through the owner's own passkey or authenticator
+	// app (IdP-asserted MFA is not the token's); in an org that requires it, a token without one would be refused on
+	// every call.
+	if pol, err := s.store.OrgPolicy(ctx, in.OrgID); err != nil {
+		return "", Token{}, err
+	} else if pol.MFARequired {
+		if u, err := s.store.UserByID(ctx, creator.UserID); err != nil {
+			return "", Token{}, err
+		} else if !u.HasSecondFactor() {
+			return "", Token{}, fmt.Errorf("%w: this organisation requires two-step verification; personal tokens need a passkey or authenticator app on your account", ErrInvalidInput)
+		}
+	}
 	return s.createToken(ctx, PrefixPersonal, Token{
 		OrgID: in.OrgID, Name: strings.TrimSpace(in.Name), Kind: TokenKindPersonal, UserID: creator.UserID,
 		Scopes: in.Scopes, SiteIDs: in.SiteIDs, CreatedBy: creator.UserID, ExpiresAt: exp, Restrictions: in.Restrictions,

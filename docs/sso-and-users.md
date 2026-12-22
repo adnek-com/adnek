@@ -227,6 +227,10 @@ such as `mfa`/`otp`/`hwk`/`swk`/`fido`, OIDC `acr` or SAML `AuthnContextClassRef
 verification* (every sign-in counts; no adnek passkey/TOTP needed) or *require evidence from the IdP* (sign-ins
 without it are rejected). The evidence is stored with the session and in the `sso.login` audit entry; the test
 sign-in shows whether a sign-in would count. Step-up for sensitive actions always asks the IdP for a fresh sign-in.
+An AI client you connect from such an SSO session (the consent screen) keeps the IdP's two-step verification for that
+organization, as identity assertion grants do. Personal API tokens count only your own passkey or authenticator app:
+in an organization that requires two-step verification you need one of them to create a personal token.
+Removing your last passkey or authenticator app takes two-step verification away from all your open sessions at once.
 
 ## Permission matrix
 
