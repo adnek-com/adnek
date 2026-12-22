@@ -43,7 +43,7 @@ import {
   MISSING,
 } from '@/lib/format'
 import { t, tr } from '@/lib/i18n'
-import { useMediaQuery } from '@/lib/media'
+import { useMediaQuery, useMinWidth } from '@/lib/media'
 import { parseSort, type SiteSearch } from '@/lib/search-params'
 import { cn } from '@/lib/utils'
 import { TopRows } from '../report/breakdown'
@@ -172,12 +172,13 @@ function Filters({
   app,
   filters,
   onChange,
+  wide,
 }: {
   app: boolean
   filters: ErrorFilters
   onChange: (p: ErrorFilters) => void
+  wide: boolean
 }) {
-  const wide = useMediaQuery('(min-width: 768px)')
   const [open, setOpen] = useState(false)
   const releases = useDimensionValues('exception_release', filters.release)
   const envs = useDimensionValues('exception_env', filters.env)
@@ -320,7 +321,7 @@ export function ErrorGroupsPage({ noData }: { noData?: React.ReactNode }) {
   const setFilters = (p: ErrorFilters) => setSearch(p as Partial<SiteSearch>)
   const title = app ? t('Crashes') : t('Errors')
   // The DataTable's breakpoint: below it the groups are list rows.
-  const wide = useMediaQuery('(min-width: 768px)')
+  const [measure, wide] = useMinWidth<HTMLDivElement>(48)
 
   const columns: DataTableColumn<ErrorGroup>[] = [
     {
@@ -357,7 +358,7 @@ export function ErrorGroupsPage({ noData }: { noData?: React.ReactNode }) {
             id: 'source',
             header: t('Source'),
             kind: 'metric',
-            className: 'w-24 text-left max-lg:hidden',
+            className: 'w-24 text-left @max-4xl/page:hidden',
             value: (g) => g.source,
             render: (g) => sourceLabel(g.source),
           } satisfies DataTableColumn<ErrorGroup>,
@@ -379,7 +380,7 @@ export function ErrorGroupsPage({ noData }: { noData?: React.ReactNode }) {
       kind: 'metric',
       value: (g) => g.events,
       render: (g) => count(g.events),
-      className: app ? 'max-md:hidden' : undefined,
+      className: app ? '@max-3xl/page:hidden' : undefined,
     },
     {
       id: 'visitors',
@@ -387,13 +388,13 @@ export function ErrorGroupsPage({ noData }: { noData?: React.ReactNode }) {
       kind: 'metric',
       value: (g) => g.visitors,
       render: (g) => count(g.visitors),
-      className: 'max-md:hidden',
+      className: '@max-3xl/page:hidden',
     },
     {
       id: 'first_seen',
       header: t('First seen'),
       kind: 'metric',
-      className: 'w-32 max-lg:hidden',
+      className: 'w-32 @max-4xl/page:hidden',
       value: (g) => Date.parse(g.first_seen),
       render: (g) => formatDay(ymd(new Date(g.first_seen), timezone), 'medium'),
     },
@@ -401,7 +402,7 @@ export function ErrorGroupsPage({ noData }: { noData?: React.ReactNode }) {
       id: 'last_release',
       header: app ? t('Last version') : t('Last release'),
       kind: 'metric',
-      className: 'w-36 text-left max-lg:hidden',
+      className: 'w-36 text-left @max-4xl/page:hidden',
       value: (g) => g.last_release,
       title: (g) => g.last_release,
       render: (g) =>
@@ -441,10 +442,10 @@ export function ErrorGroupsPage({ noData }: { noData?: React.ReactNode }) {
       <SiteToolbar title={title} />
       <Stack>
         <MetricsPanel kpis={kpis} labels={kpiLabels(app)} />
-        <Card>
+        <Card ref={measure}>
           <CardHeader>
             <CardTitle>{t('Error groups')}</CardTitle>
-            <Filters app={app} filters={filters} onChange={setFilters} />
+            <Filters app={app} filters={filters} onChange={setFilters} wide={wide} />
           </CardHeader>
           <CardContent className="px-0 pb-0">
             <DataTable

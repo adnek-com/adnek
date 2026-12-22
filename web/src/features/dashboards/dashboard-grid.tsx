@@ -1,9 +1,9 @@
 import { GripVertical, MoveDiagonal2 } from 'lucide-react'
 import type * as React from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { CardHeader, CardTitle } from '@/components/ui/card'
 import { t } from '@/lib/i18n'
-import { useMediaQuery } from '@/lib/media'
+import { useMinWidth } from '@/lib/media'
 import { cn } from '@/lib/utils'
 import type { Widget } from './dashboards-api'
 import { type Box, clampBox, keyStep, readingOrder, settle } from './grid'
@@ -61,7 +61,8 @@ export function DashboardGrid({
   onConfigure?: (w: Widget) => void
   onRemove?: (w: Widget) => void
 }) {
-  const wide = useMediaQuery('(min-width: 768px)')
+  // Container rule: the 12-column grid needs the room, not the viewport.
+  const [measure, wide] = useMinWidth<HTMLDivElement>(48)
   const gridRef = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<Drag>()
   const [said, setSaid] = useState('')
@@ -76,6 +77,13 @@ export function DashboardGrid({
     refocus.current = undefined
   })
 
+  const setGrid = useCallback(
+    (el: HTMLDivElement | null) => {
+      gridRef.current = el
+      measure(el)
+    },
+    [measure],
+  )
   const announce = (s: string) => setSaid(s)
 
   function onKey(e: React.KeyboardEvent, w: Widget, resizeOnly = false) {
@@ -183,7 +191,7 @@ export function DashboardGrid({
         )}
       </p>
       <div
-        ref={gridRef}
+        ref={setGrid}
         className={cn(
           wide ? 'grid grid-cols-12 gap-4' : 'flex flex-col gap-4',
           drag && 'cursor-grabbing select-none',

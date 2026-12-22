@@ -4895,7 +4895,7 @@ export const de: Catalog = {
   'The preview couldn’t load.': 'Die Vorschau konnte nicht geladen werden.',
   'The next pages couldn’t load.': 'Die nächsten Seiten konnten nicht geladen werden.',
   'All {count} visits in this period': {
-    one: 'Der einzige Besuch in diesem Zeitraum',
+    one: 'Nur {count} Besuch in diesem Zeitraum',
     other: 'Alle {count} Besuche in diesem Zeitraum',
   },
   'Latest: {action}.': 'Zuletzt: {action}.',

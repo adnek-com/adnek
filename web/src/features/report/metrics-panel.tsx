@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { Card } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
 import { KpiItem, KpiStrip } from '@/components/ui/kpi-strip'
@@ -8,7 +8,7 @@ import { dayKey, eachDay } from '@/lib/dates'
 import { errorMetricLabel, isAppSite, screenLabel } from '@/lib/features'
 import { formatDayRange, formatMetric, formatPercent } from '@/lib/format'
 import { t } from '@/lib/i18n'
-import { useMediaQuery } from '@/lib/media'
+import { useMinWidth } from '@/lib/media'
 import { toFraction, useMetricInfo } from '@/lib/metrics'
 import { AnnotationsButton } from '../explore/annotations'
 import { useAnnotations } from '../explore/explore-api'
@@ -59,8 +59,17 @@ export function MetricsPanel({
   const dailyPrevious = useStats(
     comparison ? { ...q, ...comparison, metrics, interval: 'day' } : undefined,
   )
-  const narrow = !useMediaQuery('(min-width: 768px)')
-  const wide = useMediaQuery('(min-width: 1280px)')
+  // Container rule: shorter figures in a narrow column, sparklines only where the strip has room.
+  const [fits, roomy] = useMinWidth<HTMLDivElement>(48)
+  const [spacious, wide] = useMinWidth<HTMLDivElement>(64)
+  const narrow = !roomy
+  const measure = useCallback(
+    (el: HTMLDivElement | null) => {
+      fits(el)
+      spacious(el)
+    },
+    [fits, spacious],
+  )
   const initial = defaultMetric && metrics.includes(defaultMetric) ? defaultMetric : metrics[0]
   const selected = metrics.includes(search.metric ?? '') ? (search.metric as string) : initial
   const defs = metrics.map(info)
@@ -112,7 +121,7 @@ export function MetricsPanel({
   if (!sel) return null
 
   return (
-    <div className="flex flex-col gap-4">
+    <div ref={measure} className="flex flex-col gap-4">
       {now.isError ? (
         <Card>
           <EmptyState
