@@ -80,7 +80,6 @@ export const en = {
   'Websites and apps': 'Websites and apps',
   'Page not found': 'Page not found',
   'Nothing lives at {path}': 'Nothing lives at {path}',
-  'Go to the {link} or press ⌘K to search.': 'Go to the {link} or press ⌘K to search.',
   'Choose a website or app': 'Choose a website or app',
   'Switched to {name}': 'Switched to {name}',
   'Filters were cleared because they belong to the previous website or app.':
@@ -732,7 +731,6 @@ export const en = {
   'Changes saved': 'Changes saved',
   'Organization details': 'Organization details',
   Name: 'Name',
-  'Couldn’t save': 'Couldn’t save',
   'About this organization': 'About this organization',
   'Organization ID': 'Organization ID',
   Trash: 'Trash',
@@ -1140,10 +1138,7 @@ export const en = {
   'On {expiresOn}. You’ll be reminded a week before.':
     'On {expiresOn}. You’ll be reminded a week before.',
   '1 year': '1 year',
-  'Expires soon': 'Expires soon',
   never: 'never',
-  'Last used {time} ·': 'Last used {time} ·',
-  'never expires': 'never expires',
   Revoke: 'Revoke',
   'No access': 'No access',
   'No passkey selected': 'No passkey selected',
@@ -1306,8 +1301,6 @@ export const en = {
   'Add your first website': 'Add your first website',
   '{host} is already in this organization.': '{host} is already in this organization.',
   'What happens next': 'What happens next',
-  "You get a one-line snippet for the website's pages. Add it once, before the closing":
-    "You get a one-line snippet for the website's pages. Add it once, before the closing",
   "The list of websites and apps couldn't load": "The list of websites and apps couldn't load",
   'All websites and apps, visitors in the selected period':
     'All websites and apps, visitors in the selected period',
@@ -1342,7 +1335,6 @@ export const en = {
   'Features marked “snippet” change the tracking code: {link} after a change.':
     'Features marked “snippet” change the tracking code: {link} after a change.',
   '· snippet': '· snippet',
-  'in the last 30 days — turn it on?': 'in the last 30 days — turn it on?',
   'Kind of website': 'Kind of website',
   Installation: 'Installation',
   Rules: 'Rules',
@@ -1381,7 +1373,6 @@ export const en = {
   '{name} moves to the trash; its websites, apps and their data stay. Owners and admins can restore it in Organization › General within 30 days, then it is deleted for good.':
     '{name} moves to the trash; its websites, apps and their data stay. Owners and admins can restore it in Organization › General within 30 days, then it is deleted for good.',
   Direct: 'Direct',
-  'Social networks': 'Social networks',
   'AI assistants': 'AI assistants',
   Campaigns: 'Campaigns',
   Websites: 'Websites',
@@ -1494,11 +1485,6 @@ export const en = {
   'Install snippet': 'Install snippet',
   'First pageview': 'First pageview',
   'This domain': 'This domain',
-  'internal search': 'internal search',
-  'internal searches': 'internal searches',
-  'content view': 'content view',
-  'content views': 'content views',
-  'page load': 'page load',
   'page loads': 'page loads',
   // added
   'Single sign-on isn’t set up for this email domain. Sign in with your password or passkey.':
@@ -1934,17 +1920,8 @@ export const en = {
   'Visit duration': 'Visit duration',
   'Actions per visit': 'Actions per visit',
   'Visit number': 'Visit number',
-  'Suspected bot': 'Suspected bot',
-  Mon: 'Mon',
-  Tue: 'Tue',
-  Wed: 'Wed',
-  Thu: 'Thu',
-  Fri: 'Fri',
-  Sat: 'Sat',
-  Sun: 'Sun',
   'Visits by weekday and hour': 'Visits by weekday and hour',
   'No visits in this period': 'No visits in this period',
-  'Busiest: {value} {valueLabel} · times in': 'Busiest: {value} {valueLabel} · times in',
   Explorer: 'Explorer',
   'Any metric by any dimension': 'Any metric by any dimension',
   'What changed since the previous period': 'What changed since the previous period',
@@ -1984,10 +1961,6 @@ export const en = {
   Legend: 'Legend',
   'up to {b}': 'up to {b}',
   'Comparing the period with the one before…': 'Comparing the period with the one before…',
-  'vs {compare_from} ({fmt}). Values below {fmt2} in both periods are left out.':
-    'vs {compare_from} ({fmt}). Values below {fmt2} in both periods are left out.',
-  'Tracking started {firstDay}, so the comparison period is incomplete.':
-    'Tracking started {firstDay}, so the comparison period is incomplete.',
   "Couldn't compare the periods": "Couldn't compare the periods",
   'No notable changes.': 'No notable changes.',
   Rising: 'Rising',
@@ -2051,7 +2024,6 @@ export const en = {
   'Archive funnel': 'Archive funnel',
   'Delete funnel': 'Delete funnel',
   'Discard changes?': 'Discard changes?',
-  saves: 'saves',
   'Create funnel': 'Create funnel',
   'Would have converted in the last 30 days': 'Would have converted in the last 30 days',
   'Counting…': 'Counting…',
@@ -2469,9 +2441,6 @@ export const en = {
   'Create webhook': 'Create webhook',
   'Avg. duration': 'Avg. duration',
   'Waiting for the first pageview': 'Waiting for the first pageview',
-  'Add this snippet to the': 'Add this snippet to the',
-  'of every page on {domain}. Cookieless by default. Check with your data protection officer whether your setup needs consent.':
-    'of every page on {domain}. Cookieless by default. Check with your data protection officer whether your setup needs consent.',
   'Listening for events from {domain}… Open your website in another tab.':
     'Listening for events from {domain}… Open your website in another tab.',
   'Visitor ID': 'Visitor ID',
@@ -2509,8 +2478,6 @@ export const en = {
   'Find visits': 'Find visits',
   'Couldn’t search: {errorText}': 'Couldn’t search: {errorText}',
   'No visits match': 'No visits match',
-  '{n} visit · {event_count} {value}': '{n} visit · {event_count} {value}',
-  '{n} visits · {event_count} {value}': '{n} visits · {event_count} {value}',
   'IP addresses are never stored, so they can’t be searched.':
     'IP addresses are never stored, so they can’t be searched.',
   'More than {count} visits match, so this isn’t one person’s identifier. Narrow the search.':
@@ -2524,11 +2491,6 @@ export const en = {
   'Export JSON': 'Export JSON',
   '{deleted_visits} visit deleted': '{deleted_visits} visit deleted',
   '{deleted_visits} visits deleted': '{deleted_visits} visits deleted',
-  'Delete {visits} {noun}?': 'Delete {visits} {noun}?',
-  'Every action, visit and ecommerce line of these {noun} on {name} is erased. Reports stop counting them at once. The audit log keeps a record without the identifier. This can’t be undone.':
-    'Every action, visit and ecommerce line of these {noun} on {name} is erased. Reports stop counting them at once. The audit log keeps a record without the identifier. This can’t be undone.',
-  'Type “{visits}” to confirm': 'Type “{visits}” to confirm',
-  'Delete {noun}': 'Delete {noun}',
   'How it works': 'How it works',
   Searches: 'Searches',
   Exports: 'Exports',
@@ -2539,7 +2501,6 @@ export const en = {
     'A preset sets retention, consent, location and visitor signals together. Changing one of them later makes the settings Custom.',
   'Couldn’t apply: {error}': 'Couldn’t apply: {error}',
   Preset: 'Preset',
-  '· current': '· current',
   'What changes': 'What changes',
   'Nothing changes.': 'Nothing changes.',
   'Data older than {target} months is deleted within a day. This can’t be undone.':
@@ -2678,12 +2639,6 @@ export const en = {
   'Retention applies to all stored data; the other settings only to new data.':
     'Retention applies to all stored data; the other settings only to new data.',
   Add: 'Add',
-  ' Needs consent, so it has no effect while consent is ignored.':
-    ' Needs consent, so it has no effect while consent is ignored.',
-  'Links between {hosts} carry the visitor’s consented id for 2 minutes, so the visit continues.{why}':
-    'Links between {hosts} carry the visitor’s consented id for 2 minutes, so the visit continues.{why}',
-  'Add the other domains to Allowed hosts first. Cookieless visits continue across them anyway.{why}':
-    'Add the other domains to Allowed hosts first. Cookieless visits continue across them anyway.{why}',
   'Link visits across domains': 'Link visits across domains',
   'Keep user IDs': 'Keep user IDs',
   'Cross-domain linking on': 'Cross-domain linking on',
@@ -2826,9 +2781,6 @@ export const en = {
   'Assisted conversions': 'Assisted conversions',
   'Visited first': 'Visited first',
   'Converted on': 'Converted on',
-  Cookieless: 'Cookieless',
-  Consented: 'Consented',
-  Sharing: 'Sharing',
   'New group': 'New group',
   'Edit…': 'Edit…',
   'Delete group': 'Delete group',
@@ -2871,8 +2823,6 @@ export const en = {
   'Web Vitals of real visits': 'Web Vitals of real visits',
   'No Web Vitals in this period': 'No Web Vitals in this period',
   'Settings › Tracking & snippets': 'Settings › Tracking & snippets',
-  'Turn on Web Vitals in {link} and update the snippet on {domain}. Each page load then reports its loading, responsiveness and layout stability.':
-    'Turn on Web Vitals in {link} and update the snippet on {domain}. Each page load then reports its loading, responsiveness and layout stability.',
   '{samples} page loads measured. Ratings follow web.dev at the 75th percentile: three in four page loads were at least this fast.':
     '{samples} page loads measured. Ratings follow web.dev at the 75th percentile: three in four page loads were at least this fast.',
   'No interactions measured yet: INP needs a click, tap or key press.':
@@ -2916,7 +2866,6 @@ export const en = {
   'From {focus} to a download: {n}.': 'From {focus} to a download: {n}.',
   'From {focus} to internal search: {n}.': 'From {focus} to internal search: {n}.',
   'From {focus} to {label}: {n}.': 'From {focus} to {label}: {n}.',
-  '{total} pageview': '{total} pageview',
   'Came from': 'Came from',
   'Went to': 'Went to',
   'Point at a step to see its numbers.': 'Point at a step to see its numbers.',
@@ -2933,8 +2882,6 @@ export const en = {
     'No pageviews of {middleTruncate} in this period',
   'Show {middleTruncate}': 'Show {middleTruncate}',
   'Pick another page or a longer date range.': 'Pick another page or a longer date range.',
-  'Only {pageviews} pageview': 'Only {pageviews} pageview',
-  ': shares can change a lot with a few visits.': ': shares can change a lot with a few visits.',
   'Transitions of {page}, {pageviews} pageviews': 'Transitions of {page}, {pageviews} pageviews',
   'Focus page': 'Focus page',
   'Loading pages…': 'Loading pages…',
@@ -3307,8 +3254,6 @@ export const en = {
   '2-step': '2-step',
   '(you)': '(you)',
   'Keep each entry to 200 characters.': 'Keep each entry to 200 characters.',
-  '{command} links visits of signed-in visitors. Stored only as a keyed hash, never the raw id.{why}':
-    '{command} links visits of signed-in visitors. Stored only as a keyed hash, never the raw id.{why}',
   '{count} visitors': { one: '{count} visitor', other: '{count} visitors' },
   '{count} visits': { one: '{count} visit', other: '{count} visits' },
   '(so far)': '(so far)',
@@ -3617,10 +3562,6 @@ export const en = {
   '{pct} crash-free': '{pct} crash-free',
   'Crash-free': 'Crash-free',
   'Crash-free visitors|short': 'Crash-free visitors',
-  'Daily active users': 'Daily active users',
-  'Weekly active users': 'Weekly active users',
-  'Monthly active users': 'Monthly active users',
-  Stickiness: 'Stickiness',
   'Daily active users|short': 'DAU',
   'Weekly active users|short': 'WAU',
   'Monthly active users|short': 'MAU',

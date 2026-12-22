@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import { isValidElement } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { dimensionValueLabel, formatDuration } from '../format'
@@ -41,6 +43,26 @@ describe('i18n catalogs', () => {
     )
     expect(bad).toEqual([])
   })
+
+  // t() only takes literal keys (K extends MessageKey), so a key no source file quotes is dead:
+  // usually the leftover of a sentence rewritten as one key.
+  it('has no key that no source file uses', () => {
+    const files = (dir: string): string[] =>
+      readdirSync(dir).flatMap((f) => {
+        const p = join(dir, f)
+        if (statSync(p).isDirectory()) return f === 'i18n' ? [] : files(p)
+        return /\.tsx?$/.test(f) && !f.endsWith('.gen.ts') ? [p] : []
+      })
+    const code = files(join(__dirname, '../..'))
+      .map((p) => readFileSync(p, 'utf8'))
+      .join('\n')
+    // The key as a source literal: backslashes and line breaks escaped, in either quote style.
+    const quoted = (k: string) => {
+      const s = k.replace(/\\/g, '\\\\').replace(/\n/g, '\\n')
+      return code.includes(`'${s.replace(/'/g, "\\'")}'`) || code.includes(`"${s}"`)
+    }
+    expect(Object.keys(en).filter((k) => !quoted(k))).toEqual([])
+  }, 30_000)
 })
 
 describe('t', () => {
@@ -77,8 +99,11 @@ describe('t', () => {
   })
 
   it('tr places React nodes', () => {
-    const parts = tr('Go to the {link} or press ⌘K to search.', { link: 'Overview' }) as unknown[]
-    expect(parts.filter(isValidElement)).toHaveLength(1)
+    const parts = tr('Go to the {link} or press {keys} to search.', {
+      link: 'Overview',
+      keys: '⌘K',
+    }) as unknown[]
+    expect(parts.filter(isValidElement)).toHaveLength(2)
   })
 })
 
