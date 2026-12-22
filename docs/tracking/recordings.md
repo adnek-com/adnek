@@ -89,6 +89,8 @@ left within seconds is still in the recording. They are stored
 | Size of one recording, compressed | 10 MB | `ADNEK_RECORDINGS_MAX_MB` |
 | Size per website and UTC day, compressed | 1024 MB | `ADNEK_RECORDINGS_SITE_DAY_MB` |
 | One upload part | 60 KB (collector body limit 64 KB) | – |
+| Uploads per client address | 64 KB per second, 2 MB at once (beyond: `429`, the recorder stops) | – |
+| Played back per recording, uncompressed | 128 MB (later uploads are not played) | – |
 
 Uploads over a cap are dropped (`adnek_recordings_dropped_total`); the rest of the recording still plays. The
 retention job deletes older recordings every hour, objects first. With a bucket you may add a lifecycle rule on the

@@ -42,8 +42,12 @@ type Objects interface {
 // ErrNotFound is returned for unknown, foreign or expired recordings.
 var ErrNotFound = errors.New("recording not found")
 
-// maxUploadRaw bounds one decompressed upload in the player (a zip bomb stops there).
-const maxUploadRaw = 32 << 20
+// maxUploadRaw bounds one decompressed upload in the player (a zip bomb stops there), maxRecordingRaw all uploads of
+// one recording together: a forged recording of many small bombs stops there, the uploads before it still play.
+const (
+	maxUploadRaw    = 32 << 20
+	maxRecordingRaw = 128 << 20
+)
 
 var droppedTotal = promauto.NewCounterVec(prometheus.CounterOpts{
 	Name: "adnek_recordings_dropped_total",
@@ -126,14 +130,18 @@ func (s *Service) WriteEvents(ctx context.Context, w io.Writer, orgID, siteID ui
 	if len(chunks) == 0 {
 		return ErrNotFound
 	}
-	sep := "["
+	sep, total := "[", 0
 	for i := 0; i < len(chunks); {
 		j := i
 		for j < len(chunks) && chunks[j].Seq == chunks[i].Seq {
 			j++
 		}
-		events, err := s.upload(ctx, chunks[i:j])
+		events, n, err := s.upload(ctx, chunks[i:j])
 		i = j
+		if total += n; total > maxRecordingRaw {
+			s.log().Debug("recording cut", "recording", id, "bytes", total)
+			break
+		}
 		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -158,45 +166,46 @@ func (s *Service) WriteEvents(ctx context.Context, w io.Writer, orgID, siteID ui
 }
 
 // upload joins the parts of one upload (one seq), decompresses them and returns the events without the enclosing
-// brackets (nil for an empty array).
-func (s *Service) upload(ctx context.Context, parts []event.RecordingChunk) ([]byte, error) {
+// brackets (nil for an empty array), and how many bytes it decompressed (also on an error).
+func (s *Service) upload(ctx context.Context, parts []event.RecordingChunk) ([]byte, int, error) {
 	if len(parts) != int(parts[0].Parts) {
-		return nil, fmt.Errorf("upload %d: %d of %d parts", parts[0].Seq, len(parts), parts[0].Parts)
+		return nil, 0, fmt.Errorf("upload %d: %d of %d parts", parts[0].Seq, len(parts), parts[0].Parts)
 	}
 	var gz bytes.Buffer
 	for i, p := range parts {
 		if int(p.Part) != i {
-			return nil, fmt.Errorf("upload %d: part %d missing", p.Seq, i)
+			return nil, 0, fmt.Errorf("upload %d: part %d missing", p.Seq, i)
 		}
 		data := p.Data
 		if len(data) == 0 && s.Objects != nil {
 			var err error
 			if data, err = s.Objects.Get(ctx, p.RecordingObjectKey()); err != nil {
-				return nil, fmt.Errorf("upload %d: %w", p.Seq, err)
+				return nil, 0, fmt.Errorf("upload %d: %w", p.Seq, err)
 			}
 		}
 		gz.Write(data)
 	}
 	zr, err := gzip.NewReader(&gz)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	raw, err := io.ReadAll(io.LimitReader(zr, maxUploadRaw+1))
+	n := len(raw)
 	switch {
 	case err != nil:
-		return nil, err
-	case len(raw) > maxUploadRaw:
-		return nil, errors.New("upload too large")
+		return nil, n, err
+	case n > maxUploadRaw:
+		return nil, n, errors.New("upload too large")
 	}
 	raw = bytes.TrimSpace(raw)
 	if len(raw) < 2 || raw[0] != '[' || raw[len(raw)-1] != ']' || !json.Valid(raw) {
-		return nil, errors.New("upload is no JSON array")
+		return nil, n, errors.New("upload is no JSON array")
 	}
 	inner := bytes.TrimSpace(raw[1 : len(raw)-1])
 	if len(inner) == 0 {
-		return nil, errors.New("empty upload")
+		return nil, n, errors.New("empty upload")
 	}
-	return inner, nil
+	return inner, n, nil
 }
 
 // DeleteObjects deletes the objects of the chunks of a site's visits (sessionIDs nil: of the whole site) before

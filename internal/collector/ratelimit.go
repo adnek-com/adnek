@@ -140,3 +140,17 @@ func (c *Collector) allowRequest(ctx context.Context, ip netip.Addr, ps []payloa
 	}
 	return true
 }
+
+// excIPShare is the share of a site's exception bucket (ADNEK_EXCEPTION_RATE, _BURST) one client address may use, so
+// forged exceptions from one source cannot silence the site's real errors.
+// ponytail: IPv6 /64s are cheap, so many sources still can; key by fingerprint as well if that is seen.
+const excIPShare = 5
+
+// recBytesRate and recBytesBurst bound the recording bytes per client address (bytes per second, burst), so one
+// source cannot use up a site's daily recording budget (ADNEK_RECORDINGS_SITE_DAY_MB) in minutes. A visitor
+// uploads a few KB per 5 s after a first snapshot of up to a few hundred KB.
+// ponytail: fixed; make them ADNEK_* settings if large single-NAT audiences hit them.
+const (
+	recBytesRate  = 64 << 10
+	recBytesBurst = 2 << 20
+)

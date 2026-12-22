@@ -98,7 +98,7 @@ func (c *Collector) handleRecording(w http.ResponseWriter, r *http.Request) {
 	}
 	ip := clientIP(r, c.o.TrustedProxies)
 	now := c.o.Now().UTC()
-	if !c.rate.take(clientKey(ip), 1, now) {
+	if !c.rate.take(clientKey(ip), 1, now) || !c.recIP.take(clientKey(ip), len(data), now) {
 		drop(srcRecording, "rate", 1)
 		w.Header().Set("Retry-After", "1")
 		problem(w, http.StatusTooManyRequests, "Too many events", "rate limit per client address exceeded")

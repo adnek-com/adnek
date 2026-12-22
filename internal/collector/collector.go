@@ -141,6 +141,8 @@ type Collector struct {
 	toks  *rateLimiter // per ingest token; nil: no limit
 	exc   *rateLimiter // exception events per site without an ingest token (anonymous, publishable key); nil: no limit
 	excT  *rateLimiter // exception events per site with an ingest token, so forged anonymous ones cannot crowd them out
+	excIP *rateLimiter // exceptions per site and client address without a token: one source gets a share of exc
+	recIP *rateLimiter // recording bytes per client address (recording.go)
 
 	mu    sync.Mutex // guards salts
 	salts map[time.Time][]byte
@@ -159,7 +161,9 @@ func New(o Options) *Collector {
 		keys:  newRateLimiter("collector-key", o.Rate*appIPFactor, o.Burst*appIPFactor),
 		toks:  newRateLimiter("collector-token", o.IngestRate, o.IngestBurst),
 		exc:   newRateLimiter("collector-exception", o.ExceptionRate, o.ExceptionBurst),
-		excT:  newRateLimiter("collector-exception-token", o.ExceptionRate, o.ExceptionBurst)}
+		excT:  newRateLimiter("collector-exception-token", o.ExceptionRate, o.ExceptionBurst),
+		excIP: newRateLimiter("collector-exception-ip", o.ExceptionRate/excIPShare, o.ExceptionBurst/excIPShare),
+		recIP: newRateLimiter("collector-recording", recBytesRate, recBytesBurst)}
 }
 
 // Routes mounts the endpoints. Other methods get 405, also when the SPA is mounted at "/".
@@ -343,11 +347,12 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 		}
 		// Per-site exception buckets: a loop on a large site or forged events cannot flood ClickHouse. Token requests
 		// have their own, so forged anonymous exceptions cannot silence a backend's.
-		exc := c.exc
+		// Without a token one client address first takes from its own share, so it cannot drain the site's bucket.
+		exc, siteKey := c.exc, strconv.FormatUint(uint64(p.Site), 10)
 		if p.token != nil {
 			exc = c.excT
 		}
-		if p.Type == event.TypeException && !exc.take(strconv.FormatUint(uint64(p.Site), 10), 1, now) {
+		if p.Type == event.TypeException && ((p.token == nil && !c.excIP.take(siteKey+"|"+clientKey(ip), 1, now)) || !exc.take(siteKey, 1, now)) {
 			drop(src, "exception_rate", 1)
 			recordDrop(w, r, p.Site, "exception_rate", 1)
 			continue
