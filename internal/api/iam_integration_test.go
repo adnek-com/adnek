@@ -69,6 +69,13 @@ func (f *fakeMail) last(kind, to string) string {
 
 func (f *fakeMail) count() int { f.mu.Lock(); defer f.mu.Unlock(); return len(f.got) }
 
+// waitCount waits until at least n mails were sent (mails sent in the background, e.g. password resets).
+func (f *fakeMail) waitCount(n int) {
+	for deadline := time.Now().Add(5 * time.Second); f.count() < n && time.Now().Before(deadline); {
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 type harness struct {
 	t    *testing.T
 	ctx  context.Context
@@ -225,6 +232,7 @@ func TestIAMHandlers(t *testing.T) {
 			t.Error("reset mail for an unknown address")
 		}
 		h.expect(http.StatusAccepted, h.do("", http.MethodPost, "/api/v1/auth/password/forgot", map[string]any{"email": "Owner@A.example"}))
+		h.mail.waitCount(before + 1) // sent in the background (API-2)
 		tok := h.mail.last("reset", "owner@a.example")
 		if tok == "" {
 			t.Fatal("no reset mail")
@@ -236,9 +244,11 @@ func TestIAMHandlers(t *testing.T) {
 		if h.mail.last("security", "owner@a.example") == "" {
 			t.Error("no security notice after the reset")
 		}
+		sent := h.mail.count()
 		for range 3 { // 3 per address per hour, then silently dropped
 			h.expect(http.StatusAccepted, h.do("", http.MethodPost, "/api/v1/auth/password/forgot", map[string]any{"email": "owner@a.example"}))
 		}
+		h.mail.waitCount(sent + 3)
 		n := h.mail.count()
 		h.expect(http.StatusAccepted, h.do("", http.MethodPost, "/api/v1/auth/password/forgot", map[string]any{"email": "owner@a.example"}))
 		if h.mail.count() != n {

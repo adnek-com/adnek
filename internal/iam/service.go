@@ -201,21 +201,22 @@ func (s *Service) LoginPassword(ctx context.Context, email, password string, c C
 	// The account counter is per account and client address, so failures from other addresses never lock the owner
 	// out (an anonymous attacker could otherwise keep any account blocked); loginAlert counts per account only.
 	acct, ipk := accountKey(email, c), "ip:"+IPKey(c.IP)
-	for _, k := range []struct {
-		l   *Limiter
-		key string
-	}{{s.loginAccount, acct}, {s.loginIP, ipk}} {
-		if ra, blocked := k.l.Blocked(k.key, now); blocked {
-			return LoginResult{}, &RateLimitError{RetryAfter: ra}
-		}
+	// Both limits count the attempt before the password is checked (Try), so a burst of parallel guesses cannot pass
+	// them together; a success or an internal error gives the attempt back.
+	if ra, ok := s.loginAccount.Try(acct, now); !ok {
+		return LoginResult{}, &RateLimitError{RetryAfter: ra}
 	}
+	if ra, ok := s.loginIP.Try(ipk, now); !ok {
+		s.loginAccount.Give(acct, now)
+		return LoginResult{}, &RateLimitError{RetryAfter: ra}
+	}
+	refund := func() { s.loginAccount.Give(acct, now); s.loginIP.Give(ipk, now) }
 	u, err := s.store.UserByEmail(ctx, email)
 	if err != nil && !errors.Is(err, ErrNotFound) {
+		refund()
 		return LoginResult{}, err
 	}
 	fail := func() (LoginResult, error) {
-		s.loginAccount.Add(acct, now)
-		s.loginIP.Add(ipk, now)
 		if u.ID != 0 && u.Status == "active" && s.loginAlert.Add("acct:"+email, now) == AlertPasswordFailures {
 			return LoginResult{}, &AlertError{Err: ErrInvalidCredentials, UserID: u.ID}
 		}
@@ -227,12 +228,14 @@ func (s *Service) LoginPassword(ctx context.Context, email, password string, c C
 	}
 	ok, rehash, err := CheckPassword(hash, password)
 	if err != nil {
+		refund()
 		return LoginResult{}, err
 	}
 	if !ok || u.PasswordHash == "" || u.Status != "active" {
 		return fail()
 	}
 	s.loginAccount.Reset(acct)
+	s.loginIP.Give(ipk, now)
 	if rehash {
 		if h, err := HashPassword(password); err == nil {
 			_ = s.store.SetPasswordHash(ctx, u.ID, h) // best effort; the old hash keeps working
@@ -277,11 +280,13 @@ func (s *Service) LoginRecoveryCode(ctx context.Context, attemptToken, code stri
 	})
 }
 
-// completeAttempt enforces the second-factor limits: 5 tries per attempt and 10 failures per hour per account.
+// completeAttempt enforces the second-factor limits: 5 tries per attempt and 10 failures per hour per account. Both
+// count the try before the factor is checked (an atomic row update and Limiter.Try), so parallel guesses with one
+// attempt token cannot pass them together, and only the request that deletes the attempt gets the session.
 func (s *Service) completeAttempt(ctx context.Context, attemptToken string, c Client, verify func(User) (bool, error)) (NewSession, error) {
 	now := s.now()
 	h := sha(attemptToken)
-	a, err := s.store.LoginAttemptByHash(ctx, h)
+	a, err := s.store.TryLoginAttempt(ctx, h, AttemptMaxFailures)
 	if errors.Is(err, ErrNotFound) {
 		return NewSession{}, ErrUnauthenticated
 	}
@@ -289,36 +294,36 @@ func (s *Service) completeAttempt(ctx context.Context, attemptToken string, c Cl
 		return NewSession{}, err
 	}
 	key := "2fa:" + itoa(a.UserID)
-	if ra, blocked := s.secondFactor.Blocked(key, now); blocked {
+	if ra, ok := s.secondFactor.Try(key, now); !ok {
 		return NewSession{}, &RateLimitError{RetryAfter: ra}
 	}
 	u, err := s.store.UserByID(ctx, a.UserID)
 	if err != nil {
+		s.secondFactor.Give(key, now)
 		return NewSession{}, err
 	}
 	ok, err := verify(u)
 	if err != nil {
+		s.secondFactor.Give(key, now)
 		return NewSession{}, err
 	}
 	if !ok || u.Status != "active" {
-		hourly := s.secondFactor.Add(key, now)
-		n, err := s.store.FailLoginAttempt(ctx, h)
-		if err != nil {
-			return NewSession{}, err
-		}
 		res := ErrInvalidCredentials
-		if n >= AttemptMaxFailures {
+		if a.Failures >= AttemptMaxFailures {
 			_ = s.store.DeleteLoginAttempt(ctx, h)
 			res = &RateLimitError{}
 		}
 		// A lockout (this attempt or the hourly limit) after a correct password: tell the owner (§5.6). At most about
 		// twice an hour, since the account allows 10 failures per hour.
-		if n >= AttemptMaxFailures || hourly == 10 {
+		if a.Failures >= AttemptMaxFailures || s.secondFactor.Count(key, now) == 10 {
 			return NewSession{}, &AlertError{Err: res, UserID: u.ID, SecondFactor: true}
 		}
 		return NewSession{}, res
 	}
-	if err := s.store.DeleteLoginAttempt(ctx, h); err != nil {
+	s.secondFactor.Give(key, now)
+	if err := s.store.DeleteLoginAttempt(ctx, h); errors.Is(err, ErrNotFound) {
+		return NewSession{}, ErrUnauthenticated // a parallel request completed or used up the attempt first
+	} else if err != nil {
 		return NewSession{}, err
 	}
 	return s.startSession(ctx, u.ID, "password", 2, time.Time{}, c)

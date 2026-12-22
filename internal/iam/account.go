@@ -296,13 +296,13 @@ func (s *Service) ReauthPassword(ctx context.Context, old Session, password, cod
 		return NewSession{}, err
 	}
 	acct, second := accountKey(u.Email, c), "2fa:"+itoa(u.ID)
-	for _, k := range []struct {
-		l   *Limiter
-		key string
-	}{{s.loginAccount, acct}, {s.secondFactor, second}} {
-		if ra, blocked := k.l.Blocked(k.key, now); blocked {
-			return NewSession{}, &RateLimitError{RetryAfter: ra}
-		}
+	if ra, blocked := s.secondFactor.Blocked(second, now); blocked {
+		return NewSession{}, &RateLimitError{RetryAfter: ra}
+	}
+	// Each check counts before it runs (Try) and is given back when it passes, so parallel guesses cannot pass the
+	// limits together.
+	if ra, ok := s.loginAccount.Try(acct, now); !ok {
+		return NewSession{}, &RateLimitError{RetryAfter: ra}
 	}
 	hash := u.PasswordHash
 	if hash == "" {
@@ -310,23 +310,28 @@ func (s *Service) ReauthPassword(ctx context.Context, old Session, password, cod
 	}
 	ok, _, err := CheckPassword(hash, password)
 	if err != nil {
+		s.loginAccount.Give(acct, now)
 		return NewSession{}, err
 	}
 	if !ok || u.PasswordHash == "" || u.Status != "active" {
-		s.loginAccount.Add(acct, now)
 		return NewSession{}, ErrInvalidCredentials
 	}
+	s.loginAccount.Give(acct, now)
 	aal := uint8(1)
 	switch {
 	case u.TOTPSecretEnc != nil:
+		if ra, ok := s.secondFactor.Try(second, now); !ok {
+			return NewSession{}, &RateLimitError{RetryAfter: ra}
+		}
 		ok, err := s.checkTOTP(ctx, u, code)
 		if err != nil {
+			s.secondFactor.Give(second, now)
 			return NewSession{}, err
 		}
 		if !ok {
-			s.secondFactor.Add(second, now)
 			return NewSession{}, ErrInvalidCredentials
 		}
+		s.secondFactor.Give(second, now)
 		aal = 2
 	case u.HasPasskey:
 		return NewSession{}, fmt.Errorf("%w: confirm with your passkey", ErrInvalidInput)

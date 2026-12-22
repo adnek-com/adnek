@@ -112,6 +112,12 @@ func (l *Limiter) Take(key string, limit int, now time.Time) (retryAfter time.Du
 	return 0, true
 }
 
+// Try is Take with the limiter's own limit: brute-force limits count an attempt before checking it, so concurrent
+// attempts never pass the limit together. Give the event back when the attempt succeeds.
+func (l *Limiter) Try(key string, now time.Time) (retryAfter time.Duration, ok bool) {
+	return l.Take(key, l.limit, now)
+}
+
 // Give takes back one event Take counted for key at now (a later check of the same call refused it).
 func (l *Limiter) Give(key string, now time.Time) {
 	l.forget(key, now)

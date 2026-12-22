@@ -102,10 +102,15 @@ INSERT INTO login_attempts (token_hash, user_id, expires_at) VALUES ($1, $2, $3)
 -- name: LoginAttemptByHash :one
 SELECT user_id, failures, expires_at FROM login_attempts WHERE token_hash = $1 AND expires_at > now();
 
--- name: FailLoginAttempt :one
-UPDATE login_attempts SET failures = failures + 1 WHERE token_hash = $1 RETURNING failures;
+-- TryLoginAttempt counts one second-factor try of an unexpired attempt with fewer than max_tries (failures counts
+-- every try): atomic, so parallel requests never get more tries than allowed. No row = gone, expired or used up.
+-- name: TryLoginAttempt :one
+UPDATE login_attempts SET failures = failures + 1
+WHERE token_hash = $1 AND expires_at > now() AND failures < sqlc.arg(max_tries)::int
+RETURNING user_id, failures;
 
--- name: DeleteLoginAttempt :exec
+-- DeleteLoginAttempt reports whether it deleted the attempt: only one request completes it.
+-- name: DeleteLoginAttempt :execrows
 DELETE FROM login_attempts WHERE token_hash = $1;
 
 -- name: OrgPolicy :one

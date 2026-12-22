@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/netip"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -314,6 +315,43 @@ func TestIntegration(t *testing.T) {
 		res, _ = e.svc.LoginPassword(e.ctx, u.Email, password, client)
 		if _, err := e.svc.LoginTOTP(e.ctx, res.AttemptToken, totpNow(t, secret, 0), client); !errors.As(err, &rl) {
 			t.Errorf("per-account second-factor lockout = %v", err)
+		}
+	})
+
+	// IAM-1: parallel guesses are counted before they are checked, so a burst never gets more tries than the limits.
+	t.Run("parallel guesses stay within the limits", func(t *testing.T) {
+		u := e.member(t, e.org, authz.RoleAnalyst)
+		secret, _, _ := e.svc.BeginTOTP(u)
+		if err := e.svc.ConfirmTOTP(e.ctx, u.ID, secret, totpNow(t, secret, 0)); err != nil {
+			t.Fatal(err)
+		}
+		burst := func(try func() error) (checked int) {
+			var mu sync.Mutex
+			var wg sync.WaitGroup
+			for range 20 {
+				wg.Go(func() {
+					err := try()
+					var alert *iam.AlertError // the try that used up the attempt
+					if errors.Is(err, iam.ErrInvalidCredentials) || errors.As(err, &alert) {
+						mu.Lock()
+						checked++
+						mu.Unlock()
+					}
+				})
+			}
+			wg.Wait()
+			return checked
+		}
+		res, err := e.svc.LoginPassword(e.ctx, u.Email, password, client)
+		if err != nil || res.AttemptToken == "" {
+			t.Fatal(res, err)
+		}
+		if n := burst(func() error { _, err := e.svc.LoginTOTP(e.ctx, res.AttemptToken, "999999", client); return err }); n > iam.AttemptMaxFailures {
+			t.Errorf("%d second-factor guesses checked for one attempt, want at most %d", n, iam.AttemptMaxFailures)
+		}
+		other := iam.Client{IP: netip.MustParseAddr("198.51.100.77")}
+		if n := burst(func() error { _, err := e.svc.LoginPassword(e.ctx, u.Email, "wrong password", other); return err }); n > 5 {
+			t.Errorf("%d password guesses checked, want at most 5", n)
 		}
 	})
 

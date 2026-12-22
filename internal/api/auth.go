@@ -389,29 +389,32 @@ func registerAuth(api huma.API, h *handlers) {
 	})
 }
 
-// sendReset emails a reset link if allowed; the caller always answers 202 (no enumeration, §5.6 silent drop).
+// sendReset emails a reset link if allowed; the caller always answers 202 (no enumeration, §5.6 silent drop). The
+// limits count synchronously (Try: parallel requests cannot pass them together); the lookup and the mail run in the
+// background, so a known address answers as fast as an unknown one.
 func (h *handlers) sendReset(ctx context.Context, email string) {
 	if !mail.Enabled(h.o.Mail) {
 		return
 	}
 	now := time.Now()
 	ek, ipk := strings.ToLower(strings.TrimSpace(email)), iam.IPKey(client(ctx).IP)
-	if _, b := h.forgotEmail.Blocked(ek, now); b {
+	if _, ok := h.forgotEmail.Try(ek, now); !ok {
 		return
 	}
-	if _, b := h.forgotIP.Blocked(ipk, now); b {
+	if _, ok := h.forgotIP.Try(ipk, now); !ok {
+		h.forgotEmail.Give(ek, now)
 		return
 	}
-	h.forgotEmail.Add(ek, now)
-	h.forgotIP.Add(ipk, now)
-	tok, u, err := h.o.IAM.RequestPasswordReset(ctx, email)
-	if err != nil || tok == "" {
-		return
-	}
-	if err := h.o.Mail.Send(context.WithoutCancel(ctx), mail.PasswordReset(u.Email, h.link("/reset-password", tok), u.Locale)); err != nil {
-		h.mailFailed(ctx, err)
-	}
-	h.audit(ctx, audit.Event{ActorType: audit.ActorUser, ActorID: u.ID, ActorLabel: u.Email, Action: "auth.password_reset_requested"})
+	go func(ctx context.Context) {
+		tok, u, err := h.o.IAM.RequestPasswordReset(ctx, email)
+		if err != nil || tok == "" {
+			return
+		}
+		if err := h.o.Mail.Send(ctx, mail.PasswordReset(u.Email, h.link("/reset-password", tok), u.Locale)); err != nil {
+			h.mailFailed(ctx, err)
+		}
+		h.audit(ctx, audit.Event{ActorType: audit.ActorUser, ActorID: u.ID, ActorLabel: u.Email, Action: "auth.password_reset_requested"})
+	}(context.WithoutCancel(ctx))
 }
 
 func passkeyOptions(ctx context.Context, h *handlers, options any, sd *webauthn.SessionData) (*PasskeyOptionsOutput, error) {
