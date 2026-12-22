@@ -17,6 +17,7 @@ import (
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
+	"github.com/adnek-com/adnek/internal/sites"
 )
 
 // RealtimeSource returns a site's live snapshot; implementations share one snapshot per site between callers.
@@ -28,7 +29,7 @@ const (
 	// liveInterval is the snapshot cadence of /live. Ticks are aligned to the wall clock, so all streams
 	// of a site hit the shared cache at the same moment and cause one query.
 	liveInterval = 5 * time.Second
-	// liveMaxAge ends a stream so the client reconnects and is re-authenticated (revoked tokens stop).
+	// liveMaxAge ends a stream so the client reconnects; every tick also re-checks the credential (stillAllowed).
 	liveMaxAge = 10 * time.Minute
 	// liveWriteTimeout drops clients that stop reading.
 	liveWriteTimeout = 10 * time.Second
@@ -69,12 +70,12 @@ func registerRealtime(api huma.API, h *handlers) {
 	o := h.o
 	streams := &liveStreams{m: map[string]int{}}
 	// site authorizes stats:read on one site; unknown and invisible sites are 404.
-	site := func(ctx context.Context, id uint32) (uint32, error) {
+	site := func(ctx context.Context, id uint32) (sites.Site, error) {
 		_, s, err := h.site(ctx, authz.StatsRead, id)
 		if err == nil && o.Realtime == nil {
 			err = huma.Error503ServiceUnavailable("realtime is not available")
 		}
-		return s.OrgID, err
+		return s, err
 	}
 
 	huma.Register(api, op(huma.Operation{
@@ -83,11 +84,11 @@ func registerRealtime(api huma.API, h *handlers) {
 		Description: "Visitors and visits in the last 5 minutes, pageviews per minute for the last 30 minutes, top pages and channels, and the latest actions (no visitor ids). Snapshots are shared per site and at most 5 seconds old.",
 		Tags:        []string{"realtime"},
 	}, string(authz.StatsRead), false), func(ctx context.Context, in *SiteInput) (*RealtimeOutput, error) {
-		orgID, err := site(ctx, in.ID)
+		s, err := site(ctx, in.ID)
 		if err != nil {
 			return nil, err
 		}
-		snap, err := o.Realtime.Realtime(ctx, orgID, in.ID)
+		snap, err := o.Realtime.Realtime(ctx, s.OrgID, in.ID)
 		if errors.Is(err, querylimit.ErrBusy) {
 			return nil, busy(err)
 		}
@@ -104,7 +105,8 @@ func registerRealtime(api huma.API, h *handlers) {
 		Summary: "Realtime stream of a site (Server-Sent Events)",
 		Description: "A text/event-stream of `event: snapshot` messages, each `data:` line holding the same JSON as getRealtime: " +
 			"one right away, then one every 5 seconds (aligned to the clock). Comment lines (`: keep-alive`) are sent while a " +
-			"snapshot cannot be computed. The server ends the stream after 10 minutes and on shutdown; reconnect then. " +
+			"snapshot cannot be computed. The credential is checked again before every snapshot: the stream ends once it is revoked or " +
+			"loses access to the site. The server also ends the stream after 10 minutes and on shutdown; reconnect then. " +
 			"Authenticate with the session cookie or the Authorization header (use fetch for tokens, since EventSource cannot set headers).",
 		Tags: []string{"realtime"},
 		Responses: map[string]*huma.Response{"200": {
@@ -112,7 +114,7 @@ func registerRealtime(api huma.API, h *handlers) {
 			Content:     map[string]*huma.MediaType{"text/event-stream": {Schema: snapshotSchema}},
 		}},
 	}, string(authz.StatsRead), false), func(ctx context.Context, in *SiteInput) (*huma.StreamResponse, error) {
-		orgID, err := site(ctx, in.ID)
+		s, err := site(ctx, in.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -125,13 +127,14 @@ func registerRealtime(api huma.API, h *handlers) {
 			return nil, huma.ErrorWithHeaders(huma.Error429TooManyRequests(fmt.Sprintf("at most %d open live streams per account; close one first", maxLiveStreams)),
 				http.Header{"Retry-After": {"10"}})
 		}
-		get := func(ctx context.Context) (*semantic.Realtime, error) { return o.Realtime.Realtime(ctx, orgID, in.ID) }
+		get := func(ctx context.Context) (*semantic.Realtime, error) { return o.Realtime.Realtime(ctx, s.OrgID, in.ID) }
 		return &huma.StreamResponse{Body: func(hctx huma.Context) {
 			defer release()
-			_, w := humago.Unwrap(hctx)
+			r, w := humago.Unwrap(hctx)
 			ctx, cancel := context.WithTimeout(hctx.Context(), liveMaxAge)
 			defer cancel()
-			streamLive(ctx, o.Shutdown, w, get, liveInterval)
+			allowed := func(ctx context.Context) bool { return h.stillAllowed(r.WithContext(ctx), s) }
+			streamLive(ctx, o.Shutdown, w, get, allowed, liveInterval)
 		}}, nil
 	})
 }
@@ -141,10 +144,23 @@ func busy(err error) error {
 	return huma.ErrorWithHeaders(huma.Error429TooManyRequests(err.Error()), http.Header{"Retry-After": {querylimit.RetryAfter}})
 }
 
+// stillAllowed authenticates r's credential again and decides stats:read on s, so a revoked token, a removed member
+// or a withdrawn site grant ends an open stream at the next tick. An in-process dispatch has nothing to revoke.
+func (h *handlers) stillAllowed(r *http.Request, s sites.Site) bool {
+	if _, ok := dispatchedPrincipal(r.Context()); ok {
+		return true
+	}
+	if h.o.Auth == nil {
+		return false
+	}
+	p, _, err := h.o.Auth.Authenticate(r, true)
+	return err == nil && authz.Decide(p, authz.StatsRead, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled)).Allowed()
+}
+
 // streamLive writes a snapshot now and then every interval (aligned to the clock) until ctx ends,
-// shutdown closes or a write fails (client gone).
+// shutdown closes, a write fails (client gone) or allowed, asked before every later snapshot, reports false.
 func streamLive(ctx context.Context, shutdown <-chan struct{}, w http.ResponseWriter,
-	get func(context.Context) (*semantic.Realtime, error), interval time.Duration) {
+	get func(context.Context) (*semantic.Realtime, error), allowed func(context.Context) bool, interval time.Duration) {
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream")
 	h.Set("Cache-Control", "no-store")
@@ -195,7 +211,7 @@ func streamLive(ctx context.Context, shutdown <-chan struct{}, w http.ResponseWr
 		case <-shutdown:
 			return
 		case <-t.C:
-			if !tick() {
+			if !allowed(ctx) || !tick() {
 				return
 			}
 			t.Reset(next())

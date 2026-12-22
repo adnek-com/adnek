@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/adnek-com/adnek/internal/auth"
+	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/semantic"
 )
 
@@ -187,5 +188,38 @@ func TestRealtimeSpec(t *testing.T) {
 	live := spec.Paths["/api/v1/sites/{id}/live"]["get"]
 	if live.OperationID != "streamRealtime" || live.Responses["200"].Content["text/event-stream"] == nil {
 		t.Errorf("live op = %+v", live)
+	}
+}
+
+// A credential revoked while the stream is open ends it at the next tick, not after liveMaxAge.
+func TestLiveStreamEndsWhenAccessIsRevoked(t *testing.T) {
+	var revoked atomic.Bool
+	h := &handlers{o: Options{Auth: auth.New(principalsFunc(func(tok string) (authz.Principal, bool) {
+		return svcToken(1, authz.StatsRead), tok == "org1" && !revoked.Load()
+	}), nil)}}
+	r := httptest.NewRequest(http.MethodGet, "/api/v1/sites/1/live", nil)
+	r.Header.Set("Authorization", "Bearer org1")
+	s := testSites[1][0]
+	if !h.stillAllowed(r, s) || h.stillAllowed(r, testSites[2][0]) {
+		t.Fatal("stillAllowed: want allowed on the own site only")
+	}
+
+	rt := &fakeRealtime{}
+	get := func(ctx context.Context) (*semantic.Realtime, error) { return rt.Realtime(ctx, 1, 1) }
+	allowed := func(ctx context.Context) bool {
+		ok := h.stillAllowed(r.WithContext(ctx), s)
+		revoked.Store(true) // revoked after the first re-check
+		return ok
+	}
+	w := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() { streamLive(t.Context(), nil, w, get, allowed, 10*time.Millisecond); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("stream still open after the token was revoked")
+	}
+	if n := strings.Count(w.Body.String(), "event: snapshot"); n != 2 {
+		t.Errorf("snapshots = %d, want 2 (the first, one after the passing re-check)", n)
 	}
 }

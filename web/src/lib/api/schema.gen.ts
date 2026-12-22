@@ -2869,7 +2869,7 @@ export interface paths {
         };
         /**
          * Realtime stream of a site (Server-Sent Events)
-         * @description A text/event-stream of `event: snapshot` messages, each `data:` line holding the same JSON as getRealtime: one right away, then one every 5 seconds (aligned to the clock). Comment lines (`: keep-alive`) are sent while a snapshot cannot be computed. The server ends the stream after 10 minutes and on shutdown; reconnect then. Authenticate with the session cookie or the Authorization header (use fetch for tokens, since EventSource cannot set headers).
+         * @description A text/event-stream of `event: snapshot` messages, each `data:` line holding the same JSON as getRealtime: one right away, then one every 5 seconds (aligned to the clock). Comment lines (`: keep-alive`) are sent while a snapshot cannot be computed. The credential is checked again before every snapshot: the stream ends once it is revoked or loses access to the site. The server also ends the stream after 10 minutes and on shutdown; reconnect then. Authenticate with the session cookie or the Authorization header (use fetch for tokens, since EventSource cannot set headers).
          */
         get: operations["streamRealtime"];
         put?: never;
