@@ -79,7 +79,7 @@ func TestIntegration(t *testing.T) {
 			t.Fatalf("CreateSite(USD) = %+v, %v", blog, err)
 		}
 		for _, tc := range []struct{ tz, currency string }{
-			{"Mars/Olympus", "EUR"}, {"UTC", "eur"}, {"UTC", "XYZ"}, {"UTC", "EURO"},
+			{"Mars/Olympus", "EUR"}, {"UTC", "XYZ"}, {"UTC", "EURO"}, // "eur" is normalised to EUR (AddSite)
 		} {
 			if _, err := db.CreateSite(ctx, org.ID, "Bad", "bad.example.com", tc.tz, tc.currency); err == nil {
 				t.Errorf("CreateSite(tz=%q, currency=%q) accepted", tc.tz, tc.currency)
