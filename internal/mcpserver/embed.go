@@ -63,7 +63,7 @@ func EmbedHandler(o Options) http.Handler {
 			s.bind.add(t, srv, s)
 		}
 	}
-	srv.AddReceivingMiddleware(t.filterTools, embedScope, scopeTenant, t.auditCalls, t.embedCalls, t.queryLimits)
+	srv.AddReceivingMiddleware(rpcGuard, t.filterTools, embedScope, scopeTenant, t.auditCalls, t.embedCalls, t.queryLimits)
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, &mcp.StreamableHTTPOptions{Stateless: true, PropagateRequestCancellation: true})
 	// scopeGate: 403 while the org has MCP off (no OAuth step-up: embed tokens are no OAuth tokens).
 	protected := mcpauth.RequireBearerToken(embedVerifier(o), nil)(scopeGate(nil, "", t, h))
