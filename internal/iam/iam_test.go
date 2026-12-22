@@ -300,3 +300,24 @@ func TestSupervisorGap(t *testing.T) {
 		t.Error("ErrAgentUnsupervised must be refused wherever ErrUnauthenticated is")
 	}
 }
+
+// IAM-2: removing the last second factor downgrades the user's sessions; an IdP-asserted AAL 2 is not the user's own.
+func TestSessionAAL(t *testing.T) {
+	totp, none := User{TOTPSecretEnc: []byte{1}}, User{}
+	for _, tt := range []struct {
+		name string
+		s    Session
+		u    User
+		want uint8
+	}{
+		{"factor kept", Session{AAL: 2}, totp, 2},
+		{"passkey kept", Session{AAL: 2}, User{HasPasskey: true}, 2},
+		{"last factor removed", Session{AAL: 2}, none, 1},
+		{"idp mfa", Session{AAL: 2, AALFromIdP: true}, none, 2},
+		{"one factor", Session{AAL: 1}, totp, 1},
+	} {
+		if got := sessionAAL(tt.s, tt.u); got != tt.want {
+			t.Errorf("%s: AAL %d, want %d", tt.name, got, tt.want)
+		}
+	}
+}

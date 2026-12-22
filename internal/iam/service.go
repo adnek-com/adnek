@@ -404,10 +404,19 @@ func (s *Service) AuthenticateSession(ctx context.Context, cookie string) (authz
 	}
 	return authz.Principal{
 		Kind: authz.KindUser, UserID: u.ID, Cred: authz.Credential{Type: authz.CredSession, ID: sess.ID},
-		AuthMethod: sess.AuthMethod, AAL: sess.AAL, AuthTime: sess.AuthTime,
+		AuthMethod: sess.AuthMethod, AAL: sessionAAL(sess, u), AuthTime: sess.AuthTime,
 		Grants: grants, Policies: pols, OrgActivity: act, InstanceAdmin: u.IsInstanceAdmin, SSOOrgID: sess.SSOOrgID,
 		MFAOrgID: mfaOrg(sess),
 	}, sess, nil
+}
+
+// sessionAAL is the session's assurance level now: an AAL 2 from a local factor lasts only while the user still has a
+// second factor (removing the last one downgrades every session, as for PATs); an IdP-asserted one is the IdP's.
+func sessionAAL(s Session, u User) uint8 {
+	if s.AAL >= 2 && !s.AALFromIdP && !u.HasSecondFactor() {
+		return 1
+	}
+	return s.AAL
 }
 
 // mfaOrg is the only org an SSO-asserted AAL 2 counts for (SEC-02): the IdP and the connection's trust setting are
