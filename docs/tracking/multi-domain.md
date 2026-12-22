@@ -25,7 +25,10 @@ issued automatically.
    `x.other.github.io` is rejected. IP addresses, `localhost` and the instance's own admin host(s) are rejected.
    A host may be shared by several websites **of one organization** (e.g. `www.example.com` and `shop.example.com` both
    on `analytics.example.com`); a host used by one organization can never be claimed by another (409, enforced by
-   a database exclusion constraint).
+   a database exclusion constraint). The first organization to save a host keeps it; adnek does not check that it
+   owns the domain. On an instance shared by several customers, set `ADNEK_ALLOW_ORG_CREATE=false` so signed-in users
+   cannot create organizations to claim other customers' hosts; an operator frees a wrongly claimed host in PostgreSQL
+   (`UPDATE sites SET tracking_host = NULL, tracking_host_strict = false WHERE tracking_host = '<host>'`).
 2. **Snippet.** With a tracking host the snippet loads `https://<tracking host>/a.js` and posts to
    `https://<tracking host>/e`, the [neutral paths](first-party.md#neutral-paths) of `/adnek.js` and `/api/event`.
    Nothing else changes for the website.
