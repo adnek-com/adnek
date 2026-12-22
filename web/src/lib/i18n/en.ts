@@ -4867,4 +4867,54 @@ export const en = {
   'Segment {values}': 'Segment {values}',
   'Version {version}': 'Version {version}',
   '{label} {n}': '{label} {n}',
+  // settings panes of accounts, notifications and privacy
+  '{keys} saves': '{keys} saves',
+  '{name} disabled': '{name} disabled',
+  '{name} enabled': '{name} enabled',
+  '{role} with visitor data': '{role} with visitor data',
+  'created {date}': 'created {date}',
+  current: 'current',
+  'Last used {time} · Expiry: {expiry}': 'Last used {time} · Expiry: {expiry}',
+  'Rotate secret': 'Rotate secret',
+  'Rotate the secret of {name}?': 'Rotate the secret of {name}?',
+  'Receivers reject webhooks until they use the new secret.':
+    'Receivers reject webhooks until they use the new secret.',
+  'Needs consent, so it has no effect while consent is ignored.':
+    'Needs consent, so it has no effect while consent is ignored.',
+  'Links between {hosts} carry the visitor’s consented id for 2 minutes, so the visit continues.':
+    'Links between {hosts} carry the visitor’s consented id for 2 minutes, so the visit continues.',
+  'Add the other domains to Allowed hosts first. Cookieless visits continue across them anyway.':
+    'Add the other domains to Allowed hosts first. Cookieless visits continue across them anyway.',
+  '{command} links visits of signed-in visitors. Stored only as a keyed hash, never the raw id.':
+    '{command} links visits of signed-in visitors. Stored only as a keyed hash, never the raw id.',
+  '1 visit': '1 visit',
+  'Delete visit': 'Delete visit',
+  'Delete visits': 'Delete visits',
+  'Delete {visits} visit?': 'Delete {visits} visit?',
+  'Delete {visits} visits?': 'Delete {visits} visits?',
+  'Every action, visit and ecommerce line of this visit on {name} is erased. Reports stop counting it at once. The audit log keeps a record without the identifier. This can’t be undone.':
+    'Every action, visit and ecommerce line of this visit on {name} is erased. Reports stop counting it at once. The audit log keeps a record without the identifier. This can’t be undone.',
+  'Every action, visit and ecommerce line of these visits on {name} is erased. Reports stop counting them at once. The audit log keeps a record without the identifier. This can’t be undone.':
+    'Every action, visit and ecommerce line of these visits on {name} is erased. Reports stop counting them at once. The audit log keeps a record without the identifier. This can’t be undone.',
+  'Couldn’t export the audit log. {error}': 'Couldn’t export the audit log. {error}',
+  '{count} orders in the last 30 days — turn it on?': {
+    one: '{count} order in the last 30 days — turn it on?',
+    other: '{count} orders in the last 30 days — turn it on?',
+  },
+  '{count} internal searches in the last 30 days — turn it on?': {
+    one: '{count} internal search in the last 30 days — turn it on?',
+    other: '{count} internal searches in the last 30 days — turn it on?',
+  },
+  '{count} content views in the last 30 days — turn it on?': {
+    one: '{count} content view in the last 30 days — turn it on?',
+    other: '{count} content views in the last 30 days — turn it on?',
+  },
+  '{count} page loads in the last 30 days — turn it on?': {
+    one: '{count} page load in the last 30 days — turn it on?',
+    other: '{count} page loads in the last 30 days — turn it on?',
+  },
+  '{count} errors in the last 30 days — turn it on?': {
+    one: '{count} error in the last 30 days — turn it on?',
+    other: '{count} errors in the last 30 days — turn it on?',
+  },
 } satisfies Record<string, Message>

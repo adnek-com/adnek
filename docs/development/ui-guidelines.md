@@ -25,6 +25,7 @@ checked in review. When in doubt, copy an existing page that does the same thing
   `CheckRow` (`input.tsx`), `CopyButton` (`code-block.tsx`) and, in `lib/`, `copyText`/`useCopy` (`clipboard.ts`),
   `useDebounced` (`use-debounced.ts`), `formatDate` (`format.ts`, account and organization timestamps in the
   viewer's zone) and `carrySiteSearch` (`search-params.ts`, typed search for links between site pages; no `as never`).
+  A delete that can't be undone passes `typed` to `ConfirmDialog` (the user types the name).
 - Motion: exits run on `data-[state=closed]` with `--ease-out` at 0.75 × the enter duration; menus, popovers and selects scale from their anchor; the ⌘K palette and repeat tooltips do not animate; skeletons are static.
 - Mix colours in `oklab`, never `oklch` (hue interpolation turns red plus grey into violet).
 - No sparkle icons; use `Bot` for AI assistants.
@@ -60,7 +61,10 @@ checked in review. When in doubt, copy an existing page that does the same thing
 - **Settings panes** use the templates in `components/settings/page.tsx`: `SettingsOverview` (overview),
   `FormPage` with an optional `Aside` (form), `CollectionPage` (tables), `LongFormPage` with `SectionNav` (four or
   more sections). In two-column templates nothing spans both columns. A dirty pane saves only through the shared
-  SaveBar (`components/settings/save-bar.tsx`).
+  SaveBar (`components/settings/save-bar.tsx`); its form state comes from `useSavedForm` (`saved-form.ts`), never
+  from an effect that copies refetched data over the fields. Also in `components/settings`: `useEditorSheet` and
+  `EditorFooter` (create/edit sheet next to a list), `usePaneAction` (`?action=` from ⌘K), `useRowFocus` (focus
+  after a row's dialog; rows carry `data-row-id`), `SkeletonRows` and `TwoStep` (`page.tsx`).
 - Create actions sit in the head row, trailing, with one label pattern ("New goal", "Add website", "Invite people");
   card headers never carry a primary action.
 - Empty and error states use `EmptyState` (`components/ui/empty-state.tsx`); error copy names the object ("This map

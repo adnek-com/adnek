@@ -254,6 +254,29 @@ export function Fact({ parts }: { parts: FactPart[] }) {
   )
 }
 
+/** 2-step verification: "✓ On" / "⚠ Off", never colour alone. */
+export function TwoStep({ on }: { on: boolean }) {
+  return (
+    <Fact parts={[on ? { text: t('On'), tone: 'good' } : { text: t('Off'), tone: 'attention' }]} />
+  )
+}
+
+/** §8 loading: rows as skeleton bars at their final height. */
+export function SkeletonRows({ rows = 3 }: { rows?: number }) {
+  return (
+    <div aria-busy="true">
+      {['a', 'b', 'c', 'd'].slice(0, rows).map((k) => (
+        <div
+          key={k}
+          className="flex h-(--set-row) items-center border-t px-(--card-p) first:border-t-0"
+        >
+          <Skeleton className="h-4 w-full" />
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /** A link row: label, one right-aligned fact line (ellipsizes), chevron. Min 40 px. */
 export function FactRow({
   pane,

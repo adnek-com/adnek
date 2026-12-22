@@ -19,7 +19,7 @@ export interface PageExport {
   pdf?: { siteId: number; request: () => PdfRequest }
 }
 
-function save(blob: Blob, name: string) {
+export function save(blob: Blob, name: string) {
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
   a.download = name

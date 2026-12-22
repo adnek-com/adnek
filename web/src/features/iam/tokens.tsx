@@ -29,6 +29,7 @@ import {
   type Token,
 } from './api'
 import { ReauthGate } from './reauth-dialog'
+import { Expiry } from './you-common'
 
 export interface TokenOwnerOrg {
   id: number
@@ -355,7 +356,7 @@ export function TokenForm({
 /**
  * Token rows: name + prefix…last4, access, sites, last used, expiry; Revoke asks `onRevoke`, which
  * confirms as a step of the surrounding sheet (one modal at a time, settings.md §5.2). The button
- * carries `data-token-id` so the caller can return focus to it.
+ * sits in a `data-row-id` row so the caller can return focus to it.
  */
 export function TokenList({
   tokens,
@@ -374,10 +375,10 @@ export function TokenList({
   return (
     <ul>
       {tokens.map((item) => {
-        const left = item.expires_at ? (Date.parse(item.expires_at) - Date.now()) / DAY : Infinity
         return (
           <li
             key={item.id}
+            data-row-id={item.id}
             className="flex min-h-11 flex-wrap items-center gap-x-6 gap-y-1 border-t px-(--card-p) py-2.5 first:border-t-0"
           >
             <div className="flex min-w-0 flex-1 basis-56 flex-col">
@@ -385,11 +386,6 @@ export function TokenList({
                 {item.name}
                 {item.legacy && <Badge variant="warning">{t('Legacy')}</Badge>}
                 {restricted(item.restrictions) && <Badge>{t('MCP restricted')}</Badge>}
-                {left < 0 ? (
-                  <Badge variant="danger">{t('Expired')}</Badge>
-                ) : left < 7 ? (
-                  <Badge variant="warning">{t('Expires soon')}</Badge>
-                ) : null}
               </span>
               <span className="text-callout text-fg-muted">
                 <span className="font-mono">{item.display}</span>
@@ -403,17 +399,14 @@ export function TokenList({
                   : t('All websites and apps')}
               </span>
               <span className="text-callout text-fg-muted">
-                {tr('Last used {time} ·', {
+                {tr('Last used {time} · Expiry: {expiry}', {
                   time: <RelTime iso={item.last_used_at} never={t('never')} />,
+                  expiry: <Expiry iso={item.expires_at} />,
                 })}
-                {item.expires_at
-                  ? `${left < 0 ? 'expired' : 'expires'} ${formatDate(item.expires_at)}`
-                  : t('never expires')}
               </span>
             </div>
             <Button
               size="sm"
-              data-token-id={item.id}
               aria-label={t('Revoke {name}', { name: item.name })}
               onClick={() => onRevoke(item)}
             >

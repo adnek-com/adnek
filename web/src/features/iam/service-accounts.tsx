@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useId, useRef, useState } from 'react'
 import { CollectionPage, DangerButton } from '@/components/settings/page'
+import { focusRow, useRowFocus } from '@/components/settings/row-focus'
 import { ShowOnce } from '@/components/settings/show-once'
 import { Badge } from '@/components/ui/badge'
 import { Banner } from '@/components/ui/banner'
@@ -47,7 +48,7 @@ import {
   useServiceAccounts,
   useServiceAccountTokens,
 } from './api'
-import { NoOrgAccess, neighbour, useOrg, useReturnFocus, VISITOR_DATA_ROLES } from './org-common'
+import { NoOrgAccess, useOrg, VISITOR_DATA_ROLES } from './org-common'
 import { ReauthGate } from './reauth-dialog'
 import { RoleSelect } from './role-picker'
 import { ShowOnceSecret, scopeSummary, TokenForm, TokenList } from './tokens'
@@ -82,7 +83,7 @@ export function ServiceAccountsPane() {
   const [query, setQuery] = useState('')
   const [creating, setCreating] = useState(false)
   const [openId, setOpenId] = useState<number>()
-  const focus = useReturnFocus()
+  const focus = useRowFocus()
   const [sort, setSort] = useState<SortState>({ id: 'account', desc: false })
 
   if (me && (!org || !can)) return <NoOrgAccess pane={t('Service accounts')} session={session} />
@@ -170,7 +171,7 @@ export function ServiceAccountsPane() {
         <Button
           variant="primary"
           onClick={() => {
-            focus.ref.current = undefined
+            focus.clear()
             setCreating(true)
           }}
         >
@@ -214,11 +215,12 @@ export function ServiceAccountsPane() {
             org={org}
             sa={current}
             onClose={() => {
-              focus.ref.current = `sa-${current.id}`
+              focus.focus(`sa-${current.id}`)
               setOpenId(undefined)
             }}
             onDeleted={() => {
-              focus.ref.current = neighbour(`sa-${current.id}`)
+              focus.mark(`sa-${current.id}`)
+              focus.gone()
               setOpenId(undefined)
             }}
             onCloseAutoFocus={focus.restore}
@@ -263,7 +265,7 @@ export function ServiceAccountsPane() {
           org={org}
           onClose={(id) => {
             if (id !== undefined) {
-              focus.ref.current = `sa-${id}`
+              focus.focus(`sa-${id}`)
               setStatus('active')
               setQuery('')
             }
@@ -494,7 +496,9 @@ function ServiceAccountSheet({
       await updateServiceAccount(org.id, sa.id, { disabled })
       await refresh()
       toast({
-        title: `${sa.name} ${disabled ? 'disabled' : 'enabled'}`,
+        title: disabled
+          ? t('{name} disabled', { name: sa.name })
+          : t('{name} enabled', { name: sa.name }),
         description: disabled ? t('Its tokens stop working until you enable it.') : undefined,
         tone: 'success',
         action: undo
@@ -509,15 +513,10 @@ function ServiceAccountSheet({
   }
 
   /** Back from the revoke step: focus a token's Revoke button, else Create token (§5.2). */
-  function focusToken(id?: number, tries = 30) {
-    const el =
-      id !== undefined
-        ? document.querySelector<HTMLElement>(`[data-token-id="${id}"]`)
-        : sa.disabled
-          ? deleteButton.current
-          : createButton.current
-    if (el) el.focus()
-    else if (tries > 0) requestAnimationFrame(() => focusToken(id, tries - 1))
+  function focusToken(id?: number) {
+    if (id !== undefined) return focusRow(id)
+    const el = sa.disabled ? deleteButton.current : createButton.current
+    el?.focus()
   }
 
   function cancelRevoke() {
@@ -636,9 +635,13 @@ function ServiceAccountSheet({
               <DialogHeader>
                 <DialogTitle>{sa.name}</DialogTitle>
                 <DialogDescription>
-                  {kindLabel(sa.kind)} · {roleLabel(sa.role)}
-                  {sa.visitor_data ? t(' with visitor data') : ''}{' '}
-                  {t('· created {created_at}', { created_at: formatDate(sa.created_at) })}
+                  {[
+                    kindLabel(sa.kind),
+                    sa.visitor_data
+                      ? t('{role} with visitor data', { role: roleLabel(sa.role) })
+                      : roleLabel(sa.role),
+                    t('created {date}', { date: formatDate(sa.created_at) }),
+                  ].join(' · ')}
                 </DialogDescription>
               </DialogHeader>
               {sa.description && <p className="text-body text-fg">{sa.description}</p>}
