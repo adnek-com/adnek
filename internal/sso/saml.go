@@ -255,7 +255,7 @@ func (s *Service) newSPKey(c *Connection) error {
 	if err != nil {
 		return err
 	}
-	c.SPKeyEnc, err = s.cfg.Sealer.Seal(der)
+	c.SPKeyEnc, err = s.cfg.Sealer.Seal(der, iam.SealedIn(spKeyColumn, int64(c.OrgID)))
 	return err
 }
 
@@ -300,7 +300,7 @@ func (s *Service) serviceProvider(ctx context.Context, c Connection, md *saml.En
 		ReplayCache:                      replayCache{ctx: ctx, store: s.store, conn: c.ID},
 	}
 	if c.SignRequests && c.SPKeyEnc != nil {
-		der, err := s.cfg.Sealer.Open(c.SPKeyEnc)
+		der, err := s.cfg.Sealer.Open(c.SPKeyEnc, iam.SealedIn(spKeyColumn, int64(c.OrgID)))
 		if err != nil {
 			return nil, fmt.Errorf("sso: SP key: %w", err)
 		}
@@ -346,7 +346,7 @@ func (s *Service) idpMetadata(ctx context.Context, c Connection) (*saml.EntityDe
 // sealState encrypts a login state for its cookie.
 func (s *Service) sealState(st loginState) (string, error) {
 	b, _ := json.Marshal(st) // plain struct
-	sealed, err := s.cfg.Sealer.Seal(b)
+	sealed, err := s.cfg.Sealer.Seal(b, stateBinding)
 	if err != nil {
 		return "", err
 	}

@@ -267,7 +267,7 @@ func TestIntegrationExport(t *testing.T) {
 		t.Errorf("org A's destination read as org B = %v", err)
 	}
 	// Key rotation re-seals the stored secret.
-	if n, err := pg.ResealSecrets(ctx, func(v []byte) ([]byte, bool, error) { return v, true, nil }); err != nil || n < 1 {
+	if n, err := pg.ResealSecrets(ctx, func(v []byte, _ string) ([]byte, bool, error) { return v, true, nil }); err != nil || n < 1 {
 		t.Errorf("reseal = %d, %v", n, err)
 	}
 }

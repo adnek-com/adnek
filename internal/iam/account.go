@@ -275,7 +275,7 @@ func (s *Service) checkTOTP(ctx context.Context, u User, code string) (bool, err
 	if u.TOTPSecretEnc == nil || s.sealer == nil {
 		return false, nil
 	}
-	secret, err := s.sealer.Open(u.TOTPSecretEnc)
+	secret, err := s.sealer.Open(u.TOTPSecretEnc, SealedIn(totpColumn, u.ID))
 	if err != nil {
 		return false, err
 	}
@@ -364,7 +364,7 @@ func (s *Service) SealState(sd *webauthn.SessionData) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	enc, err := s.sealer.Seal(b)
+	enc, err := s.sealer.Seal(b, webauthnState)
 	if err != nil {
 		return "", err
 	}
@@ -381,7 +381,7 @@ func (s *Service) OpenState(state string) (webauthn.SessionData, error) {
 	if err != nil {
 		return sd, ErrInvalidCredentials
 	}
-	b, err := s.sealer.Open(enc)
+	b, err := s.sealer.Open(enc, webauthnState)
 	if err != nil || json.Unmarshal(b, &sd) != nil {
 		return sd, ErrInvalidCredentials
 	}

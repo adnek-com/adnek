@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -83,10 +84,15 @@ type Store interface {
 	ListSitesByOrg(ctx context.Context, orgID uint32) ([]sites.Site, error)
 }
 
+// secretIn is the binding of an org's sealed secret access key (iam.SealedIn).
+func secretIn(orgID uint32) string {
+	return iam.SealedIn("export_destinations.secret_sealed", int64(orgID))
+}
+
 // Sealer seals and opens the secret access key (iam.Sealer).
 type Sealer interface {
-	Seal(plaintext []byte) ([]byte, error)
-	Open(sealed []byte) ([]byte, error)
+	Seal(plaintext []byte, binding string) ([]byte, error)
+	Open(sealed []byte, binding string) ([]byte, error)
 }
 
 // Source reads the raw rows (semantic.Engine).
@@ -171,7 +177,7 @@ func (s *Service) Save(ctx context.Context, orgID uint32, in Input) (Destination
 	d := Destination{OrgID: orgID, Enabled: in.Enabled, Endpoint: in.Endpoint, Bucket: in.Bucket, Prefix: in.Prefix,
 		Region: in.Region, AccessKeyID: in.AccessKeyID, VisitorIDs: in.VisitorIDs}
 	if in.Secret != "" {
-		if d.SecretSealed, err = s.Sealer.Seal([]byte(in.Secret)); err != nil {
+		if d.SecretSealed, err = s.Sealer.Seal([]byte(in.Secret), secretIn(orgID)); err != nil {
 			return Destination{}, err
 		}
 	} else if _, err := s.Store.ExportDestination(ctx, orgID); errors.Is(err, ErrNotConfigured) {
@@ -273,7 +279,7 @@ func (j *Job) destination(ctx context.Context, d Destination, now time.Time) err
 	if len(days) == 0 {
 		return nil
 	}
-	secret, err := j.Svc.Sealer.Open(d.SecretSealed)
+	secret, err := j.Svc.Sealer.Open(d.SecretSealed, secretIn(d.OrgID))
 	if err != nil {
 		return fmt.Errorf("open secret: %w", err)
 	}

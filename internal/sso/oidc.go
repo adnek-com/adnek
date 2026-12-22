@@ -19,6 +19,7 @@ import (
 
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/egress"
+	"github.com/adnek-com/adnek/internal/iam"
 )
 
 // providerTTL is how long a discovered provider (endpoints and its JWKS cache) is reused. go-oidc refetches the
@@ -184,7 +185,7 @@ func (s *Service) oauthConfig(ctx context.Context, c Connection) (*oauth2.Config
 	if err != nil {
 		return nil, nil, err
 	}
-	secret, err := s.cfg.Sealer.Open(c.SecretEnc)
+	secret, err := s.cfg.Sealer.Open(c.SecretEnc, iam.SealedIn(clientSecretColumn, int64(c.OrgID)))
 	if err != nil {
 		return nil, nil, fmt.Errorf("sso: client secret: %w", err)
 	}
@@ -224,7 +225,7 @@ func (s *Service) openState(cookie, state string) (loginState, bool) {
 	if err != nil {
 		return st, false
 	}
-	b, err := s.cfg.Sealer.Open(raw)
+	b, err := s.cfg.Sealer.Open(raw, stateBinding)
 	if err != nil || json.Unmarshal(b, &st) != nil {
 		return st, false
 	}

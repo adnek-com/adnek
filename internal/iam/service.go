@@ -486,7 +486,7 @@ func (s *Service) ConfirmTOTP(ctx context.Context, userID int64, secret, code st
 	if !ok {
 		return ErrInvalidCredentials
 	}
-	enc, err := s.sealer.Seal([]byte(secret))
+	enc, err := s.sealer.Seal([]byte(secret), SealedIn(totpColumn, userID))
 	if err != nil {
 		return err
 	}

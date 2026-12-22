@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/mail"
 )
 
@@ -80,7 +81,7 @@ func (s *Service) post(ctx context.Context, d Delivery) error {
 		}
 		return err
 	}
-	u, err := s.Sealer.Open(c.URLSealed)
+	u, err := s.Sealer.Open(c.URLSealed, iam.SealedIn(urlColumn, int64(c.OrgID)))
 	if err != nil {
 		return permanent("cannot decrypt the channel URL (was ADNEK_SECRET_KEY changed?)")
 	}
@@ -91,7 +92,7 @@ func (s *Service) post(ctx context.Context, d Delivery) error {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "adnek-Notifications/1")
 	if c.Kind == KindWebhook {
-		secret, err := s.Sealer.Open(c.SecretSealed)
+		secret, err := s.Sealer.Open(c.SecretSealed, iam.SealedIn(secretColumn, int64(c.OrgID)))
 		if err != nil {
 			return permanent("cannot decrypt the signing secret (was ADNEK_SECRET_KEY changed?)")
 		}

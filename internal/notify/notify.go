@@ -305,10 +305,16 @@ type Runner interface {
 	Run(ctx context.Context, s semantic.Scope, q semantic.Query) (*semantic.Result, error)
 }
 
+// The sealed columns of a channel, bound to its org (iam.SealedIn).
+const (
+	urlColumn    = "notification_channels.url_sealed"
+	secretColumn = "notification_channels.secret_sealed"
+)
+
 // Sealer encrypts channel URLs and secrets at rest (iam.Sealer).
 type Sealer interface {
-	Seal(plaintext []byte) ([]byte, error)
-	Open(sealed []byte) ([]byte, error)
+	Seal(plaintext []byte, binding string) ([]byte, error)
+	Open(sealed []byte, binding string) ([]byte, error)
 }
 
 // ValidateRule checks an alert rule against the catalog: a known metric, a parsable aggregate-only filter.

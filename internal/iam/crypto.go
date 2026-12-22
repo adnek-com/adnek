@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"net/url"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -183,7 +184,8 @@ func sha(s string) []byte {
 // key (KEK). The KEK is derived from ADNEK_SECRET_KEY with HKDF-SHA256 for this one purpose, and every value names
 // the key that sealed it, so the key can be rotated (ADNEK_SECRET_KEY_PREVIOUS, `adnek secrets rotate`).
 //
-//	v2: 2 | key id(4) | nonce(12) | wrapped DEK(48) | nonce(12) | ciphertext   (key id = HKDF(root, "adnek key id"))
+//	v3: 3 | key id(4) | nonce(12) | wrapped DEK(48) | nonce(12) | ciphertext   (AAD: the header and the binding)
+//	v2: 2 | key id(4) | nonce(12) | wrapped DEK(48) | nonce(12) | ciphertext   (key id = HKDF(root, "adnek key id"); opened, never written)
 //	v1: 1 | nonce(12) | wrapped DEK(48) | nonce(12) | ciphertext               (raw root key; opened, never written)
 type Sealer struct {
 	kid    [4]byte
@@ -194,6 +196,7 @@ type Sealer struct {
 const (
 	sealV1 = 1
 	sealV2 = 2
+	sealV3 = 3
 )
 
 // NewSealer takes the 32-byte root key (ADNEK_SECRET_KEY) and optionally previous root keys whose sealed values
@@ -231,9 +234,10 @@ func KeyID(root []byte) [4]byte {
 	return [4]byte(b)
 }
 
-// Current reports whether sealed was sealed with the current key (false: a rotation still has to re-seal it).
+// Current reports whether sealed was sealed with the current key and a binding (false: a rotation still has to re-seal
+// it).
 func (s *Sealer) Current(sealed []byte) bool {
-	return len(sealed) > 5 && sealed[0] == sealV2 && [4]byte(sealed[1:5]) == s.kid
+	return len(sealed) > 5 && sealed[0] == sealV3 && [4]byte(sealed[1:5]) == s.kid
 }
 
 func gcm(key []byte) (cipher.AEAD, error) {
@@ -247,8 +251,9 @@ func gcm(key []byte) (cipher.AEAD, error) {
 	return cipher.NewGCM(b)
 }
 
-// Seal encrypts plaintext.
-func (s *Sealer) Seal(plaintext []byte) ([]byte, error) {
+// Seal encrypts plaintext for binding: what the value is and whose (SealedIn, or a fixed purpose such as a state
+// cookie's). Open needs the same binding, so a value moved to another row, column or purpose does not open.
+func (s *Sealer) Seal(plaintext []byte, binding string) ([]byte, error) {
 	dek := make([]byte, 32)
 	n1 := make([]byte, 12)
 	n2 := make([]byte, 12)
@@ -259,34 +264,41 @@ func (s *Sealer) Seal(plaintext []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	hdr := append([]byte{sealV2}, s.kid[:]...)
+	hdr := append([]byte{sealV3}, s.kid[:]...)
+	aad := append(slices.Clone(hdr), binding...)
 	out := append(append([]byte{}, hdr...), n1...)
-	out = s.keks[s.kid].Seal(out, n1, dek, hdr)
+	out = s.keks[s.kid].Seal(out, n1, dek, aad)
 	out = append(out, n2...)
-	return d.Seal(out, n2, plaintext, hdr), nil
+	return d.Seal(out, n2, plaintext, aad), nil
 }
 
-// Open decrypts a value produced by Seal with the current or a previous key (v1 values too).
-func (s *Sealer) Open(sealed []byte) ([]byte, error) {
+// Open decrypts a value produced by Seal for binding with the current or a previous key. v1 and v2 values (sealed
+// before bindings existed) open whatever the binding; `adnek secrets rotate` re-seals them as v3.
+func (s *Sealer) Open(sealed []byte, binding string) ([]byte, error) {
 	var (
-		hdr  []byte
-		keks []cipher.AEAD
+		hdr, aad []byte
+		keks     []cipher.AEAD
 	)
 	switch {
 	case len(sealed) >= 1+12+48+12+16 && sealed[0] == sealV1:
 		hdr, keks = sealed[:1], s.legacy
-	case len(sealed) >= 5+12+48+12+16 && sealed[0] == sealV2:
+		aad = hdr
+	case len(sealed) >= 5+12+48+12+16 && (sealed[0] == sealV2 || sealed[0] == sealV3):
 		k, ok := s.keks[[4]byte(sealed[1:5])]
 		if !ok {
 			return nil, errors.New("iam: sealed with an unknown key (set ADNEK_SECRET_KEY_PREVIOUS to the key it was sealed with)")
 		}
 		hdr, keks = sealed[:5], []cipher.AEAD{k}
+		aad = hdr
+		if sealed[0] == sealV3 {
+			aad = append(slices.Clone(hdr), binding...)
+		}
 	default:
 		return nil, errors.New("iam: malformed sealed secret")
 	}
 	body := sealed[len(hdr):]
 	for _, kek := range keks {
-		dek, err := kek.Open(nil, body[:12], body[12:60], hdr)
+		dek, err := kek.Open(nil, body[:12], body[12:60], aad)
 		if err != nil {
 			continue
 		}
@@ -294,10 +306,19 @@ func (s *Sealer) Open(sealed []byte) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		return d.Open(nil, body[60:72], body[72:], hdr)
+		return d.Open(nil, body[60:72], body[72:], aad)
 	}
 	return nil, errors.New("iam: unwrap secret: no key opens it")
 }
+
+// Bindings of the values iam seals.
+const (
+	totpColumn    = "users.totp_secret_enc"
+	webauthnState = "webauthn_state" // the passkey ceremony state the browser carries
+)
+
+// SealedIn is the binding of a sealed column value: "table.column:owner", the owner being the row's user or org id.
+func SealedIn(column string, owner int64) string { return column + ":" + itoa(owner) }
 
 // itoa avoids importing strconv at every call site.
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }

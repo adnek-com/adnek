@@ -140,6 +140,13 @@ type Config struct {
 	Client    func(r *http.Request) iam.Client                         // caller address and reduced user agent
 }
 
+// Bindings of the values SSO seals (iam.SealedIn): the connection's columns, bound to its org, and the sign-in state.
+const (
+	clientSecretColumn = "sso_connections.secret_enc"
+	spKeyColumn        = "sso_connections.saml_sp_key_enc"
+	stateBinding       = "sso_state"
+)
+
 // Service implements SSO.
 type Service struct {
 	store Store
@@ -329,7 +336,7 @@ func (s *Service) prepareOIDC(c *Connection, old Connection, in Input) error {
 		if len(in.ClientSecret) > 4096 {
 			return invalid("the client secret is too long")
 		}
-		if c.SecretEnc, err = s.cfg.Sealer.Seal([]byte(in.ClientSecret)); err != nil {
+		if c.SecretEnc, err = s.cfg.Sealer.Seal([]byte(in.ClientSecret), iam.SealedIn(clientSecretColumn, int64(c.OrgID))); err != nil {
 			return err
 		}
 	}

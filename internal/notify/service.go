@@ -15,6 +15,7 @@ import (
 
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/i18n"
+	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/mail"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
@@ -150,7 +151,7 @@ func (s *Service) setURL(c *Channel, raw string) error {
 	if err != nil {
 		return err
 	}
-	sealed, err := s.Sealer.Seal([]byte(strings.TrimSpace(raw)))
+	sealed, err := s.Sealer.Seal([]byte(strings.TrimSpace(raw)), iam.SealedIn(urlColumn, int64(c.OrgID)))
 	if err != nil {
 		return err
 	}
@@ -162,7 +163,7 @@ func (s *Service) rotate(c *Channel) (string, error) {
 	b := make([]byte, 32)
 	_, _ = rand.Read(b)
 	secret := "whsec_" + base64.RawURLEncoding.EncodeToString(b)
-	sealed, err := s.Sealer.Seal([]byte(secret))
+	sealed, err := s.Sealer.Seal([]byte(secret), iam.SealedIn(secretColumn, int64(c.OrgID)))
 	if err != nil {
 		return "", err
 	}

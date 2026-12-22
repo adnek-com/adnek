@@ -73,20 +73,28 @@ func TestIntegrationResealSecrets(t *testing.T) {
 	ctx, _, db := setup(t)
 	oldKey, newKey := bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{2}, 32)
 	old, _ := iam.NewSealer(oldKey)
-	enc, _ := old.Seal([]byte("JBSWY3DPEHPK3PXP"))
-	if _, err := db.Pool.Exec(ctx, "INSERT INTO users (email, totp_secret_enc) VALUES ('a@x.example', $1), ('b@x.example', NULL)", enc); err != nil {
+	var uid int64
+	if err := db.Pool.QueryRow(ctx, "INSERT INTO users (email) VALUES ('a@x.example') RETURNING id").Scan(&uid); err != nil {
+		t.Fatal(err)
+	}
+	binding := iam.SealedIn("users.totp_secret_enc", uid) // INJ-6: values are bound to their row
+	enc, _ := old.Seal([]byte("JBSWY3DPEHPK3PXP"), binding)
+	if _, err := db.Pool.Exec(ctx, "UPDATE users SET totp_secret_enc = $1 WHERE id = $2", enc, uid); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Pool.Exec(ctx, "INSERT INTO users (email) VALUES ('b@x.example')"); err != nil {
 		t.Fatal(err)
 	}
 	rotated, _ := iam.NewSealer(newKey, oldKey)
-	reseal := func(v []byte) ([]byte, bool, error) {
+	reseal := func(v []byte, b string) ([]byte, bool, error) {
 		if rotated.Current(v) {
 			return nil, false, nil
 		}
-		pt, err := rotated.Open(v)
+		pt, err := rotated.Open(v, b)
 		if err != nil {
 			return nil, false, err
 		}
-		out, err := rotated.Seal(pt)
+		out, err := rotated.Seal(pt, b)
 		return out, true, err
 	}
 	if n, err := db.ResealSecrets(ctx, reseal); err != nil || n != 1 {
@@ -100,7 +108,7 @@ func TestIntegrationResealSecrets(t *testing.T) {
 		t.Fatal(err)
 	}
 	newOnly, _ := iam.NewSealer(newKey)
-	if pt, err := newOnly.Open(got); err != nil || string(pt) != "JBSWY3DPEHPK3PXP" {
+	if pt, err := newOnly.Open(got, binding); err != nil || string(pt) != "JBSWY3DPEHPK3PXP" {
 		t.Fatalf("after rotation = %q, %v", pt, err)
 	}
 }

@@ -350,7 +350,9 @@ turns these features on from then on. The Helm chart refuses to create its Secre
 
 `ADNEK_SECRET_KEY` seals TOTP secrets, SSO client secrets and SAML SP keys, notification channel URLs and webhook
 secrets, and the secret access keys of data export buckets. Each sealed value names the key that sealed it (a 4-byte
-key id; values from before 2026-12 have none and still open). The key also keyed the pseudonyms (user ids, audit ids,
+key id; values from before 2026-12 have none and still open). Values sealed since this release are also bound to their
+user or organization and column, so a value copied to another row does not open; `adnek secrets rotate` binds older
+values too. The key also keyed the pseudonyms (user ids, audit ids,
 visit links). Those move to `ADNEK_PSEUDONYM_KEY` and are never rotated, because ClickHouse stores them.
 
 1. Pin the pseudonyms: `ADNEK_PSEUDONYM_KEY=<current ADNEK_SECRET_KEY>`. Do this once; skip it if already set.

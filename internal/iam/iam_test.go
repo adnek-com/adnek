@@ -164,23 +164,29 @@ func TestSealer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ct, err := s.Seal([]byte("JBSWY3DPEHPK3PXP"))
+	ct, err := s.Seal([]byte("JBSWY3DPEHPK3PXP"), "users.totp_secret_enc:1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ct2, _ := s.Seal([]byte("JBSWY3DPEHPK3PXP"))
+	ct2, _ := s.Seal([]byte("JBSWY3DPEHPK3PXP"), "users.totp_secret_enc:1")
 	if bytes.Equal(ct, ct2) || bytes.Contains(ct, []byte("JBSWY3DP")) {
 		t.Error("ciphertext is deterministic or contains the plaintext")
 	}
-	if pt, err := s.Open(ct); err != nil || string(pt) != "JBSWY3DPEHPK3PXP" {
+	if pt, err := s.Open(ct, "users.totp_secret_enc:1"); err != nil || string(pt) != "JBSWY3DPEHPK3PXP" {
 		t.Errorf("Open = %q, %v", pt, err)
 	}
+	// INJ-6: a value moved to another row or purpose does not open.
+	for _, b := range []string{"users.totp_secret_enc:2", "sso_state", ""} {
+		if _, err := s.Open(ct, b); err == nil {
+			t.Errorf("opened with binding %q", b)
+		}
+	}
 	ct[len(ct)-1] ^= 1
-	if _, err := s.Open(ct); err == nil {
+	if _, err := s.Open(ct, "users.totp_secret_enc:1"); err == nil {
 		t.Error("tampered ciphertext opened")
 	}
 	other, _ := NewSealer(bytes.Repeat([]byte{8}, 32))
-	if _, err := other.Open(ct2); err == nil {
+	if _, err := other.Open(ct2, "users.totp_secret_enc:1"); err == nil {
 		t.Error("opened with the wrong key")
 	}
 	if _, err := NewSealer([]byte("short")); err == nil {
@@ -232,11 +238,11 @@ func TestSealerRotation(t *testing.T) {
 	oldKey, newKey := bytes.Repeat([]byte{7}, 32), bytes.Repeat([]byte{9}, 32)
 	old, _ := NewSealer(oldKey)
 	v1 := sealV1For(t, oldKey, []byte("legacy"))
-	if pt, err := old.Open(v1); err != nil || string(pt) != "legacy" {
+	if pt, err := old.Open(v1, "any binding"); err != nil || string(pt) != "legacy" { // sealed before bindings
 		t.Fatalf("v1 = %q, %v", pt, err)
 	}
-	v2, _ := old.Seal([]byte("sealed-before"))
-	if id := KeyID(oldKey); v2[0] != 2 || !bytes.Equal(v2[1:5], id[:]) || !old.Current(v2) || old.Current(v1) {
+	v2, _ := old.Seal([]byte("sealed-before"), "b")
+	if id := KeyID(oldKey); v2[0] != 3 || !bytes.Equal(v2[1:5], id[:]) || !old.Current(v2) || old.Current(v1) {
 		t.Fatalf("v2 header % x", v2[:5])
 	}
 	if bytes.Contains(v2, oldKey[:8]) {
@@ -247,19 +253,19 @@ func TestSealerRotation(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range [][]byte{v1, v2} {
-		if pt, err := rotated.Open(c); err != nil || rotated.Current(c) {
+		if pt, err := rotated.Open(c, "b"); err != nil || rotated.Current(c) {
 			t.Errorf("rotated.Open = %q, %v (current %v)", pt, err, rotated.Current(c))
 		}
 	}
-	fresh, _ := rotated.Seal([]byte("after"))
+	fresh, _ := rotated.Seal([]byte("after"), "b")
 	if !rotated.Current(fresh) {
 		t.Error("new value not under the current key")
 	}
-	if _, err := old.Open(fresh); err == nil {
+	if _, err := old.Open(fresh, "b"); err == nil {
 		t.Error("old key opened a value of the new key")
 	}
 	newOnly, _ := NewSealer(newKey)
-	if _, err := newOnly.Open(v2); err == nil {
+	if _, err := newOnly.Open(v2, "b"); err == nil {
 		t.Error("opened without the previous key")
 	}
 }
