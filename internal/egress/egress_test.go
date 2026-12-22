@@ -16,6 +16,7 @@ func TestPublicIP(t *testing.T) {
 		"93.184.216.34": true, "2606:2800:220:1:248:1893:25c8:1946": true,
 		"127.0.0.1": false, "10.1.2.3": false, "169.254.169.254": false, "100.64.0.1": false, "::1": false,
 		"fe80::1": false, "fd00::1": false, "::ffff:127.0.0.1": false, "64:ff9b::a00:1": false, "2002:a00:1::": false,
+		"::127.0.0.1": false, "::a9fe:a9fe": false, "fec0::1": false, "2001:0:4136:e378::1": false, "240.0.0.1": false,
 	} {
 		if got := PublicIP(netip.MustParseAddr(addr)); got != want {
 			t.Errorf("PublicIP(%s) = %v, want %v", addr, got, want)

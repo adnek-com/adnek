@@ -19,15 +19,20 @@ import (
 )
 
 // blockedNets are non-public ranges that netip's predicates do not cover (CGNAT, "this network", IETF protocol
-// assignments, benchmarking, NAT64 and 6to4, which can embed private IPv4 addresses).
+// assignments, benchmarking, reserved class E, and the IPv6 ranges that can embed or tunnel to private IPv4
+// addresses or reach a site network: IPv4-compatible ::/96, NAT64, 6to4, Teredo and deprecated site-local fec0::/10).
 var blockedNets = []netip.Prefix{
 	netip.MustParsePrefix("0.0.0.0/8"),
 	netip.MustParsePrefix("100.64.0.0/10"),
 	netip.MustParsePrefix("192.0.0.0/24"),
 	netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("240.0.0.0/4"),
+	netip.MustParsePrefix("::/96"),
 	netip.MustParsePrefix("64:ff9b::/96"),
 	netip.MustParsePrefix("64:ff9b:1::/48"),
+	netip.MustParsePrefix("2001::/32"),
 	netip.MustParsePrefix("2002::/16"),
+	netip.MustParsePrefix("fec0::/10"),
 	netip.MustParsePrefix("168.63.129.16/32"), // Azure's platform endpoint (wire server), a public address
 }
 
