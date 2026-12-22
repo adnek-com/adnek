@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 import { Aside, FactList, FormPage, Group, Row, Value } from '@/components/settings/page'
 import { type DirtyGroup, GroupSaveActions, useDirtyGroup } from '@/components/settings/save-bar'
+import { useSavedForm } from '@/components/settings/saved-form'
 import { Banner } from '@/components/ui/banner'
 import { CheckRow, Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -76,11 +77,10 @@ function usePolicyGroup<K extends keyof Policy>(
   persist: (fields: Partial<Policy>) => Promise<boolean>,
 ) {
   const pick = (p: Policy) => Object.fromEntries(keys.map((k) => [k, p[k]])) as Pick<Policy, K>
-  const [form, setForm] = useState(() => pick(saved))
+  const { form, set, dirty, reset } = useSavedForm<Policy, Pick<Policy, K>>(saved, pick)
   const [saving, setSaving] = useState(false)
-  const set = (p: Partial<Pick<Policy, K>>) => setForm((f) => ({ ...f, ...p }))
   const group = useDirtyGroup(name, {
-    dirty: keys.some((k) => JSON.stringify(form[k]) !== JSON.stringify(saved[k])), // arrays by value
+    dirty,
     invalid: keys.some(
       (k) => k in LIMITS && outOfRange(k as NumberKey, form[k] as unknown as number),
     ),
@@ -90,7 +90,7 @@ function usePolicyGroup<K extends keyof Policy>(
       await persist(form)
       setSaving(false)
     },
-    onDiscard: () => setForm(pick(saved)),
+    onDiscard: reset,
   })
   return { form, set, group }
 }

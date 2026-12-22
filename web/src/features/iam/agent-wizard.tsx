@@ -149,22 +149,27 @@ export function ConnectAgentDialog({
   const orgSites = (sites.data ?? []).filter((s) => s.org_id === org.id)
 
   const [step, setStep] = useState<1 | 2>(1)
-  const [name, setName] = useState('')
-  const [group, setGroup] = useState('')
-  const [role, setRole] = useState<string>('viewer')
-  const [supervisor, setSupervisor] = useState<string>(me?.user ? String(me.user.id) : '')
-  const [siteMode, setSiteMode] = useState<'all' | 'selected'>('selected')
-  const [siteIds, setSiteIds] = useState<number[]>([])
-  const [endpoint, setEndpoint] = useState<AgentEndpoint>('readonly')
-  const [visitorData, setVisitorData] = useState(false)
-  const [commerce, setCommerce] = useState(true)
-  const [errorText_, setErrorText] = useState(true)
-  const [perMin, setPerMin] = useState('')
-  const [perDay, setPerDay] = useState('')
-  const [cidrs, setCidrs] = useState('')
-  const [lifetime, setLifetime] = useState('90')
-  const [signIn, setSignIn] = useState<AgentSignIn>('token')
-  const [jwks, setJwks] = useState('')
+  const [form, setForm] = useState(() => ({
+    name: '',
+    group: '',
+    role: 'viewer',
+    supervisor: me?.user ? String(me.user.id) : '',
+    siteMode: 'selected' as 'all' | 'selected',
+    siteIds: [] as number[],
+    endpoint: 'readonly' as AgentEndpoint,
+    visitorData: false,
+    commerce: true,
+    errorText: true,
+    perMin: '',
+    perDay: '',
+    cidrs: '',
+    lifetime: '90',
+    signIn: 'token' as AgentSignIn,
+    jwks: '',
+  }))
+  const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }))
+  const { name, group, role, supervisor, siteMode, siteIds, endpoint, visitorData, commerce } = form
+  const { errorText: errorTexts, perMin, perDay, cidrs, lifetime, signIn, jwks } = form
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -230,7 +235,7 @@ export function ConnectAgentDialog({
           site_ids: siteMode === 'selected' ? siteIds : undefined,
           restrictions: agentRestrictions(
             endpoint,
-            { commerce, errorText: errorText_ },
+            { commerce, errorText: errorTexts },
             perMin,
             perDay,
           ),
@@ -312,7 +317,7 @@ export function ConnectAgentDialog({
               <Field label={t('Name')} error={shown.name}>
                 <Input
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => set({ name: e.target.value })}
                   maxLength={100}
                   autoComplete="off"
                   autoFocus
@@ -326,7 +331,7 @@ export function ConnectAgentDialog({
               >
                 <Input
                   value={group}
-                  onChange={(e) => setGroup(e.target.value)}
+                  onChange={(e) => set({ group: e.target.value })}
                   maxLength={50}
                   autoComplete="off"
                 />
@@ -335,7 +340,7 @@ export function ConnectAgentDialog({
                 roles={roles.data}
                 options={AGENT_ROLES}
                 value={role}
-                onChange={setRole}
+                onChange={(role) => set({ role })}
                 actorPerms={org.permissions}
                 label={t('Role')}
               />
@@ -346,7 +351,7 @@ export function ConnectAgentDialog({
               >
                 <Select
                   value={supervisor}
-                  onValueChange={setSupervisor}
+                  onValueChange={(supervisor) => set({ supervisor })}
                   placeholder={t('Choose a member')}
                   options={eligible.map((m) => ({
                     value: String(m.user_id),
@@ -386,7 +391,7 @@ export function ConnectAgentDialog({
               >
                 <Select
                   value={endpoint}
-                  onValueChange={(v) => setEndpoint(v as AgentEndpoint)}
+                  onValueChange={(v) => set({ endpoint: v as AgentEndpoint })}
                   options={[
                     { value: 'readonly', label: t('Read only (/mcp/readonly)') },
                     { value: 'propose', label: t('Read and propose changes (/mcp)') },
@@ -398,7 +403,7 @@ export function ConnectAgentDialog({
                 <SegmentedControl
                   label={t('Websites and apps')}
                   value={siteMode}
-                  onValueChange={setSiteMode}
+                  onValueChange={(siteMode) => set({ siteMode })}
                   options={[
                     { value: 'selected', label: t('Selected websites and apps') },
                     { value: 'all', label: t('All websites and apps') },
@@ -413,7 +418,7 @@ export function ConnectAgentDialog({
                         label={s.name}
                         description={s.domain}
                         checked={siteIds.includes(s.id)}
-                        onChange={(on) => setSiteIds((l) => toggle(l, s.id, on))}
+                        onChange={(on) => set({ siteIds: toggle(siteIds, s.id, on) })}
                       />
                     ))}
                     {shown.sites && (
@@ -436,14 +441,14 @@ export function ConnectAgentDialog({
                 }
                 checked={visitorData}
                 disabled={!visitorAllowed || !!sa}
-                onChange={setVisitorData}
+                onChange={(visitorData) => set({ visitorData })}
               />
               <CheckRow
                 id={`${id}-commerce`}
                 label={t('Commerce data')}
                 description={t('Orders, revenue and subscriptions.')}
                 checked={commerce}
-                onChange={setCommerce}
+                onChange={(commerce) => set({ commerce })}
               />
               <CheckRow
                 id={`${id}-errors`}
@@ -451,8 +456,8 @@ export function ConnectAgentDialog({
                 description={t(
                   'Error messages and stack traces, which can contain text from visitors.',
                 )}
-                checked={errorText_}
-                onChange={setErrorText}
+                checked={errorTexts}
+                onChange={(errorText) => set({ errorText })}
               />
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label={t('Calls per minute')}>
@@ -462,7 +467,7 @@ export function ConnectAgentDialog({
                     inputMode="numeric"
                     value={perMin}
                     placeholder={t('No limit')}
-                    onChange={(e) => setPerMin(e.target.value)}
+                    onChange={(e) => set({ perMin: e.target.value })}
                   />
                 </Field>
                 <Field label={t('Calls per day')}>
@@ -472,15 +477,15 @@ export function ConnectAgentDialog({
                     inputMode="numeric"
                     value={perDay}
                     placeholder={t('No limit')}
-                    onChange={(e) => setPerDay(e.target.value)}
+                    onChange={(e) => set({ perDay: e.target.value })}
                   />
                 </Field>
               </div>
               <SignInFields
                 value={signIn}
-                onChange={setSignIn}
+                onChange={(signIn) => set({ signIn })}
                 jwks={jwks}
-                onJwks={setJwks}
+                onJwks={(jwks) => set({ jwks })}
                 error={shown.jwks}
               />
               <Field
@@ -491,7 +496,7 @@ export function ConnectAgentDialog({
               >
                 <Input
                   value={cidrs}
-                  onChange={(e) => setCidrs(e.target.value)}
+                  onChange={(e) => set({ cidrs: e.target.value })}
                   autoComplete="off"
                   disabled={!!sa}
                 />
@@ -510,7 +515,7 @@ export function ConnectAgentDialog({
               >
                 <Select
                   value={lifetime}
-                  onValueChange={setLifetime}
+                  onValueChange={(lifetime) => set({ lifetime })}
                   options={[
                     ...days.map((d) => ({
                       value: String(d),

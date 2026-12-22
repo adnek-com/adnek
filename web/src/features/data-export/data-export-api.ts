@@ -22,6 +22,8 @@ export function useDataExport(orgId: number | undefined) {
 export function useSaveDataExport(orgId: number) {
   const qc = useQueryClient()
   return useMutation({
+    // Write-only secrets (variables, response) leave the cache with reset().
+    gcTime: 0,
     mutationFn: (body: DataExportBody) =>
       unwrap(api.PUT('/api/v1/orgs/{org_id}/data-export', { ...path(orgId), body })),
     onSuccess: (d) => qc.setQueryData(key(orgId), d),

@@ -13,6 +13,7 @@ import {
   Value,
 } from '@/components/settings/page'
 import { GroupSaveActions, useDirtyGroup } from '@/components/settings/save-bar'
+import { useSavedForm } from '@/components/settings/saved-form'
 import { Banner } from '@/components/ui/banner'
 import { Button, buttonVariants, IconButton } from '@/components/ui/button'
 import { CodeBlock } from '@/components/ui/code-block'
@@ -236,30 +237,24 @@ export function SSOPane() {
       </FormPage>
     )
   }
-  return <SSOForm org={org} saved={sso.data} />
+  return <SSOForm key={org.id} org={org} saved={sso.data} />
 }
 
 function SSOForm({ org, saved }: { org: MeOrg; saved: SSOSettings }) {
   const qc = useQueryClient()
   const canEdit = holds(org.permissions, 'security:manage')
   const readOnly = !canEdit
-  const [form, setForm] = useState(() => toForm(saved))
+  const { form, set, dirty, reset, load } = useSavedForm(saved, toForm)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
   const [testResult, setTestResult] = useState(testFromURL)
   const [testing, setTesting] = useState(false)
   const [removing, setRemoving] = useState(false)
-  const set = (p: Partial<Form>) => setForm((f) => ({ ...f, ...p }))
-  useEffect(() => setForm(toForm(saved)), [saved])
   const conn = saved.connection
   const verified = saved.domains.filter((d) => d.verified).length
   const saml = form.type === 'saml'
   const savedSAML = conn?.type === 'saml'
 
-  const savedForm = toForm(saved)
-  const dirty = (Object.keys(form) as (keyof Form)[]).some(
-    (k) => JSON.stringify(form[k]) !== JSON.stringify(savedForm[k]),
-  )
   // SAML needs metadata: a URL, a new upload, or the upload already stored.
   const metadataMissing =
     !form.saml_metadata_url.trim() &&
@@ -291,6 +286,7 @@ function SSOForm({ org, saved }: { org: MeOrg; saved: SSOSettings }) {
         const next = await withReauth(() =>
           unwrap(api.PUT('/api/v1/orgs/{org_id}/sso', { ...path(org.id), body })),
         )
+        load(next)
         qc.setQueryData(key(org.id), next)
         toast({ title: t('Changes saved'), tone: 'success' })
       } catch (e) {
@@ -299,7 +295,7 @@ function SSOForm({ org, saved }: { org: MeOrg; saved: SSOSettings }) {
         setSaving(false)
       }
     },
-    onDiscard: () => setForm(toForm(saved)),
+    onDiscard: reset,
   })
 
   async function testDiscovery() {
