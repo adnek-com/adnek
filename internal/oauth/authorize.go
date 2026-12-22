@@ -355,7 +355,7 @@ func (s *Server) consentOrgs(r *http.Request, p authz.Principal, ar *authRequest
 		case o.ClientAllowlist && !(ar.client.Registration == RegCIMD && slices.Contains(o.AllowedHosts, hostOf(ar.client.ID))):
 			co.Reason = "client_not_allowed"
 		default:
-			held := heldIn(p, o.ID)
+			held := authz.Held(p.Grants, o.ID)
 			for _, sc := range ar.scopes {
 				if grantable(held, pol, sc, ar.resource == s.mcp) {
 					co.Scopes = append(co.Scopes, sc)
@@ -387,18 +387,6 @@ func hostOf(raw string) string {
 		return ""
 	}
 	return strings.ToLower(u.Hostname())
-}
-
-// heldIn returns the permissions the user holds in org: the org role plus every site grant there.
-func heldIn(p authz.Principal, org uint32) []authz.Permission {
-	m := p.Grants.Orgs[org]
-	held := m.Role.Permissions(m.VisitorData)
-	for _, g := range p.Grants.Sites {
-		if g.OrgID == org {
-			held = append(held, g.Role.Permissions(g.VisitorData)...)
-		}
-	}
-	return held
 }
 
 // grantable reports whether scope may be granted in an org: the user holds everything it implies, and the org's MCP

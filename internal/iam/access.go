@@ -143,7 +143,7 @@ func (s *Service) AcceptInvitation(ctx context.Context, token string, userID int
 	if err != nil {
 		return err
 	}
-	if !slices.Contains(m.Role.Permissions(m.VisitorData), authz.MembersManage) || !authz.CanAssign(m.Role, inv.Role) {
+	if !m.Holds(authz.MembersManage) || !authz.CanAssign(m.Role, inv.Role) {
 		return ErrInvitationInvalid
 	}
 	verify := inv.Delivery == "email"
@@ -412,21 +412,6 @@ type TokenRequest struct {
 	ClientJWKS  []byte
 }
 
-// heldPermissions is what grants allow in org: org role ∪ site grants of that org.
-func heldPermissions(g authz.Grants, orgID uint32) []authz.Permission {
-	m, ok := g.Orgs[orgID]
-	if !ok {
-		return nil
-	}
-	perms := m.Role.Permissions(m.VisitorData)
-	for _, sg := range g.Sites {
-		if sg.OrgID == orgID {
-			perms = append(perms, sg.Role.Permissions(sg.VisitorData)...)
-		}
-	}
-	return perms
-}
-
 // tokenKind says what a token is for (tokenSpec): a personal token, a service token, or an agent's service token.
 type tokenKind uint8
 
@@ -498,7 +483,7 @@ func (s *Service) CreatePersonalToken(ctx context.Context, creator authz.Princip
 	if creator.Kind != authz.KindUser {
 		return "", Token{}, ErrForbidden
 	}
-	perms := heldPermissions(creator.Grants, in.OrgID)
+	perms := authz.Held(creator.Grants, in.OrgID)
 	if perms == nil {
 		return "", Token{}, ErrForbidden
 	}
@@ -545,12 +530,11 @@ func (s *Service) CreateServiceToken(ctx context.Context, creator authz.Principa
 		kind = agentToken
 	}
 	// Only a person signed in as owner or admin chooses "never expires" for an agent (the API: session and step-up).
-	r, _ := actorRole(creator, in.OrgID)
-	ownerOrAdmin := creator.Kind == authz.KindUser && (r == authz.RoleOwner || r == authz.RoleAdmin)
+	ownerOrAdmin := creator.Kind == authz.KindUser && creator.Grants.Orgs[in.OrgID].Holds(authz.ServiceAccountsManage)
 	if in.OAuthClient && kind != agentToken {
 		return "", Token{}, fmt.Errorf("%w: OAuth client credentials are for agents", ErrInvalidInput)
 	}
-	exp, err := s.tokenSpec(ctx, &in, heldPermissions(g, in.OrgID), kind, ownerOrAdmin)
+	exp, err := s.tokenSpec(ctx, &in, authz.Held(g, in.OrgID), kind, ownerOrAdmin)
 	if err != nil {
 		return "", Token{}, err
 	}

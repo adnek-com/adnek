@@ -428,3 +428,23 @@ func TestDecideInstance(t *testing.T) {
 		}
 	}
 }
+
+// IAM-8: the held-permission helpers iam, oauth and approval use instead of comparing roles.
+func TestHeldAndHolds(t *testing.T) {
+	g := Grants{Orgs: map[uint32]Membership{org1: {Role: RoleViewer}},
+		Sites: map[uint32]SiteGrant{site: {OrgID: org1, Role: SiteRoleAdmin}, 99: {OrgID: 2, Role: SiteRoleAdmin}}}
+	held := Held(g, org1)
+	if !slices.Contains(held, StatsRead) || !slices.Contains(held, SitesManage) || slices.Contains(held, MembersManage) {
+		t.Errorf("Held = %v", held)
+	}
+	if Held(g, 2) != nil {
+		t.Error("Held without a membership")
+	}
+	if !(Membership{Role: RoleAdmin}).Holds(MembersManage) || (Membership{Role: RoleAnalyst}).Holds(MembersManage) ||
+		(Membership{}).Holds(OrgRead) || (Membership{Role: RoleViewer}).Holds(VisitsRead) || !(Membership{Role: RoleViewer, VisitorData: true}).Holds(VisitsRead) {
+		t.Error("Holds")
+	}
+	if !CanAssign(RoleOwner, RoleOwner) || CanAssign(RoleAdmin, RoleOwner) { // mayManage and MayDecide rely on it
+		t.Error("only owners make owners")
+	}
+}

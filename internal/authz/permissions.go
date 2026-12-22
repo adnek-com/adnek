@@ -340,3 +340,29 @@ func MapLegacyScopes(legacy []string) []Permission {
 	}
 	return out
 }
+
+// Holds reports whether the membership's org role grants perm (with its visitor data add-on; site grants not included).
+func (m Membership) Holds(perm Permission) bool {
+	r, ok := lookup(perm)
+	if !ok {
+		return false
+	}
+	granted, _ := r.cellAt(m.Role.col(), m.VisitorData)
+	return granted
+}
+
+// Held returns what g allows in org: the org role's permissions plus those of every site grant there; nil without a
+// membership in org. Token creation and OAuth consent check requested scopes against it (HeldBy).
+func Held(g Grants, org uint32) []Permission {
+	m, ok := g.Orgs[org]
+	if !ok {
+		return nil
+	}
+	perms := m.Role.Permissions(m.VisitorData)
+	for _, sg := range g.Sites {
+		if sg.OrgID == org {
+			perms = append(perms, sg.Role.Permissions(sg.VisitorData)...)
+		}
+	}
+	return perms
+}
