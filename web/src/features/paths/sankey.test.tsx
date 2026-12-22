@@ -29,7 +29,7 @@ it('names every page with its figures and highlights it on focus', () => {
       pageLabel={(n) => (n.other ? 'Others' : n.page)}
     />,
   )
-  const node = screen.getByRole('button', {
+  const node = screen.getByRole('img', {
     name: 'Step 2 · /pricing: 3 visits, 3 left here (100%).',
   })
   expect(screen.getByText('Step 1')).toBeInTheDocument()
@@ -39,4 +39,21 @@ it('names every page with its figures and highlights it on focus', () => {
   ).toBeVisible()
   const ribbon = container.querySelector('svg > g:not([role]) > path') as SVGPathElement
   expect(ribbon.style.fill).toBe('var(--series-1)')
+})
+
+it('is one tab stop; arrows move across steps', () => {
+  render(
+    <PathsSankey
+      steps={steps}
+      backward={false}
+      stepLabel={(n) => `Step ${n}`}
+      pageLabel={(n) => n.page}
+    />,
+  )
+  const [first, second] = screen.getAllByRole('img') as [HTMLElement, HTMLElement]
+  expect([first, second].map((n) => n.getAttribute('tabindex'))).toEqual(['0', '-1'])
+  first.focus()
+  fireEvent.keyDown(first, { key: 'ArrowRight' })
+  expect(second).toHaveFocus()
+  expect(second).toHaveAttribute('tabindex', '0')
 })
