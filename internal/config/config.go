@@ -280,7 +280,8 @@ func (c Config) AdminHostnames() []string {
 
 // InstanceID identifies this adnek installation: every process of it derives the same value from ADNEK_BASE_URL.
 // /healthz sends it in the adnek-Instance header, so the tracking host check can tell that a host reaches this
-// instance and not, say, the website's own server. It is a diagnostic, not a secret (anyone can read it).
+// instance and not, say, the website's own server. Not a secret, but with ADNEK_SECRET_KEY only the check's signed
+// request gets it (auth.InstanceProbe), so it cannot link a tracking host to the instance.
 func (c Config) InstanceID() string {
 	sum := sha256.Sum256([]byte("adnek-instance:" + strings.TrimRight(c.BaseURL, "/")))
 	return hex.EncodeToString(sum[:8])

@@ -125,12 +125,14 @@ type Options struct {
 	// AllowOrgCreate (ADNEK_ALLOW_ORG_CREATE): every signed-in user may create organizations; else instance admins only.
 	AllowOrgCreate bool
 	// Tracking hosts (tracking_host.go, docs/tracking/multi-domain.md): the admin hosts a tracking host must not be
-	// (config.Config.AdminHostnames), the instance id /healthz echoes, ADNEK_PUBLIC_IPS, and the probe of
-	// checkTrackingHost (nil: production defaults).
-	AdminHosts []string
-	InstanceID string
-	PublicIPs  []netip.Addr
-	HostProbe  *HostProbe
+	// (config.Config.AdminHostnames), the instance id /healthz echoes and the key that signs the check's request for
+	// it (auth.InstanceProbe; nil: none), ADNEK_PUBLIC_IPS, and the probe of checkTrackingHost (nil: production
+	// defaults).
+	AdminHosts       []string
+	InstanceID       string
+	InstanceProbeKey []byte
+	PublicIPs        []netip.Addr
+	HostProbe        *HostProbe
 	// Visits serves the visits log and visitor profiles (visits.go); nil: those endpoints answer 503.
 	Visits VisitLog
 	// Recordings lists session recordings, RecordingPlayer streams their events to the web UI (recordings.go); nil:

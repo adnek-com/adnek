@@ -261,6 +261,18 @@ func embedKey(cfg config.Config) []byte {
 	return deriveEmbedKey(key)
 }
 
+// instanceProbeKey signs the tracking host check's /healthz request (auth.InstanceProbe), the same on every replica;
+// nil without ADNEK_SECRET_KEY, and /healthz then names the instance to every request.
+func instanceProbeKey(cfg config.Config) []byte {
+	key, err := cfg.Key()
+	if err != nil || key == nil {
+		return nil
+	}
+	m := hmac.New(sha256.New, key)
+	m.Write([]byte("adnek instance probe key v1"))
+	return m.Sum(nil)
+}
+
 func deriveEmbedKey(key []byte) []byte {
 	m := hmac.New(sha256.New, key)
 	m.Write([]byte("adnek embed token v1"))

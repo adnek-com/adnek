@@ -16,6 +16,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
+	"github.com/adnek-com/adnek/internal/auth"
 	"github.com/adnek-com/adnek/internal/observability"
 )
 
@@ -39,6 +40,7 @@ type Server struct {
 	hosts       *HostPolicy    // nil: every host serves every route
 	internal    *http.ServeMux // the metrics port: /metrics and internal endpoints
 	instanceID  string
+	probeKey    []byte // nil: /healthz sends instanceID to every request
 }
 
 // New creates a Server listening on addr, and on metricsAddr for GET /metrics
@@ -47,9 +49,9 @@ func New(addr, metricsAddr string, log *slog.Logger) *Server {
 	s := &Server{addr: addr, metricsAddr: metricsAddr, log: log, mux: http.NewServeMux(), checks: map[string]Check{},
 		readTimeout: DefaultReadTimeout, internal: http.NewServeMux()}
 	s.internal.Handle("GET /metrics", promhttp.Handler())
-	s.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+	s.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		if s.instanceID != "" {
+		if s.instanceID != "" && (s.probeKey == nil || auth.ValidInstanceProbe(s.probeKey, r.Header.Get(auth.ProbeHeader), time.Now())) {
 			w.Header().Set("adnek-Instance", s.instanceID)
 		}
 		_, _ = w.Write([]byte("ok\n"))
@@ -72,8 +74,9 @@ func (s *Server) SetReadTimeout(d time.Duration) {
 	}
 }
 
-// SetInstanceID makes /healthz send the adnek-Instance header (config.Config.InstanceID). Call it before Run.
-func (s *Server) SetInstanceID(id string) { s.instanceID = id }
+// SetInstanceID makes /healthz send the adnek-Instance header (config.Config.InstanceID): with a probeKey only to
+// requests carrying a valid auth.InstanceProbe (the tracking host check), else to every request. Call it before Run.
+func (s *Server) SetInstanceID(id string, probeKey []byte) { s.instanceID, s.probeKey = id, probeKey }
 
 // SetHostPolicy separates admin and tracking hosts on the main port (hosts.go). Call it before Run.
 func (s *Server) SetHostPolicy(p HostPolicy) { s.hosts = &p }

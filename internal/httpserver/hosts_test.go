@@ -6,6 +6,9 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"testing"
+	"time"
+
+	"github.com/adnek-com/adnek/internal/auth"
 )
 
 // Every route of a full ("all" roles) process, by host kind: admin hosts serve all, tracking hosts only the
@@ -17,7 +20,7 @@ func TestHostPolicy(t *testing.T) {
 		"/a.js": true, "/e": true, "/optout": true}
 	for _, strict := range []bool{false, true} {
 		s := newTestServer()
-		s.SetInstanceID("abc")
+		s.SetInstanceID("abc", nil)
 		s.Mux().HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("routed")) })
 		s.SetHostPolicy(HostPolicy{
 			Admin:     []string{"analytics.example.com", "localhost"},
@@ -66,9 +69,29 @@ func TestHostPolicy(t *testing.T) {
 
 func TestHealthzInstance(t *testing.T) {
 	s := newTestServer()
-	s.SetInstanceID("0123456789abcdef")
+	s.SetInstanceID("0123456789abcdef", nil)
 	if got := get(t, s.handler(), "/healthz").Header().Get("adnek-Instance"); got != "0123456789abcdef" {
 		t.Errorf("adnek-Instance = %q", got)
+	}
+}
+
+// With a probe key /healthz names the instance only to the signed tracking host check, so anyone else cannot link
+// a first-party tracking host to the instance behind it (EDGE-8).
+func TestHealthzInstanceNeedsProbe(t *testing.T) {
+	key := []byte("probe key")
+	s := newTestServer()
+	s.SetInstanceID("0123456789abcdef", key)
+	for probe, want := range map[string]string{
+		"": "", "1.abc": "", auth.InstanceProbe([]byte("other key"), time.Now()): "",
+		auth.InstanceProbe(key, time.Now().Add(-time.Hour)): "", auth.InstanceProbe(key, time.Now()): "0123456789abcdef",
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+		r.Header.Set(auth.ProbeHeader, probe)
+		w := httptest.NewRecorder()
+		s.handler().ServeHTTP(w, r)
+		if got := w.Header().Get("adnek-Instance"); got != want || w.Code != http.StatusOK {
+			t.Errorf("probe %q: %d adnek-Instance = %q, want %q", probe, w.Code, got, want)
+		}
 	}
 }
 

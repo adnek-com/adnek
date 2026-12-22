@@ -102,8 +102,10 @@ certificates only for hosts you configured; random names pointed at your VM cann
    (5 s, no redirects, public addresses only). It reports **DNS** (resolves; to `ADNEK_PUBLIC_IPS` if set; no
    third-party CNAME), **HTTPS certificate** and **Reaches this instance**: `/healthz` answers with the header
    `adnek-Instance`, a value every process of the installation derives from `ADNEK_BASE_URL`. This tells "my
-   website's server answered" apart from "adnek answered"; it is a diagnostic, not a secret. The first check may
-   take a few seconds while Caddy obtains the certificate.
+   website's server answered" apart from "adnek answered". With `ADNEK_SECRET_KEY` set, `/healthz` sends the header
+   only to the check's own request (signed with a key derived from it), so nobody else can link the tracking host
+   to the adnek instance behind it; without the key every request gets it. The first check may take a few seconds
+   while Caddy obtains the certificate.
 5. Replace the snippet on the website with the one in the pane
    (`<script defer src="https://analytics.example.com/a.js" data-site="1" data-api="https://analytics.example.com/e"></script>`),
    add the CSP sources the pane shows, and when all pages use it, turn on **Strict host check**.

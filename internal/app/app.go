@@ -163,7 +163,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 			return fmt.Errorf("load sites: %w", err)
 		}
 	}
-	srv.SetInstanceID(cfg.InstanceID())
+	srv.SetInstanceID(cfg.InstanceID(), instanceProbeKey(cfg))
 	hosts := httpserver.HostPolicy{Admin: cfg.AdminHostnames(), Strict: cfg.StrictHosts, Trusted: cfg.TrustedProxies,
 		Collector: cfg.HasRole(config.RoleCollector)}
 	var knownHost func(context.Context, string) bool
@@ -392,7 +392,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				ErrorGroups: lim.ErrorGroups(eng.ErrorGroups), ErrorStates: pg,
 				Forms: lim.Forms(eng.Forms), Media: lim.Media(eng.Media),
 				Orgs: pg, AllowOrgCreate: cfg.AllowOrgCreate, ResourceOrgs: pg,
-				AdminHosts: hosts.Admin, InstanceID: cfg.InstanceID(), PublicIPs: cfg.PublicIPs,
+				AdminHosts: hosts.Admin, InstanceID: cfg.InstanceID(), InstanceProbeKey: instanceProbeKey(cfg), PublicIPs: cfg.PublicIPs,
 				Dashboards: pg,
 				GDPR:       gdpr, VisitDeleter: eraser,
 				CustomReports: pg,
