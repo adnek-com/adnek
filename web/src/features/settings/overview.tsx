@@ -27,7 +27,7 @@ import { formatRelativeTime } from '@/lib/format'
 import { lower, t, uiLanguage } from '@/lib/i18n'
 import { currentLocale, localeSettings } from '@/lib/locale'
 import { type Density, type ThemePreference, useDensity, useThemePreference } from '@/lib/theme'
-import { VERSION } from './about'
+import { VERSION } from '@/lib/version'
 import {
   type PaneAccess,
   paneBlock,

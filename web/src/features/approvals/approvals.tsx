@@ -448,7 +448,7 @@ export function ApprovalPage({ id }: { id: string }) {
       qc.setQueryData(['approval', id], next)
       setIngest(ingest_token)
       void qc.invalidateQueries({ queryKey: keys.me('approvals') })
-      void qc.invalidateQueries({ queryKey: ['org', a.org_id, 'approvals'] })
+      void qc.invalidateQueries({ queryKey: keys.org(a.org_id, 'approvals') })
     } catch (e) {
       setError(errorText(e))
       void qc.invalidateQueries({ queryKey: ['approval', id] }) // a stale approval is closed now

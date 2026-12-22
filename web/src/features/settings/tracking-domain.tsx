@@ -1,6 +1,7 @@
 import { Check, X } from 'lucide-react'
 import type * as React from 'react'
 import { useState } from 'react'
+import { EditRow } from '@/components/settings/edit-row'
 import { Group, Row, Value } from '@/components/settings/page'
 import { GroupSaveActions, useDirtyGroup } from '@/components/settings/save-bar'
 import { Button } from '@/components/ui/button'
@@ -8,7 +9,6 @@ import { CodeBlock } from '@/components/ui/code-block'
 import { Input } from '@/components/ui/input'
 import { SwitchRow } from '@/components/ui/switch'
 import { toast } from '@/components/ui/toast'
-import { EditRow } from '@/features/sites/site-general-pane'
 import {
   normalizeDomain,
   type TrackingHostCheck,

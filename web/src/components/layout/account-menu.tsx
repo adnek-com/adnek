@@ -17,8 +17,9 @@ import {
   MenuTrigger,
 } from '@/components/ui/menu'
 import { setCurrentOrg, useCurrentOrg, useMe } from '@/features/iam/api'
-import { CreateOrgDialog } from '@/features/iam/org-general-pane'
+import { CreateOrgDialog } from '@/features/iam/create-org-dialog'
 import { signOut as endSession } from '@/features/iam/session'
+import { keys } from '@/lib/api/keys'
 import { t } from '@/lib/i18n'
 
 const DOCS_URL = 'https://github.com/adnek-com/adnek#readme'
@@ -81,7 +82,7 @@ export function AccountMenu({ onShortcuts }: { onShortcuts: () => void }) {
                   value={String(org?.id)}
                   onValueChange={(v) => {
                     setCurrentOrg(Number(v))
-                    void queryClient.invalidateQueries({ queryKey: ['org'] })
+                    void queryClient.invalidateQueries({ queryKey: keys.org() })
                   }}
                 >
                   {orgs.map((o) => (

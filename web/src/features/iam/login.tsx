@@ -19,7 +19,7 @@ import {
   useSetupStatus,
 } from './api'
 import { AuthLayout, Code, FormError } from './auth-layout'
-import { ssoErrorText, startSSO } from './sso'
+import { ssoErrorText, startSSO } from './sso-start'
 import { isPasskeyCancel, passkeysSupported } from './webauthn'
 
 type Step = 'password' | 'second' | 'forgot' | 'token' | 'sso'

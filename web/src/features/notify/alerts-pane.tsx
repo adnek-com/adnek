@@ -22,8 +22,7 @@ import { toast } from '@/components/ui/toast'
 import { useGoals } from '@/features/goals/goals-api'
 import { useCurrentOrg, useMe } from '@/features/iam/api'
 import { useSegments } from '@/features/segments/segments-api'
-import { useCurrentSite } from '@/features/settings/panes'
-import { useMayManage } from '@/features/sites/site-general-pane'
+import { useCurrentSite, useMayManage } from '@/features/settings/panes'
 import { ApiError, type Site, useCatalog } from '@/lib/api/client'
 import { errorMetricLabel, hasFeature } from '@/lib/features'
 import { MISSING } from '@/lib/format'
@@ -395,12 +394,12 @@ function AlertEditor({
   const test = useTestAlert(site.id)
   const [initial] = useState(() => formOf(alert, me))
   const [form, setForm] = useState(initial)
-  const [submitted, setSubmitted] = useState(false)
+  const [tried, setTried] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [testResult, setTestResult] = useState('')
   const dirty = !sameForm(form, initial)
   const allErrors = alertErrors(form)
-  const errors = submitted ? allErrors : {}
+  const errors = tried ? allErrors : {}
   const server = save.error instanceof ApiError ? save.error : undefined
   const unit = metrics.find((m) => m.value === form.metric)?.unit ?? 'count'
   const percent = unit === 'percent'
@@ -458,7 +457,7 @@ function AlertEditor({
   )
 
   function submit() {
-    setSubmitted(true)
+    setTried(true)
     if (save.isPending) return
     if (!dirty && alert) return
     if (Object.keys(allErrors).length > 0) {

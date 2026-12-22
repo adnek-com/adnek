@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { withReauth } from '@/features/iam/reauth'
 import { api, type Json, unwrap, unwrapEmpty } from '@/lib/api/client'
+import { keys } from '@/lib/api/keys'
 import type { paths } from '@/lib/api/schema.gen'
 
 type Route = paths['/api/v1/orgs/{org_id}/data-export']
@@ -8,7 +9,7 @@ type Route = paths['/api/v1/orgs/{org_id}/data-export']
 export type DataExport = Json<Route['get']['responses']['200']>
 export type DataExportBody = NonNullable<Route['put']['requestBody']>['content']['application/json']
 
-const key = (orgId: number | undefined) => ['org', orgId, 'data-export'] as const
+const key = (orgId: number | undefined) => keys.org(orgId, 'data-export')
 const path = (orgId: number) => ({ params: { path: { org_id: orgId } } })
 
 export function useDataExport(orgId: number | undefined) {

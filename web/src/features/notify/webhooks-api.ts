@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, type Json, unwrap } from '@/lib/api/client'
+import { api, type Json, unwrap, unwrapEmpty } from '@/lib/api/client'
 import type { paths } from '@/lib/api/schema.gen'
 import { t } from '@/lib/i18n'
 
@@ -63,15 +63,12 @@ export function useSaveEventWebhook(siteId: number) {
 export function useDeleteEventWebhook(siteId: number) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (id: number) => {
-      const { response } = await api.DELETE('/api/v1/sites/{id}/webhooks/{webhookId}', {
-        params: { path: { id: siteId, webhookId: id } },
-      })
-      if (!response.ok)
-        throw new Error(
-          t('Could not delete the webhook ({status}).', { status: String(response.status) }),
-        )
-    },
+    mutationFn: (id: number) =>
+      unwrapEmpty(
+        api.DELETE('/api/v1/sites/{id}/webhooks/{webhookId}', {
+          params: { path: { id: siteId, webhookId: id } },
+        }),
+      ),
     onSuccess: () => qc.invalidateQueries({ queryKey: key(siteId) }),
   })
 }

@@ -727,3 +727,9 @@ export function rememberPane(id: string): void {
     // Storage blocked: ⌘, opens the overview.
   }
 }
+
+/** UI hint only (the API decides); optimistic while /me loads, so editors don't flash read-only. */
+export function useMayManage(perm: string): boolean {
+  const access = usePaneAccess()
+  return !access || holds(access.perms, perm)
+}

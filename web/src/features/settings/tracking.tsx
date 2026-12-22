@@ -14,7 +14,6 @@ import {
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useOrgDetail } from '@/features/privacy/cross-site-api'
 import { OPT_OUT_SNIPPET, usePrivacy } from '@/features/privacy/privacy-api'
-import { useMayManage } from '@/features/sites/site-general-pane'
 import { DebugHint, DropSummary } from '@/features/tracking/drops'
 import { SiteSearch } from '@/features/tracking/site-search'
 import { nextScript, snippetAttr, useSnippet } from '@/features/tracking/tracking-api'
@@ -24,7 +23,7 @@ import { t, tr } from '@/lib/i18n'
 import { useNow } from '@/lib/realtime'
 import { AppSetup } from '../app/app-setup'
 import { trackingFact } from './overview'
-import { useCurrentSite } from './panes'
+import { useCurrentSite, useMayManage } from './panes'
 import { TrackingDomain, trackingOrigin } from './tracking-domain'
 
 /** The snippet-relevant modules that are on, for the Tracking pane ("Web Vitals, heartbeat"). */

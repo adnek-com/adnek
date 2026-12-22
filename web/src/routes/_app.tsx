@@ -3,7 +3,7 @@ import { AppShell } from '@/components/layout/app-shell'
 import { PageError } from '@/components/layout/page'
 import { ReauthHost } from '@/features/iam/reauth-dialog'
 import { requireSession } from '@/features/iam/session'
-import { SSORequiredRedirect } from '@/features/iam/sso'
+import { SSORequiredRedirect } from '@/features/iam/sso-start'
 import { sitesQuery } from '@/lib/api/client'
 
 /** Authenticated layout: no session → /login (or /setup before the first user exists). */

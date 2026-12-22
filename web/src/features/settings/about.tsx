@@ -2,9 +2,8 @@ import { Aside, FactList, FormPage, Group, Row, Value } from '@/components/setti
 import { Button } from '@/components/ui/button'
 import { copyText } from '@/lib/clipboard'
 import { t } from '@/lib/i18n'
+import { VERSION } from '@/lib/version'
 
-declare const __APP_VERSION__: string | undefined
-export const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev'
 const DOCS_URL = 'https://github.com/adnek-com/adnek#readme'
 const LICENSE = 'AGPL-3.0-only' // SPDX id, not translated
 

@@ -135,13 +135,9 @@ export function ShowOnceSecret({
               scopeSummary: lower(scopeSummary(token.scopes ?? [])),
             })
       }
-      usage={
-        <>
-          {t('Use it as')}{' '}
-          <code className="font-mono">Authorization: Bearer {token.token.slice(0, 4)}…</code>{' '}
-          {t('or paste it into your MCP client.')}
-        </>
-      }
+      usage={tr('Use it as {header} or paste it into your MCP client.', {
+        header: <code className="font-mono">Authorization: Bearer {token.token.slice(0, 4)}…</code>,
+      })}
       onDone={onDone}
     />
   )

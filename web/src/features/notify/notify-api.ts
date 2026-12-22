@@ -249,15 +249,12 @@ export function useSaveAlert(siteId: number) {
 export function useDeleteAlert(siteId: number) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (id: number) => {
-      const { response } = await api.DELETE('/api/v1/sites/{id}/alerts/{alertId}', {
-        params: { path: { id: siteId, alertId: id } },
-      })
-      if (!response.ok)
-        throw new Error(
-          t('Could not delete the alert ({status}).', { status: String(response.status) }),
-        )
-    },
+    mutationFn: (id: number) =>
+      unwrapEmpty(
+        api.DELETE('/api/v1/sites/{id}/alerts/{alertId}', {
+          params: { path: { id: siteId, alertId: id } },
+        }),
+      ),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['alerts', siteId] }),
   })
 }
@@ -326,15 +323,12 @@ export function useSaveReport(orgId: number) {
 export function useDeleteReport(orgId: number) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (id: number) => {
-      const { response } = await api.DELETE('/api/v1/orgs/{id}/reports/{reportId}', {
-        params: { path: { id: orgId, reportId: id } },
-      })
-      if (!response.ok)
-        throw new Error(
-          t('Could not delete the report ({status}).', { status: String(response.status) }),
-        )
-    },
+    mutationFn: (id: number) =>
+      unwrapEmpty(
+        api.DELETE('/api/v1/orgs/{id}/reports/{reportId}', {
+          params: { path: { id: orgId, reportId: id } },
+        }),
+      ),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['reports', orgId] }),
   })
 }

@@ -11,7 +11,7 @@ export type OrgDetail = Json<paths['/api/v1/orgs/{org_id}']['get']['responses'][
 export type CrossSite = OrgDetail['cross_site_visitors']
 export type Journeys = Json<paths['/api/v1/journeys']['get']['responses']['200']>
 
-const orgKey = (orgId: number | undefined) => ['org', orgId, 'detail'] as const
+const orgKey = (orgId: number | undefined) => keys.org(orgId, 'detail')
 
 export function useOrgDetail(orgId: number | undefined) {
   return useQuery({

@@ -53,12 +53,73 @@ describe('design rules in the source', { timeout: 30_000 }, () => {
   it('casts no navigation to never', () => {
     const bad = sources().filter(
       (p) =>
-        // iam and sites still hold a few casts; add them here once removed.
-        !/[\\/](iam|sites)[\\/]/.test(p) &&
         // rrweb and ECharts input types, not navigation.
         !/(recording-page|locations-map)\.tsx$/.test(p) &&
         readFileSync(p, 'utf8').includes('as never'),
     )
+    expect(bad).toEqual([])
+  })
+
+  // Every API error passes through unwrap/apiError, the one place that reports it to the app-wide
+  // handler (expired session, sso_required, reauth_required). A hand-checked response.ok skips it.
+  it('checks no API response by hand outside lib/api/client.ts', () => {
+    const bad = sources().filter(
+      (p) =>
+        !/[\\/]lib[\\/]api[\\/]client\.ts$/.test(p) &&
+        /\bresponse\.ok\b/.test(readFileSync(p, 'utf8')),
+    )
+    expect(bad).toEqual([])
+  })
+
+  // WEBB-11: /api/v1/query results share one cache entry per body (keys.query); statsQuery and
+  // useStats are its one query function, so a page only picks staleTime and placeholderData.
+  it('posts /api/v1/query only through statsQuery', () => {
+    const bad = sources().filter(
+      (p) =>
+        !/[\\/]lib[\\/]api[\\/]client\.ts$/.test(p) &&
+        // The first-event poll has its own key: its arrival invalidates every keys.query() result.
+        !/[\\/]overview[\\/]overview\.tsx$/.test(p) &&
+        readFileSync(p, 'utf8').includes("POST('/api/v1/query'"),
+    )
+    expect(bad).toEqual([])
+  })
+
+  // A lazily loaded settings pane that something else imports statically lands in the
+  // importer's chunk: sso.tsx went into the entry for startSSO. Shared helpers live in their own
+  // modules; only another pane or a (code-split) route may import a pane module statically.
+  it('imports no settings pane module statically from an eager one', () => {
+    const src = join(__dirname)
+    const resolve = (from: string, spec: string) =>
+      (spec.startsWith('@/') ? join(src, spec.slice(2)) : join(from, '..', spec)).replace(
+        /\.tsx?$/,
+        '',
+      )
+    const all = sources().filter((p) => /\.tsx?$/.test(p))
+    const lazy = new Set(
+      all
+        .filter((p) => /[\\/](panes|settings)\.tsx?$/.test(p))
+        .flatMap((p) =>
+          [...readFileSync(p, 'utf8').matchAll(/\bimport\('(\.{1,2}\/[^']+|@\/[^']+)'\)/g)].map(
+            (m) => resolve(p, m[1] as string),
+          ),
+        ),
+    )
+    const mayImport = (p: string) =>
+      lazy.has(p.replace(/\.tsx?$/, '')) ||
+      (/[\\/]routes[\\/]/.test(p) && !/[\\/](__root|_app)\.tsx$/.test(p)) ||
+      // The goal report opens the goal editor sheet of the goals pane.
+      /[\\/]goals[\\/]goals-report\.tsx$/.test(p)
+    const bad = all
+      .filter((p) => !mayImport(p))
+      .flatMap((p) =>
+        [
+          ...readFileSync(p, 'utf8').matchAll(
+            /^import (?!type )[^']*? from '(\.{1,2}\/[^']+|@\/[^']+)'/gm,
+          ),
+        ]
+          .filter((m) => lazy.has(resolve(p, m[1] as string)))
+          .map((m) => `${p}: ${m[1]}`),
+      )
     expect(bad).toEqual([])
   })
 

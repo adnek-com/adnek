@@ -18,7 +18,7 @@ import { keys } from '@/lib/api/keys'
 import { t } from '@/lib/i18n'
 import { errorText, reauthWithPasskey, reauthWithPassword, useMe } from './api'
 import { registerReauth } from './reauth'
-import { startSSO } from './sso'
+import { startSSO } from './sso-start'
 import { isPasskeyCancel, passkeysSupported } from './webauthn'
 
 /* settings.md §5.4 "Reauthentication": a step inside the current dialog or sheet, never a second

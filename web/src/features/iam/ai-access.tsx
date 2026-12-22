@@ -32,6 +32,7 @@ import { RelTime } from '@/components/ui/rel-time'
 import { Select } from '@/components/ui/select'
 import { useOrgApprovals } from '@/features/approvals/api'
 import { ApprovalTable } from '@/features/approvals/approvals'
+import { keys } from '@/lib/api/keys'
 import { t } from '@/lib/i18n'
 import { RotateClientDialog } from './agent-client'
 import { ConnectAgentDialog, canSupervise, splitNetworks } from './agent-wizard'
@@ -396,7 +397,7 @@ export function AiAccessPane() {
     setFeed({ label, filters: { days: 30, ...filters } })
     document.getElementById('ai-activity')?.scrollIntoView({ block: 'start' })
   }
-  const refresh = () => qc.invalidateQueries({ queryKey: ['org', org.id] })
+  const refresh = () => qc.invalidateQueries({ queryKey: keys.org(org.id) })
 
   const grantColumns: DataTableColumn<OAuthGrant>[] = [
     {

@@ -7,6 +7,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DataTable, type DataTableColumn, type SortState } from '@/components/ui/data-table'
 import { EmptyState } from '@/components/ui/empty-state'
 import { RelTime } from '@/components/ui/rel-time'
+import { keys } from '@/lib/api/keys'
 import { t } from '@/lib/i18n'
 import {
   errorText,
@@ -224,7 +225,7 @@ export function OrgTokensPane() {
           if (!org || !revoking) return
           await revokeOrgToken(org.id, revoking.id)
           focus.gone()
-          await qc.invalidateQueries({ queryKey: ['org', org.id, 'tokens'] })
+          await qc.invalidateQueries({ queryKey: keys.org(org.id, 'tokens') })
         }}
       />
     </CollectionPage>

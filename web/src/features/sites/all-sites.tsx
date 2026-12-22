@@ -25,8 +25,7 @@ import { Tooltip } from '@/components/ui/tooltip'
 import { useCan } from '@/features/iam/api'
 import { NewGroupButton, QUIET_MS, siteCaption, TrackingStatus } from '@/features/sites/group'
 import { SiteNetwork } from '@/features/sites/site-network'
-import { api, type QueryResult, type Site, toRecords, unwrap, useSites } from '@/lib/api/client'
-import { keys } from '@/lib/api/keys'
+import { type QueryResult, type Site, statsQuery, toRecords, useSites } from '@/lib/api/client'
 import { comparisonBlocked, computeDelta } from '@/lib/compare'
 import { dayKey, eachDay, type Period, ymd } from '@/lib/dates'
 import { scopeLabel, trackedSites } from '@/lib/features'
@@ -35,6 +34,7 @@ import { t } from '@/lib/i18n'
 import { usePageTitle } from '@/lib/page-title'
 import {
   type CompareMode,
+  carrySiteSearch,
   compareModeOf,
   comparePatch,
   comparisonPeriod,
@@ -137,17 +137,12 @@ function periodsOf(s: Site, search: SiteSearch) {
  * every website and app, terminology.md D4), else the portfolio table.
  */
 export function AllSites() {
-  const search = useSearch({ strict: false }) as SiteSearch
+  const search = useSearch({ from: '/_app/sites/' })
   const sites = useSites().data
   const all = sites?.find((s) => s.all)
   if (all && trackedSites(sites).length >= 2)
     return (
-      <Navigate
-        to="/sites/$siteId"
-        params={{ siteId: String(all.id) }}
-        search={search as never}
-        replace
-      />
+      <Navigate to="/sites/$siteId" params={{ siteId: String(all.id) }} search={search} replace />
     )
   return <Portfolio />
 }
@@ -160,8 +155,8 @@ function Portfolio() {
   const sites = useSites()
   usePageTitle(scopeLabel(sites.data))
   const canCreate = useCan('sites:create')
-  const navigate = useNavigate()
-  const search = useSearch({ strict: false }) as SiteSearch
+  const navigate = useNavigate({ from: '/sites/' })
+  const search = useSearch({ from: '/_app/sites/' })
   const list = (sites.data ?? []).filter((s) => !s.all)
   const anyEcommerce = list.some((s) => s.features.includes('ecommerce'))
   const per = list.map((s) => ({ site: s, ...periodsOf(s, search) }))
@@ -186,11 +181,7 @@ function Portfolio() {
         },
         { ...scope, metrics: ['visitors'], interval: 'day' as const, limit: 10_000 },
       ]
-      return bodies.map((body) => ({
-        queryKey: keys.query(body),
-        queryFn: () => unwrap(api.POST('/api/v1/query', { body })),
-        staleTime: 60_000,
-      }))
+      return bodies.map((body) => ({ ...statsQuery(body), staleTime: 60_000 }))
     }),
   })
   const bySite = new Map<number, Partial<Row>>()
@@ -249,12 +240,12 @@ function Portfolio() {
   const blocked = notes.length > 0 && notes.every(Boolean) ? notes[0] : undefined
   const setSearch = (patch: Partial<SiteSearch>) =>
     navigate({
-      to: '.',
-      search: ((prev: SiteSearch) => {
-        const next: Record<string, unknown> = { ...prev, ...patch }
-        for (const k of Object.keys(next)) if (next[k] === undefined) delete next[k]
+      search: (prev) => {
+        const next = { ...prev, ...patch }
+        for (const k of Object.keys(next) as (keyof SiteSearch)[])
+          if (next[k] === undefined) delete next[k]
         return next
-      }) as never,
+      },
     })
 
   return (
@@ -352,7 +343,7 @@ function Portfolio() {
               navigate({
                 to: '/sites/$siteId',
                 params: { siteId: String(r.id) },
-                search: search as never,
+                search: carrySiteSearch(search),
               })
             }
             empty={

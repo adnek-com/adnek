@@ -16,6 +16,7 @@ import { CheckRow, Field, Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Select } from '@/components/ui/select'
 import { useSites } from '@/lib/api/client'
+import { keys } from '@/lib/api/keys'
 import { formatDate } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { type AgentSignIn, ClientResult, parseJwks, SignInFields } from './agent-client'
@@ -247,7 +248,7 @@ export function ConnectAgentDialog({
             : { oauth_client: signIn === 'private_key_jwt' ? { jwks: parseJwks(jwks).jwks } : {} }),
         }),
       )
-      await qc.invalidateQueries({ queryKey: ['org', org.id] })
+      await qc.invalidateQueries({ queryKey: keys.org(org.id) })
     } catch (err) {
       setError(errorText(err))
     } finally {

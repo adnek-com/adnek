@@ -79,7 +79,6 @@ export const de: Catalog = {
   'until {abs}': 'bis {abs}',
   'Page not found': 'Seite nicht gefunden',
   'Nothing lives at {path}': 'Unter {path} gibt es nichts',
-  'Go to the {link} or press ⌘K to search.': 'Zur {link} wechseln oder mit ⌘K suchen.',
   'Choose a website or app': 'Website oder App wählen',
   'Switched to {name}': 'Zu {name} gewechselt',
   'Filters were cleared because they belong to the previous website or app.':
@@ -729,7 +728,6 @@ export const de: Catalog = {
   'Changes saved': 'Änderungen gespeichert',
   'Organization details': 'Organisationsdetails',
   Name: 'Name',
-  'Couldn’t save': 'Speichern fehlgeschlagen',
   'About this organization': 'Über diese Organisation',
   'Organization ID': 'Organisations-ID',
   Trash: 'Papierkorb',
@@ -819,8 +817,8 @@ export const de: Catalog = {
     'Der vorherige Link funktioniert nicht mehr. Dieser läuft in 7 Tagen ab.',
   'Send it to them yourself, for example in a chat.': 'Selbst weitergeben, zum Beispiel im Chat.',
   'Make someone else an owner first': 'Zuerst eine andere Person zum Inhaber machen',
-  'is the only owner of {name}. An organization needs at least one owner.':
-    'ist der einzige Inhaber von {name}. Eine Organisation braucht mindestens einen Inhaber.',
+  '{who} is the only owner of {name}. An organization needs at least one owner.':
+    '{who} ist der einzige Inhaber von {name}. Eine Organisation braucht mindestens einen Inhaber.',
   'Access of {who} saved': 'Zugriff von {who} gespeichert',
   '{who}: access to single websites and apps': '{who}: Zugriff auf einzelne Websites und Apps',
   'Roles for single websites and apps add to the organization role ({roleLabel}); they never take access away. To limit someone to some of them, give them the Member role.':
@@ -903,7 +901,9 @@ export const de: Catalog = {
   'No service accounts yet': 'Noch keine Dienstkonten',
   'Create one per integration, so you can revoke them one by one.':
     'Eines pro Integration anlegen, damit sie sich einzeln widerrufen lassen.',
-  'Use it as': 'Verwenden als',
+  'Use it as {header}': 'Als {header} verwenden',
+  'Use it as {header} or paste it into your MCP client.':
+    'Als {header} verwenden oder in den MCP-Client einfügen.',
   'Create a token for {name}': 'Token für {name} erstellen',
   'Optional. You can also create tokens later in the service account.':
     'Optional. Tokens lassen sich auch später im Dienstkonto erstellen.',
@@ -926,8 +926,6 @@ export const de: Catalog = {
   'New token for {name}': 'Neues Token für {name}',
   'A service token (adks_) acts as this service account.':
     'Ein Dienst-Token (adks_) handelt als dieses Dienstkonto.',
-  ' with visitor data': ' mit Besucherdaten',
-  '· created {created_at}': '· angelegt {created_at}',
   'Disabled: its tokens don’t work.': 'Deaktiviert: Seine Tokens funktionieren nicht.',
   'Create token': 'Token erstellen',
   'No tokens yet.': 'Noch keine Tokens.',
@@ -1137,7 +1135,6 @@ export const de: Catalog = {
   'Open Overview': 'Übersicht öffnen',
   'Continue without data': 'Ohne Daten fortfahren',
   'Set up two-step verification': 'Zwei-Schritt-Verifizierung einrichten',
-  'or paste it into your MCP client.': 'oder in den MCP-Client einfügen.',
   'Choose at least one kind of access.': 'Mindestens eine Zugriffsart wählen.',
   'Say where it is used.': 'Angeben, wo es verwendet wird.',
   'Never more than your role allows, checked on every use.':
@@ -1148,10 +1145,7 @@ export const de: Catalog = {
   'On {expiresOn}. You’ll be reminded a week before.':
     'Am {expiresOn}. Eine Erinnerung kommt eine Woche vorher.',
   '1 year': '1 Jahr',
-  'Expires soon': 'Läuft bald ab',
   never: 'nie',
-  'Last used {time} ·': 'Zuletzt verwendet {time} ·',
-  'never expires': 'läuft nie ab',
   Revoke: 'Widerrufen',
   'No access': 'Kein Zugriff',
   'No passkey selected': 'Kein Passkey ausgewählt',
@@ -1316,8 +1310,6 @@ export const de: Catalog = {
   'Add your first website': 'Erste Website hinzufügen',
   '{host} is already in this organization.': '{host} ist bereits in dieser Organisation.',
   'What happens next': 'Wie es weitergeht',
-  "You get a one-line snippet for the website's pages. Add it once, before the closing":
-    'Es gibt ein einzeiliges Snippet für die Seiten der Website. Einmal einfügen, vor dem schließenden',
   "The list of websites and apps couldn't load":
     'Die Liste der Websites und Apps konnte nicht geladen werden',
   'All websites and apps, visitors in the selected period':
@@ -1353,7 +1345,6 @@ export const de: Catalog = {
   'Features marked “snippet” change the tracking code: {link} after a change.':
     'Mit „Snippet“ markierte Funktionen ändern den Tracking-Code: nach einer Änderung {link}.',
   '· snippet': '· Snippet',
-  'in the last 30 days — turn it on?': 'in den letzten 30 Tagen – einschalten?',
   'Kind of website': 'Art der Website',
   Installation: 'Installation',
   Rules: 'Regeln',
@@ -1394,7 +1385,6 @@ export const de: Catalog = {
   '{name} moves to the trash; its websites, apps and their data stay. Owners and admins can restore it in Organization › General within 30 days, then it is deleted for good.':
     '{name} kommt in den Papierkorb; ihre Websites, Apps und deren Daten bleiben. Inhaber und Admins können sie 30 Tage lang unter Organisation › Allgemein wiederherstellen, danach wird sie endgültig gelöscht.',
   Direct: 'Direkt',
-  'Social networks': 'Soziale Netzwerke',
   'AI assistants': 'KI-Assistenten',
   Campaigns: 'Kampagnen',
   Websites: 'Websites',
@@ -1506,11 +1496,6 @@ export const de: Catalog = {
   'Install snippet': 'Snippet installieren',
   'First pageview': 'Erster Seitenaufruf',
   'This domain': 'Diese Domain',
-  'internal search': 'interne Suche',
-  'internal searches': 'interne Suchen',
-  'content view': 'Content-Ansicht',
-  'content views': 'Content-Ansichten',
-  'page load': 'Seitenladevorgang',
   'page loads': 'Seitenladevorgänge',
   'Single sign-on isn’t set up for this email domain. Sign in with your password or passkey.':
     'Single Sign-on ist für diese E-Mail-Domain nicht eingerichtet. Mit Passwort oder Passkey anmelden.',
@@ -1949,17 +1934,8 @@ export const de: Catalog = {
   'Visit duration': 'Besuchsdauer',
   'Actions per visit': 'Aktionen pro Besuch',
   'Visit number': 'Besuchsnummer',
-  'Suspected bot': 'Verdächtiger Bot',
-  Mon: 'Mo',
-  Tue: 'Di',
-  Wed: 'Mi',
-  Thu: 'Do',
-  Fri: 'Fr',
-  Sat: 'Sa',
-  Sun: 'So',
   'Visits by weekday and hour': 'Besuche nach Wochentag und Stunde',
   'No visits in this period': 'Keine Besuche in diesem Zeitraum',
-  'Busiest: {value} {valueLabel} · times in': 'Am meisten los: {value} {valueLabel} · Zeiten in',
   Explorer: 'Explorer',
   'Any metric by any dimension': 'Jede Kennzahl nach jeder Dimension',
   'What changed since the previous period': 'Was sich seit der Vorperiode geändert hat',
@@ -1999,10 +1975,6 @@ export const de: Catalog = {
   Legend: 'Legende',
   'up to {b}': 'bis {b}',
   'Comparing the period with the one before…': 'Zeitraum wird mit dem vorherigen verglichen …',
-  'vs {compare_from} ({fmt}). Values below {fmt2} in both periods are left out.':
-    'ggü. {compare_from} ({fmt}). Werte unter {fmt2} in beiden Zeiträumen sind ausgelassen.',
-  'Tracking started {firstDay}, so the comparison period is incomplete.':
-    'Das Tracking begann am {firstDay}, daher ist der Vergleichszeitraum unvollständig.',
   "Couldn't compare the periods": 'Zeiträume ließen sich nicht vergleichen',
   'No notable changes.': 'Keine auffälligen Veränderungen.',
   Rising: 'Steigend',
@@ -2066,7 +2038,6 @@ export const de: Catalog = {
   'Archive funnel': 'Trichter archivieren',
   'Delete funnel': 'Trichter löschen',
   'Discard changes?': 'Änderungen verwerfen?',
-  saves: 'speichert',
   'Create funnel': 'Trichter anlegen',
   'Would have converted in the last 30 days': 'Hätte in den letzten 30 Tagen konvertiert',
   'Counting…': 'Wird gezählt …',
@@ -2492,9 +2463,6 @@ export const de: Catalog = {
   'Create webhook': 'Webhook anlegen',
   'Avg. duration': 'Ø Dauer',
   'Waiting for the first pageview': 'Warten auf den ersten Seitenaufruf',
-  'Add this snippet to the': 'Dieses Snippet einfügen in den',
-  'of every page on {domain}. Cookieless by default. Check with your data protection officer whether your setup needs consent.':
-    'jeder Seite von {domain}. Standardmäßig ohne Cookies. Mit dem Datenschutzbeauftragten klären, ob das Setup eine Einwilligung braucht.',
   'Listening for events from {domain}… Open your website in another tab.':
     'Warten auf Ereignisse von {domain} … Die Website in einem anderen Tab öffnen.',
   'Visitor ID': 'Besucher-ID',
@@ -2532,8 +2500,6 @@ export const de: Catalog = {
   'Find visits': 'Besuche finden',
   'Couldn’t search: {errorText}': 'Suche fehlgeschlagen: {errorText}',
   'No visits match': 'Keine passenden Besuche',
-  '{n} visit · {event_count} {value}': '{n} Besuch · {event_count} {value}',
-  '{n} visits · {event_count} {value}': '{n} Besuche · {event_count} {value}',
   'IP addresses are never stored, so they can’t be searched.':
     'IP-Adressen werden nie gespeichert und lassen sich daher nicht durchsuchen.',
   'More than {count} visits match, so this isn’t one person’s identifier. Narrow the search.':
@@ -2547,11 +2513,6 @@ export const de: Catalog = {
   'Export JSON': 'JSON exportieren',
   '{deleted_visits} visit deleted': '{deleted_visits} Besuch gelöscht',
   '{deleted_visits} visits deleted': '{deleted_visits} Besuche gelöscht',
-  'Delete {visits} {noun}?': '{visits} {noun} löschen?',
-  'Every action, visit and ecommerce line of these {noun} on {name} is erased. Reports stop counting them at once. The audit log keeps a record without the identifier. This can’t be undone.':
-    'Jede Aktion, jeder Besuch und jede E-Commerce-Position dieser {noun} auf {name} wird gelöscht. Berichte zählen sie sofort nicht mehr. Das Audit-Log behält einen Eintrag ohne die Kennung. Dies lässt sich nicht rückgängig machen.',
-  'Type “{visits}” to confirm': 'Zur Bestätigung „{visits}“ eingeben',
-  'Delete {noun}': '{noun} löschen',
   'How it works': 'So funktioniert es',
   Searches: 'Suchen',
   Exports: 'Exporte',
@@ -2562,7 +2523,6 @@ export const de: Catalog = {
     'Eine Vorgabe setzt Aufbewahrung, Einwilligung, Standort und Besuchersignale gemeinsam. Eine spätere Änderung macht die Einstellungen „Benutzerdefiniert“.',
   'Couldn’t apply: {error}': 'Anwenden fehlgeschlagen: {error}',
   Preset: 'Vorgabe',
-  '· current': '· aktuell',
   'What changes': 'Was sich ändert',
   'Nothing changes.': 'Nichts ändert sich.',
   'Data older than {target} months is deleted within a day. This can’t be undone.':
@@ -2705,12 +2665,6 @@ export const de: Catalog = {
   'Retention applies to all stored data; the other settings only to new data.':
     'Die Aufbewahrung gilt für alle gespeicherten Daten, die übrigen Einstellungen nur für neue Daten.',
   Add: 'Hinzufügen',
-  ' Needs consent, so it has no effect while consent is ignored.':
-    ' Erfordert Einwilligung und wirkt daher nicht, solange Einwilligung ignoriert wird.',
-  'Links between {hosts} carry the visitor’s consented id for 2 minutes, so the visit continues.{why}':
-    'Links zwischen {hosts} tragen die eingewilligte ID des Besuchers 2 Minuten lang, der Besuch geht also weiter.{why}',
-  'Add the other domains to Allowed hosts first. Cookieless visits continue across them anyway.{why}':
-    'Zuerst die anderen Domains unter Erlaubte Hosts hinzufügen. Besuche ohne Cookies gehen über sie ohnehin weiter.{why}',
   'Link visits across domains': 'Besuche domainübergreifend verknüpfen',
   'Keep user IDs': 'User-IDs behalten',
   'Cross-domain linking on': 'Domainübergreifende Verknüpfung an',
@@ -2856,9 +2810,6 @@ export const de: Catalog = {
   'Assisted conversions': 'Unterstützte Conversions',
   'Visited first': 'Zuerst besucht',
   'Converted on': 'Konvertiert auf',
-  Cookieless: 'Ohne Cookies',
-  Consented: 'Mit Einwilligung',
-  Sharing: 'Teilen',
   'New group': 'Neue Gruppe',
   'Edit…': 'Bearbeiten …',
   'Delete group': 'Gruppe löschen',
@@ -2901,8 +2852,6 @@ export const de: Catalog = {
   'Web Vitals of real visits': 'Web Vitals echter Besuche',
   'No Web Vitals in this period': 'Keine Web Vitals in diesem Zeitraum',
   'Settings › Tracking & snippets': 'Einstellungen › Tracking & Snippets',
-  'Turn on Web Vitals in {link} and update the snippet on {domain}. Each page load then reports its loading, responsiveness and layout stability.':
-    'Web Vitals unter {link} einschalten und das Snippet auf {domain} aktualisieren. Jeder Seitenladevorgang meldet dann Ladezeit, Reaktionsfähigkeit und Layoutstabilität.',
   '{samples} page loads measured. Ratings follow web.dev at the 75th percentile: three in four page loads were at least this fast.':
     '{samples} Seitenladevorgänge gemessen. Bewertungen folgen web.dev am 75. Perzentil: Drei von vier Ladevorgängen waren mindestens so schnell.',
   'No interactions measured yet: INP needs a click, tap or key press.':
@@ -2946,7 +2895,6 @@ export const de: Catalog = {
   'From {focus} to a download: {n}.': 'Von {focus} zu einem Download: {n}.',
   'From {focus} to internal search: {n}.': 'Von {focus} zur internen Suche: {n}.',
   'From {focus} to {label}: {n}.': 'Von {focus} zu {label}: {n}.',
-  '{total} pageview': '{total} Seitenaufruf',
   'Came from': 'Kam von',
   'Went to': 'Ging zu',
   'Point at a step to see its numbers.': 'Auf einen Schritt zeigen, um seine Zahlen zu sehen.',
@@ -2963,9 +2911,6 @@ export const de: Catalog = {
     'Keine Seitenaufrufe von {middleTruncate} in diesem Zeitraum',
   'Show {middleTruncate}': '{middleTruncate} anzeigen',
   'Pick another page or a longer date range.': 'Andere Seite oder längeren Zeitraum wählen.',
-  'Only {pageviews} pageview': 'Nur {pageviews} Seitenaufruf',
-  ': shares can change a lot with a few visits.':
-    ': Anteile können sich mit wenigen Besuchen stark ändern.',
   'Transitions of {page}, {pageviews} pageviews': 'Übergänge von {page}, {pageviews} Seitenaufrufe',
   'Focus page': 'Fokusseite',
   'Loading pages…': 'Seiten werden geladen …',
@@ -3336,12 +3281,7 @@ export const de: Catalog = {
   'visitor data': 'Besucherdaten',
   '2-step': 'Zwei-Schritt',
   '(you)': '(selbst)',
-  'Could not delete the alert ({status}).': 'Alarm ließ sich nicht löschen ({status}).',
-  'Could not delete the report ({status}).': 'Bericht ließ sich nicht löschen ({status}).',
-  'Could not delete the webhook ({status}).': 'Webhook ließ sich nicht löschen ({status}).',
   'Keep each entry to 200 characters.': 'Jeder Eintrag höchstens 200 Zeichen.',
-  '{command} links visits of signed-in visitors. Stored only as a keyed hash, never the raw id.{why}':
-    '{command} verknüpft Besuche angemeldeter Besucher. Gespeichert nur als verschlüsselter Hash, nie die Roh-ID.{why}',
   '{count} visitors': { one: '{count} Besucher', other: '{count} Besucher' },
   '{count} visits': { one: '{count} Besuch', other: '{count} Besuche' },
   '(so far)': '(bisher)',
@@ -3637,10 +3577,6 @@ export const de: Catalog = {
   '{pct} crash-free': '{pct} absturzfrei',
   'Crash-free': 'Absturzfrei',
   'Crash-free visitors|short': 'Absturzfrei',
-  'Daily active users': 'Täglich aktive Nutzer',
-  'Weekly active users': 'Wöchentlich aktive Nutzer',
-  'Monthly active users': 'Monatlich aktive Nutzer',
-  Stickiness: 'Stickiness',
   'Daily active users|short': 'DAU',
   'Weekly active users|short': 'WAU',
   'Monthly active users|short': 'MAU',

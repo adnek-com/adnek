@@ -24,8 +24,9 @@ import { RelTime } from '@/components/ui/rel-time'
 import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from '@/components/ui/toast'
+import { keys } from '@/lib/api/keys'
 import { formatDate } from '@/lib/format'
-import { lower, t } from '@/lib/i18n'
+import { lower, t, tr } from '@/lib/i18n'
 import {
   type CreatedToken,
   createServiceAccount,
@@ -321,7 +322,7 @@ function CreateServiceAccountDialog({
         role: role as SaRole,
         visitor_data: VISITOR_DATA_ROLES.includes(role) ? visitorData : undefined,
       })
-      await qc.invalidateQueries({ queryKey: ['org', org.id, 'service-accounts'] })
+      await qc.invalidateQueries({ queryKey: keys.org(org.id, 'service-accounts') })
       setSa(made)
     } catch (err) {
       setError(errorText(err))
@@ -353,14 +354,13 @@ function CreateServiceAccountDialog({
                       name2: sa.name,
                     })
               }
-              usage={
-                <>
-                  {t('Use it as')}{' '}
+              usage={tr('Use it as {header}', {
+                header: (
                   <code className="font-mono">
                     Authorization: Bearer {token.token.slice(0, 5)}…
                   </code>
-                </>
-              }
+                ),
+              })}
               onDone={() => onClose(sa.id)}
             />
           ) : sa ? (
@@ -382,7 +382,7 @@ function CreateServiceAccountDialog({
               onCancel={() => onClose(sa.id)}
               create={async (_, item) => {
                 setToken(await createServiceToken(org.id, sa.id, item))
-                await qc.invalidateQueries({ queryKey: ['org', org.id] })
+                await qc.invalidateQueries({ queryKey: keys.org(org.id) })
               }}
             />
           ) : (
@@ -487,7 +487,7 @@ function ServiceAccountSheet({
   const createButton = useRef<HTMLButtonElement>(null)
   const promptId = useId()
   const secret = typeof mode === 'object'
-  const refresh = () => qc.invalidateQueries({ queryKey: ['org', org.id, 'service-accounts'] })
+  const refresh = () => qc.invalidateQueries({ queryKey: keys.org(org.id, 'service-accounts') })
 
   async function setDisabled(disabled: boolean, undo = false) {
     setBusy('status')
@@ -534,7 +534,7 @@ function ServiceAccountSheet({
     setError(undefined)
     try {
       await revokeServiceToken(org.id, sa.id, item.id)
-      await qc.invalidateQueries({ queryKey: ['org', org.id] })
+      await qc.invalidateQueries({ queryKey: keys.org(org.id) })
       setRevoking(undefined)
       toast({ title: t('“{name}” revoked', { name: item.name }), tone: 'success' })
       focusToken(next?.id)
@@ -627,7 +627,7 @@ function ServiceAccountSheet({
               onCancel={() => setMode('view')}
               create={async (_, item) => {
                 setMode(await createServiceToken(org.id, sa.id, item))
-                await qc.invalidateQueries({ queryKey: ['org', org.id] })
+                await qc.invalidateQueries({ queryKey: keys.org(org.id) })
               }}
             />
           ) : (

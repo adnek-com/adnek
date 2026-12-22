@@ -38,10 +38,18 @@ const http = vi.hoisted(() => ({
   PUT: vi.fn(),
   DELETE: vi.fn(),
 }))
-vi.mock('@/lib/api/client', async (orig) => ({
-  ...(await orig<typeof import('@/lib/api/client')>()),
-  api: http,
-}))
+vi.mock('@/lib/api/client', async (orig) => {
+  const m = await orig<typeof import('@/lib/api/client')>()
+  return {
+    ...m,
+    api: http,
+    // statsQuery calls the module's own api; route it through the mock too.
+    statsQuery: (q: Parameters<typeof m.statsQuery>[0]) => ({
+      ...m.statsQuery(q),
+      queryFn: () => m.unwrap(http.POST('/api/v1/query', { body: q })),
+    }),
+  }
+})
 const ok = (data: unknown) =>
   Promise.resolve({ data, response: new Response(null, { status: 200 }) })
 const echo = (base: object) => (_path: string, init: { body: object }) =>

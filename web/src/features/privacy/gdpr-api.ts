@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { withReauth } from '@/features/iam/reauth'
-import { api, toRecords, unwrap } from '@/lib/api/client'
-import { keys } from '@/lib/api/keys'
+import { api, statsQuery, toRecords, unwrap } from '@/lib/api/client'
 import type { components } from '@/lib/api/schema.gen'
 import { addDays } from '@/lib/dates'
 import { t } from '@/lib/i18n'
@@ -153,8 +152,7 @@ export function useConsentRate(siteId: number, timeZone: string, today: string, 
     dimensions: ['consent'],
   }
   const q = useQuery({
-    queryKey: keys.query(body),
-    queryFn: () => unwrap(api.POST('/api/v1/query', { body })),
+    ...statsQuery(body),
     enabled,
     staleTime: 60_000,
   })

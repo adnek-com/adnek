@@ -1,13 +1,11 @@
 import { keepPreviousData, useQueries } from '@tanstack/react-query'
-import { keys } from '@/lib/api/keys'
 import { lower, t } from '@/lib/i18n'
 import {
-  api,
   type Query,
   type QueryResult,
   type Site,
+  statsQuery,
   toRecords,
-  unwrap,
   useCatalog,
 } from './api/client'
 import { AREAS, type Headline, METRICS, OVERVIEW_HEADLINE } from './areas'
@@ -210,8 +208,7 @@ export function useIndexFigures(site: Site | undefined, search: SiteSearch) {
   const catalog = useCatalog()
   const results = useQueries({
     queries: bodies.map((body) => ({
-      queryKey: keys.query(body),
-      queryFn: () => unwrap(api.POST('/api/v1/query', { body })),
+      ...statsQuery(body),
       enabled: Boolean(site),
       staleTime: 60_000,
       placeholderData: keepPreviousData,

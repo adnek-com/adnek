@@ -333,13 +333,13 @@ function AddChannelDialog({
   const [language, setLanguage] = useState<UiLanguage>(uiLanguage())
   const [name, setName] = useState('')
   const [url, setUrl] = useState('')
-  const [submitted, setSubmitted] = useState(false)
+  const [tried, setTried] = useState(false)
   const [secret, setSecret] = useState<string>()
   const errName = !name.trim() ? t('Enter a name, e.g. #ops.') : undefined
   const errUrl = !/^https:\/\/[^\s/]+/.test(url.trim()) ? t('Use an https:// URL.') : undefined
   const server = create.error instanceof ApiError ? create.error : undefined
   function submit() {
-    setSubmitted(true)
+    setTried(true)
     if (errName || errUrl || create.isPending) return
     create.mutate(
       { kind, name: name.trim(), url: url.trim(), language },
@@ -415,7 +415,7 @@ function AddChannelDialog({
                 options={UI_LANGUAGES.map((l) => ({ value: l, label: ownLanguageName(l) }))}
               />
             </div>
-            <Field label={t('Name')} error={submitted ? errName : undefined}>
+            <Field label={t('Name')} error={tried ? errName : undefined}>
               <Input
                 value={name}
                 maxLength={100}
@@ -424,11 +424,7 @@ function AddChannelDialog({
                 onChange={(e) => setName(e.target.value)}
               />
             </Field>
-            <Field
-              label={t('Webhook URL')}
-              helper={HELP[kind]}
-              error={submitted ? errUrl : undefined}
-            >
+            <Field label={t('Webhook URL')} helper={HELP[kind]} error={tried ? errUrl : undefined}>
               <Input
                 type="url"
                 inputMode="url"
