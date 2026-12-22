@@ -9,7 +9,8 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { SaveBar } from '@/components/settings/save-bar'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { SSOPane, type SSOSettings, ssoErrorText } from './sso'
+import { SSOPane, type SSOSettings } from './sso'
+import { ssoErrorText } from './sso-start'
 
 globalThis.ResizeObserver ??= class {
   observe() {}

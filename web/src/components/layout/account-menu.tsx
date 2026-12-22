@@ -17,7 +17,7 @@ import {
   MenuTrigger,
 } from '@/components/ui/menu'
 import { setCurrentOrg, useCurrentOrg, useMe } from '@/features/iam/api'
-import { CreateOrgDialog } from '@/features/iam/org-general-pane'
+import { CreateOrgDialog } from '@/features/iam/create-org-dialog'
 import { signOut as endSession } from '@/features/iam/session'
 import { keys } from '@/lib/api/keys'
 import { t } from '@/lib/i18n'

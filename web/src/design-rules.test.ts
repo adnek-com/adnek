@@ -73,6 +73,45 @@ describe('design rules in the source', { timeout: 30_000 }, () => {
     expect(bad).toEqual([])
   })
 
+  // A lazily loaded settings pane that something else imports statically lands in the
+  // importer's chunk: sso.tsx went into the entry for startSSO. Shared helpers live in their own
+  // modules; only another pane or a (code-split) route may import a pane module statically.
+  it('imports no settings pane module statically from an eager one', () => {
+    const src = join(__dirname)
+    const resolve = (from: string, spec: string) =>
+      (spec.startsWith('@/') ? join(src, spec.slice(2)) : join(from, '..', spec)).replace(
+        /\.tsx?$/,
+        '',
+      )
+    const all = sources().filter((p) => /\.tsx?$/.test(p))
+    const lazy = new Set(
+      all
+        .filter((p) => /[\\/](panes|settings)\.tsx?$/.test(p))
+        .flatMap((p) =>
+          [...readFileSync(p, 'utf8').matchAll(/\bimport\('(\.{1,2}\/[^']+|@\/[^']+)'\)/g)].map(
+            (m) => resolve(p, m[1] as string),
+          ),
+        ),
+    )
+    const mayImport = (p: string) =>
+      lazy.has(p.replace(/\.tsx?$/, '')) ||
+      (/[\\/]routes[\\/]/.test(p) && !/[\\/](__root|_app)\.tsx$/.test(p)) ||
+      // The goal report opens the goal editor sheet of the goals pane.
+      /[\\/]goals[\\/]goals-report\.tsx$/.test(p)
+    const bad = all
+      .filter((p) => !mayImport(p))
+      .flatMap((p) =>
+        [
+          ...readFileSync(p, 'utf8').matchAll(
+            /^import (?!type )[^']*? from '(\.{1,2}\/[^']+|@\/[^']+)'/gm,
+          ),
+        ]
+          .filter((m) => lazy.has(resolve(p, m[1] as string)))
+          .map((m) => `${p}: ${m[1]}`),
+      )
+    expect(bad).toEqual([])
+  })
+
   // design-system §2: no sparkle icons (ui-review: Transitions used one for AI assistants).
   it('imports no sparkle icon', () => {
     const bad = sources().filter((p) =>
