@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"sync"
@@ -156,5 +157,36 @@ func TestWidgetMetrics(t *testing.T) {
 	}
 	if len(got) != 2 || dir["crashes"] != semantic.GoodDown || dir["revenue"] != semantic.GoodUp {
 		t.Errorf("widgetMetrics = %v", dir)
+	}
+}
+
+// coverageEngine answers a daily visits query with visits on the first `days` days of the period.
+type coverageEngine struct{ days int }
+
+func (e coverageEngine) Run(_ context.Context, _ semantic.Scope, q semantic.Query) (*semantic.Result, error) {
+	res := &semantic.Result{}
+	if q.Interval != "day" {
+		res.Rows = [][]any{make([]any, len(q.Metrics))}
+		return res, nil
+	}
+	from, _ := time.Parse(time.DateOnly, q.From)
+	to, _ := time.Parse(time.DateOnly, q.To)
+	for d, i := from, 0; !d.After(to); d, i = d.AddDate(0, 0, 1), i+1 {
+		res.Rows = append(res.Rows, []any{d.Format(time.DateOnly), uint64(min(1, max(0, e.days-i)))})
+	}
+	return res, nil
+}
+
+// WEBB-5: the public page gets the previous period's coverage, so it hides deltas the app would hide.
+func TestPublicDashboardCoverage(t *testing.T) {
+	store, tokens := publicFixture(t, 1)
+	store.shares[0].Compare = "previous"
+	api := humatest.Wrap(t, Register(http.NewServeMux(), Options{Sites: testSites, Version: "test", Dashboards: store,
+		IAM: creatorIAM(t, map[int64]authz.OrgRole{1: authz.RoleAnalyst}), Engine: &countEngine{}, PublicEngine: coverageEngine{days: 3}}))
+	r := api.Get("/api/v1/public/dashboards/" + tokens[0])
+	var body PublicDashboard
+	_ = json.Unmarshal(r.Body.Bytes(), &body)
+	if r.Code != http.StatusOK || body.Comparison == nil || body.PreviousDaysWithData == nil || *body.PreviousDaysWithData != 3 {
+		t.Fatalf("public = %d %s", r.Code, r.Body)
 	}
 }

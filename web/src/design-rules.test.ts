@@ -1,5 +1,5 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { dirname, join, relative } from 'node:path'
 import * as ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 
@@ -497,18 +497,89 @@ describe('design rules in the source', { timeout: 30_000 }, () => {
     expect(bad).toEqual([])
   })
 
-  // The sidebar loads with every page: a nav file importing a page module pulls it (and ECharts)
-  // into the shell. Nav items live in their own *-nav-item files.
-  it('keeps page modules and the chart out of the sidebar', () => {
+  // Container rule (WEBB-13): a table column hides by the table's width (`@max-3xl/table:hidden`), a
+  // component lays out by its own or the page's width. The viewport says nothing about a narrow card.
+  it('hides table columns by the table width, not the viewport', () => {
+    // Settings and admin tables still on viewport variants; remove a folder once converted.
+    const pending = /features[\\/](iam|privacy|sites|subscriptions)[\\/]/
     const bad = sources()
-      .filter((p) => /-(group|nav-item)\.tsx$/.test(p))
+      .filter((p) => /features[\\/]/.test(p) && !pending.test(p))
       .flatMap((p) =>
         [
           ...readFileSync(p, 'utf8').matchAll(
-            /from '[^']*(?:-page|-report|-pages|\/performance|components\/ui\/chart)'/g,
+            /className: [^\n]*'[^']*\b(?:max-)?(?:sm|md|lg|xl):[^']*'/g,
           ),
         ].map((m) => `${p}: ${m[0]}`),
       )
+    expect(bad).toEqual([])
+  })
+
+  it('reads the viewport only for page toolbars', () => {
+    // Toolbars (crumbs, actions) follow the viewport like the shell; everything else measures itself
+    // (useMinWidth) or uses container variants. members.tsx is a settings page still to convert.
+    const toolbars =
+      /(report[\\/]site-toolbar|dashboards[\\/]dashboard-page|errors[\\/]error-group-page|recordings[\\/]recordings-page|iam[\\/]members)\.tsx$/
+    const bad = sources().filter(
+      (p) =>
+        /features[\\/]/.test(p) &&
+        !toolbars.test(p) &&
+        /useMediaQuery\('\(min-width/.test(readFileSync(p, 'utf8')),
+    )
+    expect(bad).toEqual([])
+  })
+
+  // The shell loads with every page: anything it reaches through static imports, directly or via an
+  // *-api.ts or hook, pulls a page module (and ECharts) into the first load. Nav items live in their
+  // own *-nav-item files; pages load lazily through their routes (WEBB-1).
+  it('keeps page modules and the chart out of the shell', () => {
+    const root = join(__dirname)
+    const resolve = (from: string, spec: string): string | undefined => {
+      const base = spec.startsWith('@/')
+        ? join(root, spec.slice(2))
+        : spec.startsWith('.')
+          ? join(dirname(from), spec)
+          : undefined
+      if (!base) return undefined // a package
+      return ['', '.ts', '.tsx', '/index.ts', '/index.tsx']
+        .map((ext) => base + ext)
+        .find((p) => existsSync(p) && statSync(p).isFile())
+    }
+    // Static value imports only: `import type` and type-only specifiers vanish from the bundle.
+    const imports = (p: string): string[] => {
+      const sf = ts.createSourceFile(p, readFileSync(p, 'utf8'), ts.ScriptTarget.Latest)
+      return sf.statements.flatMap((s) => {
+        if (ts.isImportDeclaration(s)) {
+          const c = s.importClause
+          const typeOnly =
+            c &&
+            (c.isTypeOnly ||
+              (!c.name &&
+                c.namedBindings &&
+                ts.isNamedImports(c.namedBindings) &&
+                c.namedBindings.elements.length > 0 &&
+                c.namedBindings.elements.every((e) => e.isTypeOnly)))
+          return typeOnly ? [] : [(s.moduleSpecifier as ts.StringLiteral).text]
+        }
+        if (ts.isExportDeclaration(s) && s.moduleSpecifier && !s.isTypeOnly)
+          return [(s.moduleSpecifier as ts.StringLiteral).text]
+        return []
+      })
+    }
+    const seen = new Set<string>()
+    const bad: string[] = []
+    const walk = (p: string, via: string) => {
+      if (seen.has(p)) return
+      seen.add(p)
+      const rel = relative(root, p).replaceAll('\\', '/')
+      if (/(?:-page|-report|-pages|\/performance)\.tsx?$|components\/ui\/chart\.tsx$/.test(rel))
+        bad.push(`${rel} (via ${via})`)
+      for (const spec of imports(p)) {
+        const next = resolve(p, spec)
+        if (next && /\.tsx?$/.test(next)) walk(next, rel)
+      }
+    }
+    walk(join(root, 'routes', '_app.tsx'), 'routes/_app.tsx')
+    expect(seen.size).toBeGreaterThan(20)
     expect(bad).toEqual([])
   })
 })

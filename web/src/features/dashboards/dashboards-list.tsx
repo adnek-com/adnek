@@ -116,7 +116,7 @@ export function DashboardsList() {
                 value: (d) => d.visibility,
                 render: (d) =>
                   `${d.visibility === 'org' ? t('Organization') : t('Only you')}${d.site_id === null ? ` · ${t('all websites and apps')}` : ''}`,
-                className: 'max-md:hidden',
+                className: '@max-3xl/table:hidden',
               },
               {
                 id: 'widgets',
@@ -130,7 +130,7 @@ export function DashboardsList() {
                 kind: 'metric',
                 value: (d) => d.updated_at,
                 render: (d) => formatRelativeTime((Date.now() - Date.parse(d.updated_at)) / 1000),
-                className: 'max-md:hidden',
+                className: '@max-3xl/table:hidden',
               },
             ]}
           />

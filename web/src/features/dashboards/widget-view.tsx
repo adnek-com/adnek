@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query'
 import { Component, type ReactNode, useCallback, useMemo } from 'react'
 import { Chart, type ChartOption } from '@/components/ui/chart'
 import { DataTable } from '@/components/ui/data-table'
@@ -24,7 +23,7 @@ import { useMoreContrast } from '@/lib/media'
 import { type MetricInfo, toFraction } from '@/lib/metrics'
 import { useIsDark } from '@/lib/theme'
 import { dimensionColumns } from '../report/breakdown'
-import { Legend, loadGeometry, useBoxRatio } from '../report/locations-map'
+import { Legend, useBoxRatio, useGeometry } from '../report/locations-map'
 import type { Widget, WidgetData } from './dashboards-api'
 import { Markdown } from './markdown'
 
@@ -368,12 +367,7 @@ function MapView({ widget, data, env }: { widget: Widget; data: WidgetData; env:
   const def = env.info(metric)
   const dark = useIsDark()
   const contrast = useMoreContrast()
-  const geometry = useQuery({
-    queryKey: ['geo', file],
-    queryFn: () => loadGeometry(file),
-    staleTime: Number.POSITIVE_INFINITY,
-    gcTime: Number.POSITIVE_INFINITY,
-  })
+  const geometry = useGeometry(file)
   // Memoised: a new array each render would rebuild the join and redraw the chart.
   const rows = useMemo(() => records(data.current), [data.current])
   const total = Number(data.current?.totals?.[metric] ?? 0)
@@ -541,7 +535,7 @@ function GoalsView({ data, env }: { data: WidgetData; env: WidgetEnv }) {
             kind: 'metric',
             value: (r) => r.rate,
             render: (r) => formatPercent(r.rate),
-            className: 'max-md:hidden',
+            className: '@max-3xl/table:hidden',
           },
         ]}
       />
@@ -563,7 +557,7 @@ function RealtimeView({ data }: { data: WidgetData }) {
         </span>
       </p>
       <p className="text-callout text-fg-muted">
-        {n === 1 ? t('visitor') : t('visitors')} {t('in the last 5 minutes')}
+        {t('visitors in the last 5 minutes', { count: n })}
       </p>
     </div>
   )

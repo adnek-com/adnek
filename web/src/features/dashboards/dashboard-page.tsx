@@ -11,7 +11,7 @@ import {
   Trash2,
   Users,
 } from 'lucide-react'
-import { memo, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Banner } from '@/components/ui/banner'
 import { Button, buttonVariants, IconButton } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -183,14 +183,28 @@ function DashboardView({ dashboard }: { dashboard: Dashboard }) {
   const info = env.info
   const titleOf = (w: Widget) => widgetTitle(w, (id) => info(id).label)
 
-  // Autosave (dashboards.md §6): 600 ms after the last change, optimistic.
+  // Autosave (dashboards.md §6): 600 ms after the last change, optimistic. The promise (not mutate's
+  // callbacks, which die with the page) reports a save that fails after the user has left (WEBB-3).
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   useAutosave(draft, dirty, (widgets) =>
-    update.mutate(
-      { id: dashboard.id, widgets },
-      { onSuccess: () => setSave('saved'), onError: () => setSave('error') },
+    update.mutateAsync({ id: dashboard.id, widgets }).then(
+      () => setSave('saved'),
+      () =>
+        mounted.current
+          ? setSave('error')
+          : toast({
+              title: t("Your layout changes to {name} weren't saved.", { name: dashboard.name }),
+              tone: 'error',
+            }),
     ),
   )
-  // Leaving while saving is safe (the save is flushed); after a failed one the draft would be lost.
+  // Leaving while saving is safe (the save is flushed, a failure toasted); after a failed one the draft would be lost.
   const blocker = useBlocker({
     shouldBlockFn: ({ current, next }) => save === 'error' && current.pathname !== next.pathname,
     enableBeforeUnload: () => dirty.current || save !== 'saved',

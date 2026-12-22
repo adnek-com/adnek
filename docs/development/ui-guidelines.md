@@ -26,6 +26,11 @@ checked in review. When in doubt, copy an existing page that does the same thing
   `useDebounced` (`use-debounced.ts`), `formatDate` (`format.ts`, account and organization timestamps in the
   viewer's zone) and `carrySiteSearch` (`search-params.ts`, typed search for links between site pages; no `as never`).
   A delete that can't be undone passes `typed` to `ConfirmDialog` (the user types the name).
+  Report figures: a delta goes through `useComparability` (`features/report/use-comparability.ts`, the one
+  first-event and coverage check; `comparabilityFrom` in `lib/compare.ts` when the daily figures are already loaded)
+  plus `computeDelta`, never a coverage query of its own. Editor previews ("would have matched") use `PreviewBox`
+  (`components/ui/preview-box.tsx`: counting, named error with retry). Sidebar figures use `useNavTotal`
+  (`features/report/use-nav-total.ts`), which keeps page modules and the chart out of the shell.
 - Motion: exits run on `data-[state=closed]` with `--ease-out` at 0.75 × the enter duration; menus, popovers and selects scale from their anchor; the ⌘K palette and repeat tooltips do not animate; skeletons are static.
 - Mix colours in `oklab`, never `oklch` (hue interpolation turns red plus grey into violet).
 - No sparkle icons; use `Bot` for AI assistants.
@@ -58,6 +63,10 @@ checked in review. When in doubt, copy an existing page that does the same thing
   `4-4-4`), so a row never ends with an empty cell. Cards in a row have equal heights; footers are pinned to the
   bottom. Responsive collapse follows the container width, never viewport media queries; when JS has to switch the
   layout (DataTable's list rows, a docked sheet), measure the element with `useMinWidth` (`lib/media.ts`).
+  DataTable declares `@container/table`: a column hides with `@max-3xl/table:hidden` (`@max-5xl`, `@max-7xl` for
+  the old `lg`, `xl`), never `max-md:hidden`, so a table in a narrow card drops columns as on a phone; page layouts
+  use `@container/page` variants. Only page toolbars read the viewport (`useMediaQuery`); `design-rules.test.ts`
+  checks both.
 - **Settings panes** use the templates in `components/settings/page.tsx`: `SettingsOverview` (overview),
   `FormPage` with an optional `Aside` (form), `CollectionPage` (tables), `LongFormPage` with `SectionNav` (four or
   more sections). In two-column templates nothing spans both columns. A dirty pane saves only through the shared

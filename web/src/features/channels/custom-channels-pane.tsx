@@ -93,7 +93,7 @@ function Rules({ org }: { org: MeOrg }) {
       value: (r) => ruleSummary(r),
       render: (r) => <span className="text-fg-muted">{ruleSummary(r)}</span>,
       title: (r) => ruleSummary(r),
-      className: 'max-md:hidden',
+      className: '@max-3xl/table:hidden',
     },
   ]
 

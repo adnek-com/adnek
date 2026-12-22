@@ -148,7 +148,7 @@ function Keys({ site }: { site: Site }) {
       header: t('Allowed origins'),
       kind: 'dimension',
       sortable: false,
-      className: 'max-lg:hidden',
+      className: '@max-5xl/table:hidden',
       value: (k) => k.allowed_origins.join(' '),
       title: (k) => k.allowed_origins.join(', '),
       render: (k) =>
@@ -164,7 +164,7 @@ function Keys({ site }: { site: Site }) {
       kind: 'metric',
       // Plain like Last used: a date is emphasised only while the list is sorted by it.
       className: cn(
-        'w-32 text-left max-md:hidden',
+        'w-32 text-left @max-3xl/table:hidden',
         sort.id !== 'created' && 'font-normal text-fg-muted',
       ),
       value: (k) => Date.parse(k.created_at),
@@ -175,7 +175,7 @@ function Keys({ site }: { site: Site }) {
       header: t('Last used'),
       kind: 'metric',
       emphasis: sort.id === 'last_used',
-      className: 'w-32 text-left max-md:hidden',
+      className: 'w-32 text-left @max-3xl/table:hidden',
       value: (k) => (k.last_used_at ? Date.parse(k.last_used_at) : 0),
       render: (k) => <RelTime iso={k.last_used_at} />,
     },

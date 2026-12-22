@@ -9,8 +9,13 @@ import {
   useCatalog,
 } from './api/client'
 import { AREAS, type Headline, METRICS, OVERVIEW_HEADLINE } from './areas'
-import { checkComparability, type GoodDirection, goodDirectionOf } from './compare'
-import { dayKey, eachDay, type Period, ymd } from './dates'
+import {
+  checkComparability,
+  comparabilityFrom,
+  type GoodDirection,
+  goodDirectionOf,
+} from './compare'
+import { type Period, ymd } from './dates'
 import { toApiFilters } from './filters'
 import { dimensionValueLabel, formatCount, formatDayRange, formatWholePercent } from './format'
 import { currentLocale } from './locale'
@@ -220,21 +225,14 @@ export function useIndexFigures(site: Site | undefined, search: SiteSearch) {
   }
   const per = 1 + TOP_DIMENSIONS.length
   const daily = comparison ? (results[per * 2]?.data as QueryResult | undefined) : undefined
-  let comparable = false
-  if (comparison && daily) {
-    const withData = new Set(
-      toRecords(daily)
-        .filter((r) => Number(r.visitors ?? 0) > 0)
-        .map((r) => dayKey(r.date, tz)),
-    )
-    comparable = checkComparability({
-      previousFrom: comparison.from,
-      // T2a (B3): no previous period before the site's first event.
-      firstEventDay,
-      previousTo: comparison.to,
-      previousDaysWithData: eachDay(comparison).filter((d) => withData.has(d)).length,
-    }).ok
-  }
+  // T2a (B3) and T2c: the same coverage rule as useComparability.
+  const comparable = Boolean(
+    comparison &&
+      daily &&
+      checkComparability(
+        comparabilityFrom(comparison, firstEventDay, toRecords(daily), ['visitors'], tz),
+      ).ok,
+  )
   const comparisonLabel = comparison ? formatDayRange(comparison.from, comparison.to) : ''
   const figures = buildFigures({
     totals: first(0),

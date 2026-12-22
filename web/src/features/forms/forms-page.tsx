@@ -25,7 +25,7 @@ const count = <T,>(id: keyof T & string, header: string, hide = true): DataTable
   kind: 'metric',
   value: (r) => Number(r[id] ?? 0),
   render: (r) => formatCount(Number(r[id] ?? 0)),
-  className: hide ? 'max-md:hidden' : undefined,
+  className: hide ? '@max-3xl/table:hidden' : undefined,
 })
 
 const rate = <T,>(id: keyof T & string, header: string, hide = true): DataTableColumn<T> => ({
@@ -34,7 +34,7 @@ const rate = <T,>(id: keyof T & string, header: string, hide = true): DataTableC
   kind: 'metric',
   value: (r) => Number(r[id] ?? -1),
   render: (r) => formatPercent(fraction(r[id] as number | null)),
-  className: hide ? 'max-md:hidden' : undefined,
+  className: hide ? '@max-3xl/table:hidden' : undefined,
 })
 
 const seconds = <T,>(id: keyof T & string, header: string): DataTableColumn<T> => ({
@@ -43,7 +43,7 @@ const seconds = <T,>(id: keyof T & string, header: string): DataTableColumn<T> =
   kind: 'metric',
   value: (r) => Number(r[id] ?? -1),
   render: (r) => formatDuration(r[id] as number | null),
-  className: 'max-md:hidden',
+  className: '@max-3xl/table:hidden',
 })
 
 /** Behavior › Forms: every form with its funnel figures; `form` opens one with its per-field funnel. */

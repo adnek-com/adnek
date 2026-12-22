@@ -247,7 +247,7 @@ function itemColumns(
       value: (r) => Number(r[m] ?? 0),
       render: (r) =>
         formatMetric(Number(r[m] ?? 0), METRICS[m]?.unit ?? 'count', 'table', undefined, currency),
-      className: i > 0 ? 'max-md:hidden' : undefined,
+      className: i > 0 ? '@max-3xl/table:hidden' : undefined,
     })),
   ]
 }
@@ -456,7 +456,7 @@ export function OrdersPage() {
               {t('Try another search.')}
             </EmptyState>
           ) : (
-            <div className="w-full max-md:overflow-x-auto">
+            <div className="@container/table w-full overflow-x-auto">
               <table className="w-full border-collapse text-body">
                 <caption className="sr-only">
                   {t('Orders, {range}. No visitor data is shown.', {
@@ -468,10 +468,10 @@ export function OrdersPage() {
                     <th scope="col" className="h-8 px-3 text-left">
                       {t('Order')}
                     </th>
-                    <th scope="col" className="h-8 px-3 text-left max-md:hidden">
+                    <th scope="col" className="h-8 px-3 text-left @max-3xl/table:hidden">
                       {t('Time')}
                     </th>
-                    <th scope="col" className="h-8 px-3 text-left max-md:hidden">
+                    <th scope="col" className="h-8 px-3 text-left @max-3xl/table:hidden">
                       {t('Items')}
                     </th>
                     <th scope="col" className="h-8 w-32 px-3 text-right">
@@ -524,15 +524,13 @@ function OrderRow({ order: o, time }: { order: Order; time: string }) {
             )}
             <span className="truncate">{o.order_id}</span>
           </button>
-          <span className="block pl-5 text-callout text-fg-muted md:hidden">{time}</span>
+          <span className="block pl-5 text-callout text-fg-muted @3xl/table:hidden">{time}</span>
         </th>
-        <td className="px-3 py-2 text-fg-muted tabular-nums max-md:hidden">{time}</td>
-        <td className="px-3 py-2 max-md:hidden">
+        <td className="px-3 py-2 text-fg-muted tabular-nums @max-3xl/table:hidden">{time}</td>
+        <td className="px-3 py-2 @max-3xl/table:hidden">
           {o.items.length ? (
             <span className="flex min-w-0 flex-col">
-              <span className="tabular-nums">
-                {formatCount(units)} {units === 1 ? t('item') : t('items')}
-              </span>
+              <span className="tabular-nums">{t('{count} items', { count: units })}</span>
               <span className="truncate text-callout text-fg-subtle">
                 {names.slice(0, 2).join(', ')}
                 {names.length > 2 ? ` +${names.length - 2}` : ''}
@@ -563,7 +561,7 @@ function OrderRow({ order: o, time }: { order: Order; time: string }) {
                   <th scope="col" className="py-1 pr-3 text-left font-medium">
                     {t('Product')}
                   </th>
-                  <th scope="col" className="py-1 pr-3 text-left font-medium max-md:hidden">
+                  <th scope="col" className="py-1 pr-3 text-left font-medium @max-3xl/table:hidden">
                     {t('Category')}
                   </th>
                   <th scope="col" className="py-1 pr-3 text-right font-medium">
@@ -581,7 +579,7 @@ function OrderRow({ order: o, time }: { order: Order; time: string }) {
                       {it.name || it.sku}{' '}
                       <span className="font-mono text-fg-subtle">{it.name ? it.sku : ''}</span>
                     </th>
-                    <td className="py-1 pr-3 text-fg-muted max-md:hidden">
+                    <td className="py-1 pr-3 text-fg-muted @max-3xl/table:hidden">
                       {it.category || t('Uncategorized')}
                     </td>
                     <td className="py-1 pr-3 text-right tabular-nums">

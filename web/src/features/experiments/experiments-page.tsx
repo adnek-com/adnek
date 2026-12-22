@@ -227,7 +227,7 @@ const COLUMNS = (): DataTableColumn<ExperimentVariant>[] => [
     kind: 'metric',
     value: (r) => r.visitors,
     render: (r) => formatCount(r.visitors),
-    className: 'max-md:hidden',
+    className: '@max-3xl/table:hidden',
   },
   {
     id: 'conversions',
@@ -235,7 +235,7 @@ const COLUMNS = (): DataTableColumn<ExperimentVariant>[] => [
     kind: 'metric',
     value: (r) => r.conversions,
     render: (r) => formatCount(r.conversions),
-    className: 'max-md:hidden',
+    className: '@max-3xl/table:hidden',
   },
   {
     id: 'conversion_rate',
@@ -259,7 +259,7 @@ const COLUMNS = (): DataTableColumn<ExperimentVariant>[] => [
     kind: 'metric',
     value: (r) => r.p_value ?? 1,
     render: (r) => (r.control ? baseline() : formatPValue(r.p_value)),
-    className: 'max-md:hidden',
+    className: '@max-3xl/table:hidden',
   },
   {
     id: 'status',

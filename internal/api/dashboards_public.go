@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -46,18 +47,19 @@ type PublicDashboardInput struct {
 
 // PublicDashboard is a dashboard as an anonymous visitor of a share link sees it: layout plus aggregate data.
 type PublicDashboard struct {
-	Name        string                `json:"name"`
-	SiteName    string                `json:"site_name"`
-	Timezone    string                `json:"timezone"`
-	Currency    string                `json:"currency"`
-	PeriodKey   string                `json:"period_key" doc:"The share's period preset (or custom)."`
-	Period      sites.Range           `json:"period"`
-	Comparison  *sites.Range          `json:"comparison" doc:"null when comparison is off."`
-	Filter      string                `json:"filter" doc:"The frozen filter (Matomo segment syntax); empty = none."`
-	Widgets     []sites.Widget        `json:"widgets" nullable:"false"`
-	Metrics     []semantic.Metric     `json:"metrics" nullable:"false" doc:"Catalog entries of the metrics the widgets use (goal metrics: their base metric)."`
-	Data        map[string]WidgetData `json:"data" nullable:"false" doc:"Widget id to its data (text widgets have none)."`
-	GeneratedAt time.Time             `json:"generated_at"`
+	Name                 string                `json:"name"`
+	SiteName             string                `json:"site_name"`
+	Timezone             string                `json:"timezone"`
+	Currency             string                `json:"currency"`
+	PeriodKey            string                `json:"period_key" doc:"The share's period preset (or custom)."`
+	Period               sites.Range           `json:"period"`
+	Comparison           *sites.Range          `json:"comparison" doc:"null when comparison is off."`
+	Filter               string                `json:"filter" doc:"The frozen filter (Matomo segment syntax); empty = none."`
+	Widgets              []sites.Widget        `json:"widgets" nullable:"false"`
+	Metrics              []semantic.Metric     `json:"metrics" nullable:"false" doc:"Catalog entries of the metrics the widgets use (goal metrics: their base metric)."`
+	Data                 map[string]WidgetData `json:"data" nullable:"false" doc:"Widget id to its data (text widgets have none)."`
+	PreviousDaysWithData *int                  `json:"previous_days_with_data" doc:"Days of the comparison period with at least one visit (the deltas' coverage check, design-system T2c); null without a comparison or when it could not be counted."`
+	GeneratedAt          time.Time             `json:"generated_at"`
 }
 
 // PublicDashboardOutput is the response of getPublicDashboard.
@@ -260,7 +262,39 @@ func (pd *publicDashboards) build(ctx context.Context, hash string, now time.Tim
 			body.Data[w.ID] = WidgetData{Error: "unavailable"}
 		}
 	}
+	// The anonymous page cannot run the coverage query of the in-app check, so the answer carries it (WEBB-5).
+	if prev != nil {
+		days, err := pd.h.previousDaysWithData(ctx, run)
+		if err != nil {
+			complete = false // no deltas this time (the page reads null as no coverage); retried with the widgets
+			if !errors.Is(err, querylimit.ErrBusy) && !errors.Is(err, context.DeadlineExceeded) {
+				slog.ErrorContext(ctx, "public dashboard coverage", "share_id", sh.ID, "err", err)
+			}
+		} else {
+			body.PreviousDaysWithData = &days
+		}
+	}
 	return body, d.ID, complete, nil
+}
+
+// previousDaysWithData counts the days of the comparison period with a visit, as useComparability does in the app.
+func (h *handlers) previousDaysWithData(ctx context.Context, r widgetRun) (int, error) {
+	engine := h.o.Engine
+	if r.engine != nil {
+		engine = r.engine
+	}
+	res, err := engine.Run(ctx, r.scope, semantic.Query{SiteIDs: r.scope.SiteIDs, From: r.previous.From, To: r.previous.To,
+		Timezone: cmp.Or(r.site.Timezone, "UTC"), Filters: r.filters, Metrics: []string{"visits"}, Interval: "day", Limit: 10000})
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, row := range res.Rows {
+		if v, ok := toFloat(row[len(row)-1]); ok && v > 0 {
+			n++
+		}
+	}
+	return n, nil
 }
 
 // publishable returns the sites a public link on s shows, when p may publish all of them (shares:manage): s, or a

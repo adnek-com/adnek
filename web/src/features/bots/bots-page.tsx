@@ -230,7 +230,7 @@ function botColumns(timezone: string): DataTableColumn<BotFigures>[] {
       header: t('Category'),
       kind: 'dimension',
       value: (b) => categoryLabel(b.category),
-      className: 'max-md:hidden',
+      className: '@max-3xl/table:hidden',
     },
     {
       id: 'hits',
@@ -247,7 +247,7 @@ function botColumns(timezone: string): DataTableColumn<BotFigures>[] {
       value: (b) => b.last_seen,
       render: (b) =>
         b.last_seen ? formatDay(ymd(new Date(b.last_seen), timezone), 'medium') : MISSING,
-      className: 'max-md:hidden',
+      className: '@max-3xl/table:hidden',
     },
   ]
 }
@@ -275,7 +275,7 @@ function pageColumns(): DataTableColumn<BotPage>[] {
       kind: 'metric',
       value: (p) => p.bots,
       render: (p) => formatCount(p.bots),
-      className: 'max-md:hidden',
+      className: '@max-3xl/table:hidden',
     },
     {
       id: 'errors',

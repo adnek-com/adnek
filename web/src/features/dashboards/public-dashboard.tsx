@@ -38,9 +38,14 @@ export function PublicDashboardPage({ token }: { token: string }) {
       d && {
         period: d.period,
         comparison: d.comparison ?? undefined,
-        // Anonymous: no coverage query; the server picks the period.
+        // Anonymous: no coverage query, the server counts the covered days (WEBB-5). Uncounted (null)
+        // reads as no coverage, so a busy answer shows no deltas rather than unchecked ones.
         comparability: d.comparison
-          ? { previousFrom: d.comparison.from, previousTo: d.comparison.to }
+          ? {
+              previousFrom: d.comparison.from,
+              previousTo: d.comparison.to,
+              previousDaysWithData: d.previous_days_with_data ?? 0,
+            }
           : undefined,
         timezone: d.timezone,
         today: ymd(new Date(), d.timezone),

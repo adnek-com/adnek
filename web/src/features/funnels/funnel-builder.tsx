@@ -165,9 +165,7 @@ function StepRows<T extends { uid: number }>({
                 className="flex min-w-0 flex-col gap-2 rounded-md border p-3"
                 onKeyDown={(e) => onStepKey(e, i)}
               >
-                <legend className="sr-only">
-                  {t('Step')} {i + 1}
-                </legend>
+                <legend className="sr-only">{t('Step {n}', { n: i + 1 })}</legend>
                 <div className="flex items-center gap-2">
                   <span
                     aria-hidden="true"
@@ -359,8 +357,9 @@ function Builder({
         <DialogTitle>{funnel ? funnel.name : t('New funnel')}</DialogTitle>
         <DialogDescription>
           {created ? t('Created {created} · ', { created }) : ''}
-          {t('Counts')} {across ? t('visitors') : t('visits')}
-          {t(', for all your history.')}
+          {t('Counts {unit}, for all your history.', {
+            unit: across ? t('visitors') : t('visits'),
+          })}
         </DialogDescription>
       </DialogHeader>
       {server && !nameTaken && <Banner tone="danger">{server.message}</Banner>}

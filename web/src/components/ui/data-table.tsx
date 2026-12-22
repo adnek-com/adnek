@@ -353,11 +353,16 @@ export function DataTable<T>({
   }
 
   return (
-    // Phones: scrolls only when enlarged text cannot fit (WCAG 1.4.10 exempts data tables), never the
-    // page. Not on wider screens, where it would break the sticky header.
+    // Container rule (WEBB-13): narrow tables (phones, narrow cards) scroll only when enlarged text cannot
+    // fit (WCAG 1.4.10 exempts data tables), never the page; wide ones keep the sticky header, which a
+    // scroller would break. Columns hide by the table's width: `@max-3xl/table:hidden`, never `max-md:`.
     <div
       ref={measure}
-      className={cn('flex w-full flex-1 flex-col max-md:overflow-x-auto', className)}
+      className={cn(
+        '@container/table flex w-full flex-1 flex-col',
+        !wide && 'overflow-x-auto',
+        className,
+      )}
     >
       <table
         className={cn(
@@ -371,7 +376,7 @@ export function DataTable<T>({
         aria-busy={loading || undefined}
       >
         <caption className="sr-only">{caption}</caption>
-        <thead className={cn('z-10 bg-subtle md:sticky', stickyClassName)}>
+        <thead className={cn('z-10 bg-subtle', wide && 'sticky', stickyClassName)}>
           <tr>
             {columns.map((c) => {
               const isSorted = sort?.id === c.id
@@ -459,7 +464,7 @@ export function DataTable<T>({
                     rowH,
                     'px-3 font-medium',
                     c.kind === 'metric' ? 'text-right tabular-nums' : 'text-fg',
-                    // Same responsive hiding (e.g. `max-md:hidden`) as the header and body cells.
+                    // Same responsive hiding (e.g. `@max-3xl/table:hidden`) as the header and body cells.
                     c.className,
                   )}
                 >
@@ -476,7 +481,7 @@ export function DataTable<T>({
           )}
           {loading
             ? Array.from({ length: loadingRows }, (_, i) => (
-                // One cell per column with the column's own classes (e.g. `max-md:hidden`): the
+                // One cell per column with the column's own classes (e.g. `@max-3xl/table:hidden`): the
                 // skeleton is the final layout, so the header keeps its widths at every size.
                 // biome-ignore lint/suspicious/noArrayIndexKey: static placeholder rows.
                 <tr key={i} className="border-b last:border-0">

@@ -85,7 +85,7 @@ const RELEASE_DIMENSIONS = new Set(['exception_release', 'app_version', 'app_bui
 export function dimensionColumns(
   dimension: string,
   metrics: string[],
-  /** Half-width cards: extra metrics only from 1280 px, so the dimension label keeps room. */
+  /** Cards: extra metrics hide only below a 28rem table (a full-width table: 48rem); the dimension keeps room. */
   narrowCard = false,
   /** Headers in the site's nouns (screens on app sites). */
   site?: { kind?: Site['kind'] },
@@ -120,7 +120,8 @@ export function dimensionColumns(
         return v === undefined ? <NotMeasured /> : formatMetric(v, unit, 'table')
       },
       // Phones: dimension + 1 metric + share (§5.12).
-      className: i > 0 ? (narrowCard ? 'max-xl:hidden' : 'max-md:hidden') : undefined,
+      className:
+        i > 0 ? (narrowCard ? '@max-md/table:hidden' : '@max-3xl/table:hidden') : undefined,
     })),
   ]
 }

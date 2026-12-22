@@ -1,34 +1,8 @@
 import { useMemo } from 'react'
 import { type Query, toRecords, useStats } from '@/lib/api/client'
-import { type Comparability, checkComparability } from '@/lib/compare'
-import { dayKey, eachDay, type Period, ymd } from '@/lib/dates'
+import { type Comparability, checkComparability, comparabilityFrom } from '@/lib/compare'
+import { ymd } from '@/lib/dates'
 import { usePublishCompareNote, useSite } from './site-context'
-
-/**
- * T2a–c from the site's first event and the previous period's daily figures: a day counts as covered
- * when one of `metrics` is above zero.
- */
-export function comparabilityFrom(
-  comparison: Period,
-  firstEventDay: string | undefined,
-  daily: Record<string, unknown>[],
-  metrics: string[],
-  timezone: string,
-): Comparability {
-  const withData = new Set(
-    daily
-      .filter((r) => metrics.some((m) => Number(r[m] ?? 0) > 0))
-      .map((r) => dayKey(r.date, timezone)),
-  )
-  const days = eachDay(comparison)
-  return {
-    previousFrom: comparison.from,
-    previousTo: comparison.to,
-    firstEventDay,
-    previousDaysWithData: days.filter((d) => withData.has(d)).length,
-    missingDays: days.filter((d) => !withData.has(d)),
-  }
-}
 
 /**
  * The one comparison check of every page (design-system §4.7): no deltas against days before the

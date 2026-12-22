@@ -191,7 +191,7 @@ export function TransitionsPage() {
                   pageviews: formatCount(data.pageviews),
                 })}
               </h2>
-              <div className="grid gap-6 lg:grid-cols-2">
+              <div className="grid gap-6 @min-[64rem]/page:grid-cols-2">
                 <StepTable
                   title={t('Came from')}
                   side="previous"
@@ -320,7 +320,7 @@ function StepTable({
             header: t('Type'),
             kind: 'dimension',
             value: (r) => r.type,
-            className: 'max-md:hidden',
+            className: '@max-3xl/table:hidden',
           },
           {
             id: 'count',
@@ -349,10 +349,10 @@ function StepTable({
 
 function FlowSkeleton() {
   return (
-    <div aria-busy="true" className="grid grid-cols-[1fr_0.9fr_1fr] gap-6 py-6 max-md:grid-cols-1">
+    <div aria-busy="true" className="grid gap-6 py-6 @min-[48rem]/page:grid-cols-[1fr_0.9fr_1fr]">
       {[0, 1, 2].map((c) =>
         c === 1 ? (
-          <div key={c} className="flex items-center justify-center max-md:hidden">
+          <div key={c} className="flex items-center justify-center @max-[48rem]/page:hidden">
             <Skeleton className="h-60 w-1.5" />
           </div>
         ) : (
