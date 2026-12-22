@@ -225,16 +225,30 @@ func stopped(r AlertRule, last *time.Time, now time.Time) (verdict, *float64) {
 	return verdict{holds: gap >= time.Duration(r.Threshold*float64(time.Hour)), last: last}, &h
 }
 
-// activity returns the site's first and latest event; ok is false before the first event.
+// activity returns the site's first and latest event (a group's: of any member); ok is false before the first event.
 func (s *Service) activity(ctx context.Context, site sites.Site) (a sites.Activity, ok bool, err error) {
 	if s.Activity == nil {
 		return a, false, errors.New("site activity is not available")
 	}
-	m, err := s.Activity(ctx, site.OrgID, site.ID)
+	ids, err := s.members(ctx, site)
 	if err != nil {
 		return a, false, err
 	}
-	a, ok = m[site.ID]
+	m, err := s.Activity(ctx, site.OrgID, ids...)
+	if err != nil {
+		return a, false, err
+	}
+	for _, id := range ids {
+		if b, has := m[id]; has {
+			if !ok || b.FirstEventAt.Before(a.FirstEventAt) {
+				a.FirstEventAt = b.FirstEventAt
+			}
+			if b.LastEventAt.After(a.LastEventAt) {
+				a.LastEventAt = b.LastEventAt
+			}
+			ok = true
+		}
+	}
 	return a, ok, nil
 }
 
@@ -289,15 +303,36 @@ func scope(orgID uint32, siteIDs ...uint32) semantic.Scope {
 	return semantic.Scope{OrgID: orgID, SiteIDs: siteIDs}
 }
 
+// expand replaces the groups in list by their member sites (sites.ExpandGroups, as REST and MCP query groups). Who
+// may see the members is checked where it is known: recipient for recipients, the API for callers.
+func (s *Service) expand(ctx context.Context, list ...sites.Site) ([]sites.Site, error) {
+	out, _, err := sites.ExpandGroups(ctx, s.Groups, s.Sites, list, func(sites.Site) bool { return true })
+	return out, err
+}
+
+// members are the ids of the sites behind site's numbers: a group's members, else site itself.
+func (s *Service) members(ctx context.Context, site sites.Site) ([]uint32, error) {
+	list, err := s.expand(ctx, site)
+	ids := make([]uint32, len(list))
+	for i, m := range list {
+		ids[i] = m.ID
+	}
+	return ids, err
+}
+
 // series returns the alert metric per period for every period of kind in [from, to), zero-filled, oldest first.
 func (s *Service) series(ctx context.Context, site sites.Site, r AlertRule, from, to time.Time, loc *time.Location) ([]Window, []float64, error) {
 	fs, err := Filters(s.Catalog, r.Filter)
 	if err != nil {
 		return nil, nil, err
 	}
+	ids, err := s.members(ctx, site)
+	if err != nil {
+		return nil, nil, err
+	}
 	f, t := days(from, to, loc)
-	res, err := s.Runner.Run(ctx, scope(site.OrgID, site.ID), semantic.Query{
-		SiteIDs: []uint32{site.ID}, From: f, To: t, Timezone: loc.String(), Metrics: []string{r.Metric},
+	res, err := s.Runner.Run(ctx, scope(site.OrgID, ids...), semantic.Query{
+		SiteIDs: ids, From: f, To: t, Timezone: loc.String(), Metrics: []string{r.Metric},
 		Interval: r.Period, Filters: fs, Limit: 10000,
 	})
 	if err != nil {

@@ -482,7 +482,7 @@ func (db *DB) InsertDeliveries(ctx context.Context, ds []notify.Delivery) error 
 	return pgx.BeginFunc(ctx, db.Pool, func(tx pgx.Tx) error { return insertDeliveries(ctx, db.q.WithTx(tx), ds) })
 }
 
-// PendingDeliveries returns due outbox rows, oldest first.
+// PendingDeliveries returns due outbox rows, oldest first, without their payload (DeliveryPayload).
 func (db *DB) PendingDeliveries(ctx context.Context, now time.Time, limit int) ([]notify.Delivery, error) {
 	rows, err := db.q.PendingDeliveries(ctx, pgdb.PendingDeliveriesParams{NextAttemptAt: &now, Limit: int32(min(limit, 10000))})
 	if err != nil {
@@ -492,10 +492,26 @@ func (db *DB) PendingDeliveries(ctx context.Context, now time.Time, limit int) (
 	for i, r := range rows {
 		out[i] = notify.Delivery{ID: r.ID, OrgID: uint32(r.OrgID), AlertID: ptr8(r.AlertID), ReportID: ptr8(r.ReportID),
 			ChannelID: ptr8(r.ChannelID), Event: r.Event, Kind: r.Kind, Target: r.Target, Status: r.Status,
-			Attempts: int(r.Attempts), NextAttemptAt: r.NextAttemptAt, Error: r.Error, Payload: r.Payload,
+			Attempts: int(r.Attempts), NextAttemptAt: r.NextAttemptAt, Error: r.Error,
 			CreatedAt: r.CreatedAt, SentAt: r.SentAt, WebhookID: ptr8(r.WebhookID), IdempotencyKey: r.IdempotencyKey.String}
 	}
 	return out, nil
+}
+
+// DeliveryPayload returns the payload of an outbox row (notify.ErrNotFound: no such row).
+func (db *DB) DeliveryPayload(ctx context.Context, orgID uint32, id int64) ([]byte, error) {
+	oid, err := orgOnly(orgID)
+	if err != nil {
+		return nil, err
+	}
+	p, err := db.q.DeliveryPayload(ctx, pgdb.DeliveryPayloadParams{OrgID: oid, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, notify.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("delivery payload: %w", err)
+	}
+	return p, nil
 }
 
 // FinishDelivery records an attempt; final rows drop their payload.
@@ -671,6 +687,23 @@ func (db *DB) EventDeliveryCounts(ctx context.Context, webhookIDs []int64) (map[
 	out := make(map[int64]int, len(rows))
 	for _, r := range rows {
 		out[r.WebhookID] = int(r.N)
+	}
+	return out, nil
+}
+
+// QueuedEventKeys returns the pairs of webhookIDs and keys that are already stored in org's delivery log.
+func (db *DB) QueuedEventKeys(ctx context.Context, orgID uint32, webhookIDs []int64, keys []string) (map[notify.EventKey]bool, error) {
+	oid, err := orgOnly(orgID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.q.QueuedEventKeys(ctx, pgdb.QueuedEventKeysParams{OrgID: oid, WebhookIds: webhookIDs, Keys: keys})
+	if err != nil {
+		return nil, fmt.Errorf("queued event keys: %w", err)
+	}
+	out := make(map[notify.EventKey]bool, len(rows))
+	for _, r := range rows {
+		out[notify.EventKey{WebhookID: r.WebhookID, Key: r.IdempotencyKey}] = true
 	}
 	return out, nil
 }

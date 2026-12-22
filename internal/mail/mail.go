@@ -113,14 +113,18 @@ func isLoopback(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+// ErrHeaderInjection is returned for a recipient, subject or attachment name with a line break (or a quote in a
+// name); retrying cannot help.
+var ErrHeaderInjection = errors.New("mail: header injection")
+
 // Send delivers m.
 func (s *SMTP) Send(ctx context.Context, m Message) error {
 	if strings.ContainsAny(m.To+m.Subject, "\r\n") {
-		return errors.New("mail: header injection")
+		return ErrHeaderInjection
 	}
 	for _, a := range m.Attachments {
 		if strings.ContainsAny(a.Name+a.ContentType, "\"\r\n") {
-			return errors.New("mail: header injection")
+			return ErrHeaderInjection
 		}
 	}
 	d := net.Dialer{Timeout: 10 * time.Second}

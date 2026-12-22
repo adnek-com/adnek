@@ -183,3 +183,26 @@ func TestErrorGroupWebhookReturn(t *testing.T) {
 		t.Errorf("return: %+v %v", p, err)
 	}
 }
+
+// A burst over errorScanMax is not lost: groups an earlier scan queued do not count, so the next scan posts the rest,
+// and the webhook's hourly cap applies (drop marker) as for browser events.
+func TestErrorGroupWebhookBurst(t *testing.T) {
+	now := time.Date(2026, 12, 13, 8, 0, 0, 0, time.UTC)
+	ev := &fakeCapped{fakeEvents: fakeEvents{keys: map[string]bool{}, hooks: []EventWebhook{
+		{ID: 1, OrgID: 1, SiteID: 3, Events: []string{EventErrorGroup}, ChannelKind: KindWebhook, ChannelName: "hook"},
+	}}}
+	fg := &fakeGroups{}
+	for i := range errorScanMax + 5 {
+		fg.groups = append(fg.groups, group(fmt.Sprintf("%016d", i), 1, true, false, sites.ErrorOpen))
+	}
+	s := &Service{Events: ev, Sites: fakeMembers{}, ErrorGroups: fg.list, BaseURL: "https://adnek.example",
+		WebhookMaxPerHour: errorScanMax + 2}
+	for _, at := range []time.Time{now, now.Add(errorScanEvery)} {
+		if err := s.errorGroupEvents(t.Context(), at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(ev.rows) != errorScanMax+2 || len(ev.dropped) != 1 || ev.dropped[0].Attempts != 3 {
+		t.Errorf("rows %d, markers %+v; want %d rows and one marker of 3", len(ev.rows), ev.dropped, errorScanMax+2)
+	}
+}

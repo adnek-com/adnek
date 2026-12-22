@@ -174,6 +174,9 @@ func registerDistribution(api huma.API, h *handlers) {
 		Responses: file("The PDF", "application/pdf"),
 	}, string(authz.StatsRead), false), func(ctx context.Context, in *SitePDFInput) (*FileOutput, error) {
 		_, s, err := h.site(ctx, authz.StatsRead, in.ID)
+		if err == nil {
+			err = h.groupReadable(ctx, s)
+		}
 		if err != nil {
 			return nil, err
 		}

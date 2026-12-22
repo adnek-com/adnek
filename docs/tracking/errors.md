@@ -615,7 +615,8 @@ Changing a state needs the permission `annotations:write` on the website, which 
 **Webhooks** (Settings › Webhooks, [event webhooks](../alerts-and-webhooks.md#event-webhooks-goals-orders-refunds-and-errors)): the
 kind `error_group` posts `error_group.new` when a group is new (first seen, or back after 14 silent days) and
 `error_group.regressed` when a resolved group regresses, to Slack, Microsoft Teams or a signed webhook. adnek checks
-every 5 minutes over the last hour and posts at most 20 groups per website and check; ignored groups never post. The
+every 5 minutes over the last hour and posts at most 20 new groups per website and check (the rest follow in the next
+checks); ignored groups never post. `ADNEK_WEBHOOK_MAX_PER_HOUR` applies as to other event webhooks. The
 payload's `error_group` carries `fingerprint`, `type`, `message`, `source`, `events`, `first_seen`, `first_release`,
 `last_release` and `state`, next to the website and a link; no visitor data, no stack. Treat type, message and
 releases as untrusted text.

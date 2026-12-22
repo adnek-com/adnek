@@ -365,7 +365,7 @@ inside your network goes into `networkPolicy.egress.extra` (rules for every pod)
 provider with `ADNEK_SSO_PRIVATE_ISSUERS`, a webhook on another port, or NodeLocal DNSCache (`169.254.20.10`, also
 add it to `dns.to`). The worker has no internet rule: with a [data export](../data-export.md), add the bucket to
 `networkPolicy.egress.extra` (`to` the endpoint's address range or, in the cluster, the MinIO pods' selector, port 443 or
-yours; a private endpoint also needs `ADNEK_EXPORT_PRIVATE_ENDPOINTS`); likewise the session recording bucket
+yours; a private endpoint also needs its host in `ADNEK_EXPORT_ALLOWED_ENDPOINTS`); likewise the session recording bucket
 (`ADNEK_RECORDINGS_S3_ENDPOINT`) for worker and api. Run `adnek dead-letters` in a worker pod.
 
 Outbound HTTP ignores `HTTPS_PROXY`, so a cluster that forces egress through a proxy cannot deliver webhooks, upload

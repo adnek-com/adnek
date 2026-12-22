@@ -15,6 +15,7 @@ import (
 	"github.com/adnek-com/adnek/internal/egress"
 	"github.com/adnek-com/adnek/internal/i18n"
 	"github.com/adnek-com/adnek/internal/iam"
+	"github.com/adnek-com/adnek/internal/mail"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -166,6 +167,11 @@ func TestValidate(t *testing.T) {
 	if err := ValidateReport(cat, bad); !errors.Is(err, ErrInvalid) {
 		t.Errorf("visitor-level top list: %v", err)
 	}
+	bad.Sections, bad.Name = r.Sections, "Weekly\r\nBcc: x@evil.example"
+	if err := ValidateReport(cat, bad); !errors.Is(err, ErrInvalid) {
+		t.Errorf("line break in name: %v", err)
+	}
+	bad.Name = r.Name
 	bad.Sections, bad.Timezone = r.Sections, "Local"
 	if err := ValidateReport(cat, bad); !errors.Is(err, ErrInvalid) {
 		t.Errorf("Local timezone: %v", err)
@@ -326,5 +332,70 @@ func TestWebhookDelivery(t *testing.T) {
 	if _, err := s.deliver(t.Context(), Delivery{OrgID: 1, Kind: KindEmail, Payload: []byte(`{}`), Target: "a@example.com"}); err == nil ||
 		!strings.Contains(err.Error(), "ADNEK_SMTP_URL") {
 		t.Errorf("email without SMTP: %v", err)
+	}
+}
+
+// subjectMail records the message; like mail.SMTP it refuses line breaks in headers.
+type subjectMail struct{ got mail.Message }
+
+func (m *subjectMail) Send(_ context.Context, msg mail.Message) error {
+	m.got = msg
+	if strings.ContainsAny(msg.To+msg.Subject, "\r\n") {
+		return mail.ErrHeaderInjection
+	}
+	return nil
+}
+
+// A line break in a report name (the subject) is flattened; one left in a header is permanent, not retried.
+func TestEmailHeaderLineBreaks(t *testing.T) {
+	m := &subjectMail{}
+	s := &Service{Mail: m}
+	payload, _ := json.Marshal(email{Subject: "Weekly report · Old\r\nname", Text: "x"})
+	if retry, err := s.deliver(t.Context(), Delivery{Kind: KindEmail, Target: "a@example.com", Payload: payload}); err != nil || retry {
+		t.Fatalf("subject with line break: retry=%v err=%v", retry, err)
+	}
+	if m.got.Subject != "Weekly report · Old  name" {
+		t.Errorf("subject = %q", m.got.Subject)
+	}
+	if retry, err := s.deliver(t.Context(), Delivery{Kind: KindEmail, Target: "a@example.com\nBcc: b@example.com", Payload: payload}); err == nil || retry {
+		t.Errorf("header injection: retry=%v err=%v, want a permanent failure", retry, err)
+	}
+}
+
+// outbox serves due rows and records finished ones; the rest of the store is unused.
+type outbox struct {
+	Store
+	due             []Delivery
+	payload         []byte
+	finished, loads int
+}
+
+func (o *outbox) PendingDeliveries(context.Context, time.Time, int) ([]Delivery, error) {
+	return o.due, nil
+}
+func (o *outbox) FinishDelivery(context.Context, Delivery) error { o.finished++; return nil }
+func (o *outbox) DeliveryPayload(context.Context, uint32, int64) ([]byte, error) {
+	o.loads++
+	return o.payload, nil
+}
+
+type slowMail struct{ wait time.Duration }
+
+func (m slowMail) Send(context.Context, mail.Message) error { time.Sleep(m.wait); return nil }
+
+// One org's slow endpoint cannot hold the job: after deliverBudget no send starts, the rest stay due. Payloads are
+// loaded per send, not with the batch.
+func TestDeliverBudget(t *testing.T) {
+	defer func(b time.Duration) { deliverBudget = b }(deliverBudget)
+	deliverBudget = 50 * time.Millisecond
+	store := &outbox{}
+	store.payload, _ = json.Marshal(email{Subject: "s", Text: "x"})
+	for range 20 {
+		store.due = append(store.due, Delivery{OrgID: 1, Kind: KindEmail, Target: "a@example.com"})
+	}
+	s := &Service{Store: store, Mail: slowMail{wait: 40 * time.Millisecond}}
+	sent, _, err := s.deliverPending(t.Context(), time.Now())
+	if err != nil || sent == 0 || sent >= 20 || store.finished != sent || store.loads != sent {
+		t.Errorf("sent %d of 20, finished %d, payloads loaded %d, err %v; want some but not all", sent, store.finished, store.loads, err)
 	}
 }

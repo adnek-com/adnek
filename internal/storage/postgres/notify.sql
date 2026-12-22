@@ -113,11 +113,18 @@ ON CONFLICT (webhook_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO N
 
 -- Round robin over orgs: every org's oldest due row first, then every org's second, and so on, so one org's
 -- backlog (a flood of event webhooks, a slow endpoint) cannot hold back the others.
+-- Without the payload: a report's rows carry its attachments each; the job loads them one send at a time
+-- (DeliveryPayload).
 -- name: PendingDeliveries :many
-SELECT d.* FROM notification_deliveries d
+SELECT d.id, d.org_id, d.alert_id, d.report_id, d.channel_id, d.event, d.kind, d.target, d.status, d.attempts,
+       d.next_attempt_at, d.error, d.created_at, d.sent_at, d.webhook_id, d.idempotency_key
+FROM notification_deliveries d
 JOIN (SELECT p.id, row_number() OVER (PARTITION BY p.org_id ORDER BY p.next_attempt_at, p.id) AS rn
       FROM notification_deliveries p WHERE p.status = 'pending' AND p.next_attempt_at <= $1) r ON r.id = d.id
 ORDER BY r.rn, d.next_attempt_at, d.id LIMIT $2;
+
+-- name: DeliveryPayload :one
+SELECT payload FROM notification_deliveries WHERE org_id = sqlc.arg(org_id) AND id = sqlc.arg(id);
 
 -- name: FinishDelivery :exec
 UPDATE notification_deliveries SET status = sqlc.arg(status), attempts = sqlc.arg(attempts),
@@ -175,6 +182,12 @@ SELECT webhook_id::bigint AS webhook_id, count(*) AS n FROM notification_deliver
 WHERE webhook_id = ANY(sqlc.arg(webhook_ids)::bigint[]) AND created_at > now() - interval '1 hour'
   AND idempotency_key NOT LIKE 'cap:%'
 GROUP BY webhook_id;
+
+-- The (webhook, idempotency key) pairs among keys that are already queued or sent (error_group scans).
+-- name: QueuedEventKeys :many
+SELECT webhook_id::bigint AS webhook_id, idempotency_key::text AS idempotency_key FROM notification_deliveries
+WHERE org_id = sqlc.arg(org_id) AND webhook_id = ANY(sqlc.arg(webhook_ids)::bigint[])
+  AND idempotency_key = ANY(sqlc.arg(keys)::text[]);
 
 -- A webhook's drop marker of one hour: attempts counts the dropped events; on update error is error_template with
 -- "{n}" replaced by the new count.

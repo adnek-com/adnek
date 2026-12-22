@@ -239,12 +239,17 @@ function StoreDialog({
   const { store, endpoint } = opened.row
   const [account, setAccount] = useState(endpoint?.service_account ?? '')
   const [url, setUrl] = useState<string>()
+  const [tried, setTried] = useState(false)
   const google = store === 'google'
-  const badAccount = account.trim() !== '' && !/^[^\s@]+@[^\s@]+$/.test(account.trim())
+  // Google requires the service account: any Google token for the URL would pass without it.
+  const askAccount = google && opened.mode !== 'new-url'
+  const trimmed = account.trim()
+  const badAccount = askAccount && (trimmed === '' ? tried : !/^[^\s@]+@[^\s@]+$/.test(trimmed))
 
   function submit(e: FormEvent) {
     e.preventDefault()
-    if (badAccount || put.isPending) return
+    setTried(true)
+    if (badAccount || (askAccount && trimmed === '') || put.isPending) return
     const body: PutBody & { store: Store } = { store }
     if (google) body.service_account = account.trim()
     if (opened.mode === 'new-url') body.new_url = true
@@ -310,11 +315,11 @@ function StoreDialog({
               </DialogDescription>
             </DialogHeader>
             {put.error && <Banner tone="danger">{errorText(put.error)}</Banner>}
-            {google && opened.mode !== 'new-url' && (
+            {askAccount && (
               <Field
                 label={t('Service account')}
                 helper={t(
-                  'Optional. The e-mail of the push subscription’s service account; only its tokens are accepted.',
+                  'The e-mail of the push subscription’s service account; only its tokens are accepted.',
                 )}
                 error={badAccount ? t('Enter an e-mail address.') : undefined}
               >

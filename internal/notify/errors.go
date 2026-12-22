@@ -1,6 +1,7 @@
 package notify
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -24,7 +25,7 @@ const maxListed = 10
 
 // errorScanEvery is how often the job looks for new and regressed error groups for error_group webhooks; a scan reads
 // errorScanWindow back, and the idempotency keys drop what an earlier scan queued. errorScanMax caps the groups one
-// scan posts per site.
+// scan newly posts per site; the rest follow in later scans while they are in the window.
 // ponytail: one 90-day exception query per site with such a webhook every 5 minutes; keep a scan watermark per site
 // if that gets expensive.
 const (
@@ -45,15 +46,24 @@ func (s *Service) newGroups(ctx context.Context, site sites.Site, cur Window) (f
 	if s.ErrorGroups == nil {
 		return 0, verdict{}, errors.New("error groups are not available")
 	}
-	all, err := s.ErrorGroups(ctx, site.OrgID, site.ID, semantic.ErrorGroupQuery{From: cur.Start, To: cur.End, State: "all", Limit: 1000})
+	ids, err := s.members(ctx, site) // a group (of sites): its members' error groups
 	if err != nil {
 		return 0, verdict{}, err
 	}
 	var gs []semantic.ErrorGroup
-	for _, g := range all {
-		if alerting(g) {
-			gs = append(gs, g)
+	for _, id := range ids {
+		all, err := s.ErrorGroups(ctx, site.OrgID, id, semantic.ErrorGroupQuery{From: cur.Start, To: cur.End, State: "all", Limit: 1000})
+		if err != nil {
+			return 0, verdict{}, err
 		}
+		for _, g := range all {
+			if alerting(g) {
+				gs = append(gs, g)
+			}
+		}
+	}
+	if len(ids) > 1 {
+		slices.SortStableFunc(gs, func(a, b semantic.ErrorGroup) int { return cmp.Compare(b.Events, a.Events) })
 	}
 	return float64(len(gs)), verdict{holds: len(gs) > 0, groups: gs}, nil
 }
@@ -130,12 +140,11 @@ func (s *Service) errorGroupEvents(ctx context.Context, now time.Time) error {
 			continue
 		}
 		org, _ := s.orgName(ctx, site.OrgID, "en")
-		n := 0
+		var occ []occurrence
 		for _, g := range gs {
-			if !alerting(g) || n == errorScanMax {
+			if !alerting(g) {
 				continue
 			}
-			n++
 			o := occurrence{Org: org, Site: site, At: g.LastSeen, Error: &g, Type: "error_group.new",
 				Key: eventKey("error_group:%d:%s:new:%d", site.ID, g.Fingerprint, g.FirstSeen.UnixMilli()),
 				URL: fmt.Sprintf("%s/sites/%d?from=%s&to=%s", strings.TrimRight(s.BaseURL, "/"), site.ID,
@@ -146,14 +155,39 @@ func (s *Service) errorGroupEvents(ctx context.Context, now time.Time) error {
 			if g.Regressed {
 				o.Type, o.Key = "error_group.regressed", eventKey("error_group:%d:%s:regressed:%d", site.ID, g.Fingerprint, g.StateSince.UnixMilli())
 			}
+			occ = append(occ, o)
+		}
+		if len(occ) == 0 {
+			continue
+		}
+		// Groups an earlier scan queued do not count toward errorScanMax: the rest of a burst follows in the next scans.
+		ids, keys := make([]int64, len(hooks)), make([]string, len(occ))
+		for i, w := range hooks {
+			ids[i] = w.ID
+		}
+		for i, o := range occ {
+			keys[i] = o.Key
+		}
+		queued, err := s.Events.QueuedEventKeys(ctx, site.OrgID, ids, keys)
+		if err != nil {
+			s.log().Error("error group webhooks: queued keys failed", "org", site.OrgID, "site", site.ID, "err", err)
+			continue
+		}
+		n := 0
+		for _, o := range occ {
+			fresh := false
 			for _, w := range hooks {
-				o.lang = w.ChannelLang
-				ds = append(ds, o.delivery(w, w.ChannelKind, w.ChannelName, EventErrorGroup, now))
+				if !queued[EventKey{w.ID, o.Key}] {
+					o.lang, fresh = w.ChannelLang, true
+					ds = append(ds, o.delivery(w, w.ChannelKind, w.ChannelName, EventErrorGroup, now))
+				}
+			}
+			if fresh {
+				if n++; n == errorScanMax {
+					break
+				}
 			}
 		}
 	}
-	if len(ds) == 0 {
-		return nil
-	}
-	return s.Events.InsertEventDeliveries(ctx, ds)
+	return queueEvents(ctx, s.Events, s.WebhookMaxPerHour, ds, now)
 }

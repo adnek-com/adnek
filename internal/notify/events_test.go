@@ -35,6 +35,18 @@ func (f *fakeEvents) InsertEventDeliveries(_ context.Context, ds []Delivery) err
 	return nil
 }
 
+func (f *fakeEvents) QueuedEventKeys(_ context.Context, _ uint32, ids []int64, keys []string) (map[EventKey]bool, error) {
+	out := map[EventKey]bool{}
+	for _, id := range ids {
+		for _, k := range keys {
+			if f.keys[fmt.Sprint(id, k)] {
+				out[EventKey{id, k}] = true
+			}
+		}
+	}
+	return out, nil
+}
+
 type fakeGoals []sites.Goal
 
 func (f fakeGoals) ListGoalsByOrg(context.Context, uint32) ([]sites.Goal, error) { return f, nil }
@@ -255,5 +267,14 @@ func TestEventHookCap(t *testing.T) {
 func TestEscapeTeams(t *testing.T) {
 	if got, want := escapeTeams("[x](https://evil.example) **b**\n# h"), `\[x\]\(https://evil\.example\) \*\*b\*\* \# h`; got != want {
 		t.Errorf("escapeTeams = %q, want %q", got, want)
+	}
+	if got, want := escapeSlack("boom\nPage: /fake <x>"), "boom Page: /fake &lt;x&gt;"; got != want {
+		t.Errorf("escapeSlack = %q, want %q", got, want)
+	}
+	// The alert card escapes user text too: site, rule and metric (goal names) must not render as links.
+	n := testNotice()
+	n.Site.Name, n.Metric = "[Open](https://evil.example)", "[Goal](https://evil.example)"
+	if card := string(n.teams()); strings.Contains(card, "[Open](") || strings.Contains(card, "[Goal](") {
+		t.Errorf("alert card leaves markdown links: %s", card)
 	}
 }

@@ -423,7 +423,7 @@ func registerDashboards(api huma.API, h *handlers) {
 		if s.OrgID != d.OrgID {
 			return nil, errNotFound("site")
 		}
-		if _, err := h.publishable(ctx, p, s); errors.Is(err, ErrGroupMemberDenied) {
+		if _, err := h.publishable(ctx, p, s); errors.Is(err, sites.ErrGroupMemberDenied) {
 			return nil, problem(http.StatusForbidden, authz.ReasonRole, err.Error())
 		} else if err != nil {
 			slog.ErrorContext(ctx, "expand group", "err", err)

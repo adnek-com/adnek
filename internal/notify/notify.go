@@ -270,7 +270,10 @@ type Store interface {
 
 	// InsertDeliveries stores deliveries (pending ones are sent by the job; final ones are log rows).
 	InsertDeliveries(ctx context.Context, ds []Delivery) error
+	// PendingDeliveries returns due rows without their payload, which DeliveryPayload loads per send (a report's
+	// attachments are on every recipient's row).
 	PendingDeliveries(ctx context.Context, now time.Time, limit int) ([]Delivery, error)
+	DeliveryPayload(ctx context.Context, orgID uint32, id int64) ([]byte, error)
 	// FinishDelivery writes status, attempts, next attempt, error and sent time; final rows drop the payload.
 	FinishDelivery(ctx context.Context, d Delivery) error
 	ListDeliveries(ctx context.Context, f DeliveryFilter) ([]Delivery, error)
@@ -282,6 +285,11 @@ type Store interface {
 // SiteSource resolves sites (the org comes from the site).
 type SiteSource interface {
 	SitesByIDs(ctx context.Context, ids []uint32) ([]sites.Site, error)
+}
+
+// GroupSource resolves the groups among ids to their member sites (Postgres).
+type GroupSource interface {
+	GroupsByIDs(ctx context.Context, ids []uint32) (map[uint32][]uint32, error)
 }
 
 // UserSource loads recipients and their grants (iam.Store).
@@ -415,6 +423,9 @@ func ValidateTargets(t Targets) error {
 func ValidateReport(cat *semantic.Catalog, r ReportFields) error {
 	if strings.TrimSpace(r.Name) == "" {
 		return invalid("enter a name")
+	}
+	if strings.ContainsAny(r.Name, "\r\n") { // it is the e-mail subject
+		return invalid("the name must be one line")
 	}
 	if len(r.SiteIDs) == 0 || len(r.SiteIDs) > maxSites {
 		return invalid("choose 1 to %d sites", maxSites)

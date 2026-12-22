@@ -616,6 +616,19 @@ describe('App › Tracking › Store notifications', () => {
       within(shown).getByText('https://adnek.example/api/v1/store/apple/secrettoken'),
     ).toBeInTheDocument()
   })
+
+  it('requires the Google service account', async () => {
+    const { qc } = renderAt('/settings/store', ALL_SITE_PERMS, APP)
+    qc.setQueryData(['store-endpoints', 1], { endpoints: [] })
+    expect(await screen.findByText('Google Play')).toBeInTheDocument()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Actions for Google Play' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Turn on…' }))
+    const dialog = screen.getByRole('dialog', { name: 'Turn on Google Play notifications' })
+    await user.click(within(dialog).getByRole('button', { name: 'Create URL' }))
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Enter an e-mail address.')
+    expect(http.PUT).not.toHaveBeenCalled()
+  })
 })
 
 describe('site panes without a website or app', () => {

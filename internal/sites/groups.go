@@ -1,6 +1,7 @@
 package sites
 
 import (
+	"context"
 	"errors"
 	"time"
 )
@@ -95,4 +96,57 @@ func AttachCrossSite(list []Site, orgs map[uint32]CrossSiteVisitors) {
 			s.Identity = id
 		}
 	}
+}
+
+// ErrGroupMemberDenied: the caller may read a group but not every one of its websites and apps.
+var ErrGroupMemberDenied = errors.New("this group includes websites or apps you cannot read; ask an admin for access to all of them")
+
+// ExpandGroups replaces the groups in list by their member sites (deduplicated, in order) and reports whether it
+// expanded any. check authorizes each member; a group with any member the caller may not read is ErrGroupMemberDenied
+// (never a silently partial number).
+func ExpandGroups(ctx context.Context, groups interface {
+	GroupsByIDs(ctx context.Context, ids []uint32) (map[uint32][]uint32, error)
+}, store interface {
+	SitesByIDs(ctx context.Context, ids []uint32) ([]Site, error)
+}, list []Site, check func(Site) bool) ([]Site, bool, error) {
+	if groups == nil || len(list) == 0 {
+		return list, false, nil
+	}
+	ids := make([]uint32, len(list))
+	for i, s := range list {
+		ids[i] = s.ID
+	}
+	byGroup, err := groups.GroupsByIDs(ctx, ids)
+	if err != nil || len(byGroup) == 0 {
+		return list, false, err
+	}
+	out := make([]Site, 0, len(list))
+	seen := map[uint32]bool{}
+	add := func(s Site) {
+		if !seen[s.ID] {
+			seen[s.ID] = true
+			out = append(out, s)
+		}
+	}
+	for _, s := range list {
+		memberIDs, isGroup := byGroup[s.ID]
+		if !isGroup {
+			add(s)
+			continue
+		}
+		members, err := store.SitesByIDs(ctx, memberIDs)
+		if err != nil {
+			return nil, false, err
+		}
+		if len(members) == 0 {
+			return nil, false, ErrGroupMemberDenied
+		}
+		for _, m := range members {
+			if m.OrgID != s.OrgID || !check(m) {
+				return nil, false, ErrGroupMemberDenied
+			}
+			add(m)
+		}
+	}
+	return out, true, nil
 }

@@ -94,6 +94,7 @@ func TestStoreEndpoints(t *testing.T) {
 	}
 	put("apple", map[string]any{"service_account": "push@x.iam.gserviceaccount.com"}, http.StatusUnprocessableEntity)
 	put("google", map[string]any{"service_account": "not an address"}, http.StatusUnprocessableEntity)
+	put("google", map[string]any{}, http.StatusUnprocessableEntity) // without it any Google token for the URL would pass
 	put("google", map[string]any{"service_account": " Push@X.iam.gserviceaccount.com "}, http.StatusOK)
 	if st.eps["google"].ServiceAccount != "push@x.iam.gserviceaccount.com" {
 		t.Errorf("service account = %q", st.eps["google"].ServiceAccount)

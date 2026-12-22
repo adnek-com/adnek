@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -107,9 +108,21 @@ type Source interface {
 type Service struct {
 	Store  Store
 	Sealer Sealer // nil: unavailable (no ADNEK_SECRET_KEY)
-	// AllowPrivate allows endpoints on private addresses and over http (ADNEK_EXPORT_PRIVATE_ENDPOINTS: an in-cluster
-	// MinIO); otherwise https to public addresses only.
+	// PrivateHosts are the endpoint hosts (host or host:port, lower case) that may be on private addresses and use http
+	// (ADNEK_EXPORT_ALLOWED_ENDPOINTS: an in-cluster MinIO); every other endpoint is https to public addresses only.
+	PrivateHosts []string
+	// AllowPrivate allows every endpoint on private addresses and over http (deprecated ADNEK_EXPORT_PRIVATE_ENDPOINTS:
+	// any org admin can then reach the cluster network).
 	AllowPrivate bool
+}
+
+// Private reports whether endpoint (scheme://host[:port]) may be on a private address and use http.
+func (s *Service) Private(endpoint string) bool {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return false
+	}
+	return s.AllowPrivate || slices.Contains(s.PrivateHosts, strings.ToLower(u.Host)) || slices.Contains(s.PrivateHosts, strings.ToLower(u.Hostname()))
 }
 
 // Input is a new or changed destination; an empty Secret keeps the stored one.
@@ -137,8 +150,8 @@ func (s *Service) Normalize(in Input) (Input, error) {
 	switch {
 	case err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || strings.Trim(u.Path, "/") != "":
 		return in, &InvalidError{"endpoint must be a URL like https://s3.eu-central-1.amazonaws.com, without a path"}
-	case u.Scheme != "https" && !(u.Scheme == "http" && s.AllowPrivate):
-		return in, &InvalidError{"endpoint must use https (http only with ADNEK_EXPORT_PRIVATE_ENDPOINTS)"}
+	case u.Scheme != "https" && !(u.Scheme == "http" && s.Private(in.Endpoint)):
+		return in, &InvalidError{"endpoint must use https (http only for hosts in ADNEK_EXPORT_ALLOWED_ENDPOINTS)"}
 	case !bucketRe.MatchString(in.Bucket) || strings.Contains(in.Bucket, ".."):
 		return in, &InvalidError{"bucket must be a valid bucket name (3-63 lower-case letters, digits, dots and hyphens)"}
 	case !regionRe.MatchString(in.Region):
@@ -212,8 +225,10 @@ type Job struct {
 	Svc  *Service
 	Data Source
 	HTTP *http.Client // the egress-guarded client (internal/egress)
-	Log  *slog.Logger
-	Now  func() time.Time
+	// PrivateHTTP is the client for endpoints Svc.Private allows (private addresses too); nil: HTTP.
+	PrivateHTTP *http.Client
+	Log         *slog.Logger
+	Now         func() time.Time
 }
 
 // Run checks a minute after start, then hourly, until ctx is done.
@@ -278,6 +293,9 @@ func (j *Job) destination(ctx context.Context, d Destination, now time.Time) err
 		return fmt.Errorf("open secret: %w", err)
 	}
 	b := Bucket{Endpoint: d.Endpoint, Region: d.Region, Name: d.Bucket, AccessKey: d.AccessKeyID, Secret: string(secret), HTTP: j.HTTP}
+	if j.PrivateHTTP != nil && j.Svc.Private(d.Endpoint) {
+		b.HTTP = j.PrivateHTTP
+	}
 	list, err := j.Svc.Store.ListSitesByOrg(ctx, d.OrgID)
 	if err != nil {
 		return err

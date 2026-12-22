@@ -52,8 +52,10 @@ the pseudonym of the id passed to `setUserId` (an HMAC; the raw id never reaches
 erasure does not touch files already written: delete them in the bucket too ([Privacy](privacy-and-compliance.md)).
 
 **Network.** The worker connects to the endpoint through the same SSRF guard as webhooks: `https` to public addresses
-only. An in-cluster MinIO on a private address or plain `http` needs `ADNEK_EXPORT_PRIVATE_ENDPOINTS=true` on the
-worker and api roles; loopback, link-local and cloud metadata addresses stay blocked. On Kubernetes with egress
+only. An in-cluster MinIO on a private address or plain `http` needs its host in `ADNEK_EXPORT_ALLOWED_ENDPOINTS`
+(for example `minio.storage.svc:9000`) on the worker and api roles; only listed hosts may be private, so organization
+admins cannot point the export at other internal services. Loopback, link-local and cloud metadata addresses stay
+blocked. On Kubernetes with egress
 policies, allow the worker to reach the endpoint ([network traffic](install/kubernetes-helm.md#network-traffic)).
 
 **Size.** Each file is built in memory before it is uploaded: about 100 MB for a million events in a day. Busier

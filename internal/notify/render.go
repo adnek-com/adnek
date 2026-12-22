@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"html/template"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -262,16 +263,16 @@ func (n notice) slack() []byte {
 	return b
 }
 
-// escapeSlack escapes Slack's control characters in user text.
+// escapeSlack escapes Slack's control characters in user text and flattens line breaks, so user text cannot add lines.
 func escapeSlack(s string) string {
-	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
+	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", "\r", " ", "\n", " ").Replace(s)
 }
 
 // teams renders a Microsoft Teams (Workflows) incoming-webhook message: an Adaptive Card 1.4.
 func (n notice) teams() []byte {
 	body := []any{
-		map[string]any{"type": "TextBlock", "text": n.Site.Name + " · " + n.eventLabel(), "isSubtle": true, "wrap": true},
-		map[string]any{"type": "TextBlock", "text": n.Rule, "size": "Large", "weight": "Bolder", "wrap": true},
+		map[string]any{"type": "TextBlock", "text": escapeTeams(n.Site.Name) + " · " + n.eventLabel(), "isSubtle": true, "wrap": true},
+		map[string]any{"type": "TextBlock", "text": escapeTeams(n.Rule), "size": "Large", "weight": "Bolder", "wrap": true},
 		map[string]any{"type": "FactSet", "facts": n.facts()},
 	}
 	for _, g := range n.groupTexts() { // new_error_group: sent by the website or app, so escaped
@@ -297,7 +298,7 @@ func (n notice) facts() []any {
 	if n.Alert.Condition == TrackingStopped && n.LastEvent != nil {
 		first = n.PeriodText + " · " + n.ValueText
 	}
-	fs := []any{map[string]any{"title": n.Metric, "value": first}, map[string]any{"title": n.LimitLabel, "value": n.Threshold}}
+	fs := []any{map[string]any{"title": escapeTeams(n.Metric), "value": first}, map[string]any{"title": n.LimitLabel, "value": n.Threshold}}
 	if n.PrevLabel != "" {
 		fs = append(fs, map[string]any{"title": n.PrevLabel, "value": strings.TrimSpace(n.PrevText + " " + n.Change)})
 	}
@@ -441,8 +442,14 @@ func (s *Service) renderReport(ctx context.Context, r Report, period Window, loc
 }
 
 func (s *Service) section(ctx context.Context, l labels, site sites.Site, sec Section, filters []semantic.Filter, tz, f, t, pf, pt string) sectionView {
-	q := semantic.Query{SiteIDs: []uint32{site.ID}, From: f, To: t, Timezone: tz, Metrics: sec.Metrics, Filters: filters}
-	sc := scope(site.OrgID, site.ID)
+	ids, idsErr := s.members(ctx, site)
+	q := semantic.Query{SiteIDs: ids, From: f, To: t, Timezone: tz, Metrics: sec.Metrics, Filters: filters}
+	run := func(q semantic.Query) (*semantic.Result, error) {
+		if idsErr != nil {
+			return nil, idsErr
+		}
+		return s.Runner.Run(ctx, scope(site.OrgID, ids...), q)
+	}
 	var v sectionView
 	if sec.Kind == "top" {
 		v.Title = sec.Title
@@ -459,7 +466,7 @@ func (s *Service) section(ctx context.Context, l labels, site sites.Site, sec Se
 		}
 		q.Dimensions, q.Limit, q.Totals = []string{sec.Dimension}, limit, true
 		q.Sort = []semantic.Sort{{Field: sec.Metrics[0], Desc: true}}
-		res, err := s.Runner.Run(ctx, sc, q)
+		res, err := run(q)
 		if err != nil {
 			v.Error = errText(l.lang, err)
 			return v
@@ -487,7 +494,7 @@ func (s *Service) section(ctx context.Context, l labels, site sites.Site, sec Se
 				_, unit, _ := l.metric(m)
 				val := number(row[i+1])
 				cells = append(cells, cell{Text: formatValue(l.lang, val, unit, site.Currency)})
-				raw = append(raw, fmt.Sprint(val))
+				raw = append(raw, csvNumber(val))
 			}
 			if share {
 				cells = append(cells, cell{Text: formatValue(l.lang, number(row[1])/total*100, semantic.UnitPercent, "")})
@@ -501,14 +508,14 @@ func (s *Service) section(ctx context.Context, l labels, site sites.Site, sec Se
 	if v.Title == "" {
 		v.Title = l.t("Key figures")
 	}
-	cur, err := s.Runner.Run(ctx, sc, q)
+	cur, err := run(q)
 	if err == nil && len(cur.Rows) != 1 {
 		err = fmt.Errorf("unexpected result")
 	}
 	var prev *semantic.Result
 	if err == nil {
 		q.From, q.To = pf, pt
-		prev, err = s.Runner.Run(ctx, sc, q)
+		prev, err = run(q)
 	}
 	if err != nil {
 		v.Error = errText(l.lang, err)
@@ -525,10 +532,14 @@ func (s *Service) section(ctx context.Context, l labels, site sites.Site, sec Se
 		}
 		text, tone := change(l.lang, c, p, unit, good)
 		v.Rows = append(v.Rows, []cell{{Text: name}, {Text: formatValue(l.lang, c, unit, site.Currency)}, {Text: text, Tone: tone}})
-		v.csv = append(v.csv, []string{m, fmt.Sprint(c), fmt.Sprint(p)})
+		v.csv = append(v.csv, []string{m, csvNumber(c), csvNumber(p)})
 	}
 	return v
 }
+
+// csvNumber writes a number for the CSV attachments in plain decimal notation (fmt.Sprint gives 1.234567e+06), as
+// the REST and MCP CSV exports do.
+func csvNumber(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
 
 // errText is a section error for readers: the limiter's busy message, else a generic one (details are logged).
 func errText(lang string, err error) string {

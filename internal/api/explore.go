@@ -47,57 +47,6 @@ type GroupReader interface {
 	GroupsByIDs(ctx context.Context, ids []uint32) (map[uint32][]uint32, error)
 }
 
-// ErrGroupMemberDenied: the caller may read a group but not every one of its websites and apps.
-var ErrGroupMemberDenied = errors.New("this group includes websites or apps you cannot read; ask an admin for access to all of them")
-
-// ExpandGroups replaces the groups in list by their member sites (deduplicated, in order) and reports whether it
-// expanded any. check authorizes each member; a group with any member the caller may not read is ErrGroupMemberDenied
-// (never a silently partial number).
-func ExpandGroups(ctx context.Context, groups GroupReader, store interface {
-	SitesByIDs(ctx context.Context, ids []uint32) ([]sites.Site, error)
-}, list []sites.Site, check func(sites.Site) bool) ([]sites.Site, bool, error) {
-	if groups == nil || len(list) == 0 {
-		return list, false, nil
-	}
-	ids := make([]uint32, len(list))
-	for i, s := range list {
-		ids[i] = s.ID
-	}
-	byGroup, err := groups.GroupsByIDs(ctx, ids)
-	if err != nil || len(byGroup) == 0 {
-		return list, false, err
-	}
-	out := make([]sites.Site, 0, len(list))
-	seen := map[uint32]bool{}
-	add := func(s sites.Site) {
-		if !seen[s.ID] {
-			seen[s.ID] = true
-			out = append(out, s)
-		}
-	}
-	for _, s := range list {
-		memberIDs, isGroup := byGroup[s.ID]
-		if !isGroup {
-			add(s)
-			continue
-		}
-		members, err := store.SitesByIDs(ctx, memberIDs)
-		if err != nil {
-			return nil, false, err
-		}
-		if len(members) == 0 {
-			return nil, false, ErrGroupMemberDenied
-		}
-		for _, m := range members {
-			if m.OrgID != s.OrgID || !check(m) {
-				return nil, false, ErrGroupMemberDenied
-			}
-			add(m)
-		}
-	}
-	return out, true, nil
-}
-
 // withGroups marks the groups among list (sites of orgID) and drops those the caller cannot read every member of.
 func (h *handlers) withGroups(ctx context.Context, p authz.Principal, orgID uint32, list []sites.Site) []sites.Site {
 	return withGroups(ctx, h.o.CustomReports, h.o.Sites, p, orgID, list)
@@ -851,11 +800,11 @@ func (h *handlers) groupMembers(ctx context.Context, p authz.Principal, s sites.
 		return nil, huma.Error500InternalServerError("could not check site access")
 	}
 	if len(ids) == 0 || len(members) != len(ids) {
-		return nil, problem(http.StatusForbidden, authz.ReasonRole, ErrGroupMemberDenied.Error())
+		return nil, problem(http.StatusForbidden, authz.ReasonRole, sites.ErrGroupMemberDenied.Error())
 	}
 	for _, m := range members {
 		if m.OrgID != s.OrgID || !authz.Decide(p, authz.StatsRead, siteResource(m)).Allowed() {
-			return nil, problem(http.StatusForbidden, authz.ReasonRole, ErrGroupMemberDenied.Error())
+			return nil, problem(http.StatusForbidden, authz.ReasonRole, sites.ErrGroupMemberDenied.Error())
 		}
 		if !authz.Decide(p, perm, siteResource(m)).Allowed() {
 			return nil, problem(http.StatusForbidden, authz.ReasonRole, fmt.Sprintf("%s is needed on every website and app of this group", perm))

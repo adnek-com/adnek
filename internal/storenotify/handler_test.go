@@ -151,9 +151,10 @@ func newFixture(t *testing.T) *fixture {
 	ca := newTestCA(t, true)
 	gkey, _ := rsa.GenerateKey(rand.Reader, 2048)
 	st := &memStore{eps: map[string]sites.StoreEndpoint{
-		hashOf("appletok"):  {OrgID: 1, SiteID: 7, Store: Apple, Enabled: true},
-		hashOf("googletok"): {OrgID: 1, SiteID: 7, Store: Google, Enabled: true, ServiceAccount: "push@proj.iam.gserviceaccount.com"},
-		hashOf("offtok"):    {OrgID: 1, SiteID: 7, Store: Apple, Enabled: false},
+		hashOf("appletok"):   {OrgID: 1, SiteID: 7, Store: Apple, Enabled: true},
+		hashOf("googletok"):  {OrgID: 1, SiteID: 7, Store: Google, Enabled: true, ServiceAccount: "push@proj.iam.gserviceaccount.com"},
+		hashOf("googleopen"): {OrgID: 1, SiteID: 7, Store: Google, Enabled: true},
+		hashOf("offtok"):     {OrgID: 1, SiteID: 7, Store: Apple, Enabled: false},
 	}, keys: map[string]bool{}}
 	sink := &memSink{}
 	h := &Handler{Store: st, Sink: sink, Sites: oneSite{sites.Site{ID: 7, OrgID: 1, Kind: sites.KindApp, Domain: "com.example.shop"}},
@@ -316,6 +317,11 @@ func TestGoogleNotifications(t *testing.T) {
 		if tc.want == "" && len(sent) != 0 || tc.want != "" && (len(sent) != 1 || sent[0] != tc.want) {
 			t.Errorf("message %s: sent %v, want %q", tc.id, sent, tc.want)
 		}
+	}
+	// Without a service account any Google-issued token for the URL would pass; such an endpoint refuses all.
+	open := Path + "google/googleopen"
+	if got := f.post(open, push("10", sub(2)), token("https://adnek.example"+open, "anyone@else.iam.gserviceaccount.com")); got != 401 {
+		t.Errorf("endpoint without service account: status %d, want 401", got)
 	}
 	started := f.sink.got[0]
 	if started.Props[event.PropPlan] != "pro" || started.UID != "" || started.SDK != "google-play/1" || started.Props[event.PropAmount] != "" {

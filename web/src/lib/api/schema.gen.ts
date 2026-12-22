@@ -1105,7 +1105,7 @@ export interface paths {
         };
         /**
          * List notification deliveries
-         * @description The delivery log of alerts and scheduled reports, newest first (kept 90 days). Without alert_id or report_id it needs alerts:write on the organization. Email targets are masked (a***@example.com) unless the caller holds members:read.
+         * @description The delivery log of alerts and scheduled reports, newest first (kept 90 days). Without alert_id, report_id or webhook_id it needs alerts:write on the organization. Email recipients are masked (a***@example.com) without members:read or alerts:write on the organization.
          */
         get: operations["listDeliveries"];
         put?: never;
@@ -4637,7 +4637,7 @@ export interface components {
             access_key_id: string;
             bucket: string;
             enabled: boolean;
-            /** @description https://host[:port] of the S3-compatible service; http and private addresses only with ADNEK_EXPORT_PRIVATE_ENDPOINTS. */
+            /** @description https://host[:port] of the S3-compatible service; http and private addresses only for hosts in ADNEK_EXPORT_ALLOWED_ENDPOINTS. */
             endpoint: string;
             /** @description Key prefix, e.g. adnek; files go to <prefix>/site=<id>/date=YYYY-MM-DD/. */
             prefix?: string;
@@ -6849,7 +6849,7 @@ export interface components {
             enabled?: boolean;
             /** @description Replace the URL's secret token: the old URL stops working at once. */
             new_url?: boolean;
-            /** @description google: the push subscription's service account e-mail; empty: any Google token for the URL. */
+            /** @description google (required): the push subscription's service account e-mail; only its tokens are accepted. */
             service_account?: string;
         };
         Query: {

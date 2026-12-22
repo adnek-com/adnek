@@ -211,7 +211,7 @@ func (pd *publicDashboards) build(ctx context.Context, hash string, now time.Tim
 	}
 	shown, err := pd.h.publishable(ctx, creator, s)
 	if err != nil {
-		if !errors.Is(err, ErrGroupMemberDenied) {
+		if !errors.Is(err, sites.ErrGroupMemberDenied) {
 			slog.ErrorContext(ctx, "public dashboard sites", "share_id", sh.ID, "err", err)
 		}
 		return nil, 0, false, errNotFound("dashboard")
@@ -261,15 +261,15 @@ func (pd *publicDashboards) build(ctx context.Context, hash string, now time.Tim
 }
 
 // publishable returns the sites a public link on s shows, when p may publish all of them (shares:manage): s, or a
-// group's members. ErrGroupMemberDenied otherwise. Creating a link and every build of its page check the same.
+// group's members. sites.ErrGroupMemberDenied otherwise. Creating a link and every build of its page check the same.
 func (h *handlers) publishable(ctx context.Context, p authz.Principal, s sites.Site) ([]uint32, error) {
 	may := func(m sites.Site) bool {
 		return authz.Decide(p, authz.SharesManage, authz.Site(m.OrgID, m.ID, m.VisitorLogEnabled)).Allowed()
 	}
 	if !may(s) {
-		return nil, ErrGroupMemberDenied
+		return nil, sites.ErrGroupMemberDenied
 	}
-	list, _, err := ExpandGroups(ctx, h.o.CustomReports, h.o.Sites, []sites.Site{s}, may)
+	list, _, err := sites.ExpandGroups(ctx, h.o.CustomReports, h.o.Sites, []sites.Site{s}, may)
 	if err != nil {
 		return nil, err
 	}

@@ -54,7 +54,9 @@ func (s *Service) sendEmail(ctx context.Context, d Delivery) error {
 	if d.ReportID != nil {
 		kind = "report"
 	}
-	msg := mail.Message{Kind: kind, To: d.Target, Subject: m.Subject, Body: m.Text, HTML: m.HTML}
+	// Report, site and goal names end up in the subject; a line break there would make the mail undeliverable.
+	subject := strings.NewReplacer("\r", " ", "\n", " ").Replace(m.Subject)
+	msg := mail.Message{Kind: kind, To: d.Target, Subject: subject, Body: m.Text, HTML: m.HTML}
 	for _, a := range m.Attachments {
 		ct := "text/csv; charset=utf-8"
 		if strings.HasSuffix(a.Name, ".pdf") {
@@ -62,7 +64,11 @@ func (s *Service) sendEmail(ctx context.Context, d Delivery) error {
 		}
 		msg.Attachments = append(msg.Attachments, mail.Attachment{Name: a.Name, ContentType: ct, Data: a.Data})
 	}
-	return s.Mail.Send(ctx, msg)
+	err := s.Mail.Send(ctx, msg)
+	if errors.Is(err, mail.ErrHeaderInjection) {
+		return errPermanent{err}
+	}
+	return err
 }
 
 // post sends a channel delivery through the SSRF-guarded client. Webhooks are signed per attempt:
@@ -148,11 +154,15 @@ func Sign(secret []byte, timestamp string, body []byte) string {
 }
 
 // Concurrency of the notifications job: posts per org at once, and in all. A slow endpoint (10 s timeout) holds
-// at most perOrgSends slots, so other orgs keep moving.
+// at most perOrgSends slots, so other orgs keep moving within a batch. deliverBudget bounds the batch: no send
+// starts after it, so one org's slow endpoint cannot hold up the next run's alerts and reports (the rest wait
+// for the next run, still due).
 const (
 	perOrgSends = 2
 	totalSends  = 16
 )
+
+var deliverBudget = 30 * time.Second
 
 // deliverPending sends due outbox rows and records the outcome: sent, retried with backoff, or failed. Rows come
 // round robin across orgs (PendingDeliveries); each org's rows are sent at most perOrgSends at a time.
@@ -161,6 +171,8 @@ func (s *Service) deliverPending(ctx context.Context, now time.Time) (sent, fail
 	if err != nil {
 		return 0, 0, err
 	}
+	start, cancel := context.WithTimeout(ctx, deliverBudget) // only gates starting; a started send runs to its end
+	defer cancel()
 	var (
 		mu    sync.Mutex
 		wg    sync.WaitGroup
@@ -180,10 +192,19 @@ func (s *Service) deliverPending(ctx context.Context, now time.Time) (sent, fail
 			defer func() { <-org }()
 			total <- struct{}{}
 			defer func() { <-total }()
-			if ctx.Err() != nil {
+			if start.Err() != nil {
 				return
 			}
-			ok, ferr := s.finishOne(ctx, d)
+			var ok string
+			var ferr error
+			if d.Payload == nil { // loaded per send: at most totalSends payloads in memory
+				if d.Payload, ferr = s.Store.DeliveryPayload(ctx, d.OrgID, d.ID); errors.Is(ferr, ErrNotFound) {
+					return // deleted with its alert, report or org meanwhile
+				}
+			}
+			if ferr == nil {
+				ok, ferr = s.finishOne(ctx, d)
+			}
 			mu.Lock()
 			defer mu.Unlock()
 			switch {
