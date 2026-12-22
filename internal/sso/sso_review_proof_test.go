@@ -2,6 +2,7 @@ package sso
 
 import (
 	"net/http"
+	"net/url"
 	"testing"
 	"time"
 
@@ -120,12 +121,41 @@ func TestSSOEmailLinkNeedsTheAccount(t *testing.T) {
 			}
 			// Signed in as the account, the same sign-in links it.
 			h.users.sessions["own"] = iam.Session{ID: 99, UserID: 42}
-			res = h.get(StartPath + "?email=ada@corp.example&return_to=/")
+			own := &http.Cookie{Name: sessionCookie, Value: "own"}
+			res = h.get(StartPath+"?email=ada@corp.example&return_to=/", own)
 			q := h.idp.authorize(t, res.Header.Get("Location"))
-			res = h.get(CallbackPath+"?"+q.Encode(), cookie(res, stateCookie), &http.Cookie{Name: sessionCookie, Value: "own"})
+			res = h.get(CallbackPath+"?"+q.Encode(), cookie(res, stateCookie), own)
 			if sc := cookie(res, sessionCookie); sc == nil || h.users.sessions[sc.Value].UserID != 42 {
 				t.Fatalf("signed-in link refused: %d %q", res.StatusCode, res.Header.Get("Location"))
 			}
 		})
+	}
+}
+
+// IAM-3 over SAML: the ACS is a cross-site POST that carries no SameSite=Lax session cookie, so the signed-in user
+// comes from the sealed state of the start request.
+func TestSAMLEmailLinkNeedsTheAccount(t *testing.T) {
+	h, f := newSAMLHarness(t, nil)
+	now := time.Now()
+	h.users.users[42] = iam.User{ID: 42, Email: "ada@corp.example", Status: "active", EmailVerifiedAt: &now, TOTPSecretEnc: []byte{1}}
+	if loc := h.samlLogin(t, f, respOpts{}).Header.Get("Location"); loc != "/login?sso_error=link_required" {
+		t.Fatalf("acs → %q, want sso_error=link_required", loc)
+	}
+	h.users.sessions["own"] = iam.Session{ID: 99, UserID: 42}
+	req, q, st := h.samlStart(t, StartPath+"?email=ada@corp.example&return_to=/", &http.Cookie{Name: sessionCookie, Value: "own"})
+	res := h.acs(url.Values{"SAMLResponse": {b64(f.response(t, h.svc, req.ID, respOpts{}))}, "RelayState": {q.Get("RelayState")}}, st)
+	if sc := cookie(res, sessionCookie); sc == nil || h.users.sessions[sc.Value].UserID != 42 {
+		t.Fatalf("signed-in SAML link refused: %d %q", res.StatusCode, res.Header.Get("Location"))
+	}
+}
+
+// NEW-1: an instance administrator is never linked by email alone (the org's IdP would get an instance-admin session).
+func TestSSOEmailLinkRefusesInstanceAdmin(t *testing.T) {
+	h := newHarness(t)
+	now := time.Now()
+	h.users.users[42] = iam.User{ID: 42, Email: "ada@corp.example", Status: "active", EmailVerifiedAt: &now, IsInstanceAdmin: true}
+	res := h.login(t, StartPath+"?email=ada@corp.example&return_to=/", nil)
+	if loc := res.Header.Get("Location"); cookie(res, sessionCookie) != nil || loc != "/login?sso_error=link_required" {
+		t.Fatalf("callback = %d %q, want sso_error=link_required", res.StatusCode, loc)
 	}
 }

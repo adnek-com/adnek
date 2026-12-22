@@ -1105,7 +1105,7 @@ export interface paths {
         };
         /**
          * List notification deliveries
-         * @description The delivery log of alerts and scheduled reports, newest first (kept 90 days). Without alert_id, report_id or webhook_id it needs alerts:write on the organization. Email recipients are masked (a***@example.com) without members:read or alerts:write on the organization.
+         * @description The delivery log of alerts and scheduled reports, newest first (kept 90 days). Without alert_id, report_id or webhook_id it needs alerts:write on the organization. Email recipients are masked (a***@example.com) without members:read on the organization.
          */
         get: operations["listDeliveries"];
         put?: never;

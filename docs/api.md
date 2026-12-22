@@ -35,7 +35,9 @@ Send `Authorization: Bearer <token>` with a personal token (`adkp_…`) or a ser
 - A token is bound to one organization and optionally to some websites and apps (`site_ids`; omit it for all, an empty
   list is `422`). A token restricted to some websites and apps can read organization data but change nothing
   organization-wide (members, invitations, organization settings, all-sites segments, dashboards and calculated
-  metrics): that answers `403 site_restricted`.
+  metrics), and it cannot add websites or apps: that answers `403 site_restricted`. Organization-level reads that
+  need a manage or write permission are refused the same way: API tokens, service accounts, embed profiles, data
+  export settings, the trash, and the organization-wide notification recipients and delivery log.
 - It carries scopes such as `sites:read`, `stats:read`, `visits:read` (visitor-level data), `config:write` and
   `ingest:write`. The effective rights are the token's scopes intersected with its owner's current role, on every
   request.

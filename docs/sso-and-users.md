@@ -79,7 +79,9 @@ picker shows what each role can and cannot do; the full matrix is
 Tokens carry scopes (`stats:read`, `visits:read`, `config:write`, `ingest:write`, …) that can never exceed the
 creator's own permissions, and can be limited to single websites and apps (`site_ids`). A token limited to some websites and
 apps changes nothing organization-wide (members, invitations, organization settings, all-sites objects such as
-calculated metrics). Default lifetime is 90 days.
+calculated metrics), adds no websites or apps, and cannot read organization-level lists that need a manage permission
+(tokens, service accounts, embed profiles, data export settings, trash) ([API › Tokens](api.md#tokens)). Default
+lifetime is 90 days.
 Creating a service account, minting its tokens, changing its role or granting it visitor data needs a browser session
 with a fresh sign-in. An API token can still rename, disable, enable or delete it, or withdraw its visitor data.
 
@@ -158,9 +160,10 @@ sign-on, owners only). Requirements:
   that user's email domain is still verified by the org: removing a domain, or switching the connection to another
   IdP, cannot keep reaching accounts outside the org's verified domains.
 - **Linking existing accounts by email:** the first SSO sign-in links an existing adnek account with the same verified
-  address only when that account has no second factor of its own and belongs to no other organization. Otherwise the
-  person signs in with their password or passkey first and then uses single sign-on in the same browser, which links
-  it; the IdP alone cannot take over an account that other organizations or its own second factor protect.
+  address only when that account has no second factor of its own, is no instance administrator and belongs to no other
+  organization. Otherwise the person signs in with their password or passkey first and then starts single sign-on in
+  the same browser, which links it (OIDC and SAML alike: the start remembers who was signed in). The IdP alone cannot
+  take over an account that other organizations, its own second factor or instance administration protect.
 
 What adnek requests and checks: Authorization Code flow with PKCE (S256), `state` (sealed cookie, 10 minutes) and
 `nonce`; scopes `openid email profile` (+ `groups` when groups map to roles and the IdP advertises it). The ID token

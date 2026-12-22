@@ -107,6 +107,12 @@ With Helm, migrations run in a `pre-install,pre-upgrade` hook Job (`adnek migrat
 `ADNEK_MIGRATE_ON_START=false`. If the Job fails, `helm upgrade` fails and the old pods keep running. Argo CD and other
 GitOps tools: `migrations.hook` ([GitOps](install/gitops.md)).
 
+**Bound sealed values (upgrading past 0.0.2).** New versions seal secrets (TOTP, SSO, notification channels, export
+buckets) in a format older versions cannot open ([Rotating the secret key](configuration.md#rotating-the-secret-key)).
+With several replicas, finish the rollout quickly or use a recreate strategy, so old replicas do not fail sign-ins or
+deliveries on values new ones wrote. Do not roll back past this upgrade once such values exist; restore the backup
+instead.
+
 **Migrations.** Concurrent migrators are safe: Postgres migrations take a session lock and ClickHouse migrations a
 Postgres advisory lock, so a second process waits instead of running a backfill twice. Migrations are forward-only:
 to go back to an older version, restore the backups taken before the upgrade. From 1.0 on, patch releases contain no

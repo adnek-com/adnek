@@ -355,7 +355,7 @@ func (s *Service) sealState(st loginState) (string, error) {
 
 // beginSAML builds the HTTP-Redirect AuthnRequest (ForceAuthn for step-up and tests) and the sealed state; the
 // RelayState is a random value the ACS compares with the state, so a response is bound to this login attempt.
-func (s *Service) beginSAML(ctx context.Context, c Connection, mode, returnTo string) (string, string, error) {
+func (s *Service) beginSAML(ctx context.Context, c Connection, mode, returnTo string, user int64) (string, string, error) {
 	md, err := s.idpMetadata(ctx, c)
 	if err != nil {
 		return "", "", err
@@ -372,7 +372,7 @@ func (s *Service) beginSAML(ctx context.Context, c Connection, mode, returnTo st
 	if err != nil {
 		return "", "", err
 	}
-	st := loginState{Conn: c.ID, State: randomString(), Request: req.ID, Return: returnTo, Mode: mode, Exp: s.now().Add(stateTTL).Unix()}
+	st := loginState{Conn: c.ID, State: randomString(), Request: req.ID, Return: returnTo, Mode: mode, User: user, Exp: s.now().Add(stateTTL).Unix()}
 	u, err := req.Redirect(st.State, sp)
 	if err != nil {
 		return "", "", err

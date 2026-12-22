@@ -259,3 +259,21 @@ func TestReplan(t *testing.T) {
 		t.Errorf("read-only requester: %v", err)
 	}
 }
+
+// API-3: a plan that reads through the REST API (t.get) and meets a transient failure (500, 503, 429) reports it as
+// unavailable, which Replanner turns into approval.ErrUnavailable (the approval stays open), never ErrStale.
+func TestDispatchedReadUnavailable(t *testing.T) {
+	for _, status := range []int{http.StatusInternalServerError, http.StatusServiceUnavailable, http.StatusTooManyRequests} {
+		h := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, `{"title":"`+http.StatusText(status)+`"}`)
+		})
+		var out any
+		err := tools{o: Options{API: h}}.get(t.Context(), authz.Principal{}, "/api/v1/orgs/1/notification-channels", &out)
+		var ue unavailable
+		if !errors.As(err, &ue) {
+			t.Errorf("%d: %v, want unavailable", status, err)
+		}
+	}
+}
