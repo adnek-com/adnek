@@ -246,11 +246,20 @@ func readBudgetLeft(p authz.Principal, now time.Time) error {
 	return nil
 }
 
+// callTimeout bounds a whole tools/call or resources/read, whatever number of queries it runs (get_digest, the state
+// tools, insights): an abandoned call frees its org's query slots (querylimit). Exports run as jobs of their own
+// (exportTimeout). ponytail: one fixed value; make it a setting if real calls need longer.
+const callTimeout = 3 * time.Minute
+
 // queryLimits bounds each ClickHouse query of a tools/call and a resources/read (semantic.WithQueryLimits:
-// ADNEK_MCP_MAX_BYTES_PER_QUERY, ADNEK_MCP_QUERY_TIMEOUT), for /mcp, /mcp/readonly, /mcp/embed and stdio.
+// ADNEK_MCP_MAX_BYTES_PER_QUERY, ADNEK_MCP_QUERY_TIMEOUT) and the call as a whole (callTimeout), for /mcp,
+// /mcp/readonly, /mcp/embed and stdio.
 func (t tools) queryLimits(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 		if method == "tools/call" || method == "resources/read" {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, callTimeout)
+			defer cancel()
 			ctx = semantic.WithQueryLimits(ctx, t.o.MaxQueryBytes, t.o.QueryTimeout)
 		}
 		return next(ctx, method, req)

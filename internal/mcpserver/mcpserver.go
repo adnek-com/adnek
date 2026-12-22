@@ -290,7 +290,7 @@ func Handler(o Options) http.Handler { return handler(o, false) }
 func handler(o Options, readonly bool) http.Handler {
 	srv := newServer(o, true)
 	// Stateless: no server->client requests are needed, and it scales horizontally without sticky sessions.
-	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, &mcp.StreamableHTTPOptions{Stateless: true})
+	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, &mcp.StreamableHTTPOptions{Stateless: true, PropagateRequestCancellation: true})
 	var resource string // the OAuth resource of this endpoint
 	opts := &mcpauth.RequireBearerTokenOptions{
 		AllowMissingExpiration: true, // expiry is enforced by iam and oauth; service tokens may be non-expiring

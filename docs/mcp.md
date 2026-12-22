@@ -247,8 +247,8 @@ Changes are audited (`token.restrictions_changed`, `oauth.restrictions_changed`)
 call over a limit is refused with the time to wait; a changed limit keeps the calls already counted in its window.
 Limits count per credential across `/mcp`, `/mcp/readonly` and stdio. With Valkey (`ADNEK_VALKEY_URL`) all replicas
 and every `adnek mcp --stdio` session share the counts; without it each process, and so each stdio session, counts on
-its own. `get_access` shows each limit with the calls counted in
-its current window.
+its own. `get_access` shows each limit with the calls counted
+in its current window.
 
 `max_range_days` applies to `from`/`to` (a missing `to` counts as today) and, separately, `compare_from`/`compare_to` of
 every tool, and to `since`/`until` of `list_audit_events` (without `since`, it starts at most `max_range_days` before
@@ -284,6 +284,10 @@ Every ClickHouse query of an MCP tool call or resource read, on every MCP endpoi
 A query over either limit fails with a message that asks the client to narrow the period, the websites and apps or the
 filters. MCP queries also count against the per-organization limit `ADNEK_QUERY_CONCURRENCY_PER_ORG` like any other
 query. The REST API and the web UI are unchanged.
+
+A tool call or resource read as a whole ends after 3 minutes, whatever number of queries it runs; exports run on their
+own for up to 2 minutes. On protocol `2026-07-28`, a call also ends when the client closes its request, so an abandoned
+call frees the organization's query slots at once.
 
 ## Tools
 
