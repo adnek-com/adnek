@@ -154,9 +154,11 @@ func stepCondition(ids []uint32, i int, s sites.FunnelStep, goals []sites.Goal, 
 	return c, a, nil
 }
 
-// visitFilters compiles filters that select visits (funnels, transitions): visit-level ones are row conditions
-// (constant within a visit), event-level ones select visits with (or, negated, without) a matching action among the
-// events of scope, a page-scoped dimension a matching pageview. They never remove single actions.
+// visitFilters compiles filters that select visits (funnels, transitions, paths, retention, the visits log,
+// recordings): visit-level ones are row conditions (constant within a visit), event-level ones select visits with
+// (or, negated, without) a matching action among the events of scope, a page-scoped dimension a matching pageview.
+// They never remove single actions. Dimensions computed per visit at query time (engagement) have no row column and
+// are refused.
 func (c *Catalog) visitFilters(filters []Filter, scope string, scopeArgs []any) ([]string, []any, error) {
 	if len(filters) > maxFilters {
 		return nil, nil, invalid("at most %d filters", maxFilters)
@@ -167,6 +169,9 @@ func (c *Catalog) visitFilters(filters []Filter, scope string, scopeArgs []any) 
 		d, cond, fargs, err := c.filterSQL(f, scope, scopeArgs)
 		if err != nil {
 			return nil, nil, err
+		}
+		if d.visit != "" {
+			return nil, nil, invalid("filter %q is computed per visit and works in reports only, not here", f.Dimension)
 		}
 		if d.session {
 			where, args = append(where, cond), append(args, fargs...)
@@ -257,7 +262,7 @@ func (c *Catalog) compileFunnel(orgID uint32, ids []uint32, perSite bool, def si
 	var dimCol string
 	if breakdown != "" {
 		d, a, ok := c.dimension(breakdown)
-		if !ok || !d.session || d.agg != "" || len(a) > 0 {
+		if !ok || !d.session || d.agg != "" || d.visit != "" || len(a) > 0 {
 			return nil, invalid("breakdown must be a visit-level dimension such as channel, device_type, country or entry_page")
 		}
 		dimCol = d.column

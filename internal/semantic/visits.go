@@ -311,35 +311,11 @@ func visitGoals(ids []int64, goals map[int64]sites.Goal) ([]VisitGoal, *float64)
 	return out, rev
 }
 
-// visitConds turns filters into conditions on visit rows (visits table), like transitions: visit-level filters
-// compare the visit's column; event-level filters keep visits with a matching action (page/url/title: a matching
-// pageview; negative ops: visits without one) and never remove single actions.
+// visitConds turns filters into conditions on visit rows (visits table) with visitFilters, over the events of a day
+// around the range.
 func (c *Catalog) visitConds(orgID, siteID uint32, start, end time.Time, filters []Filter) ([]string, []any, error) {
-	if len(filters) > maxFilters {
-		return nil, nil, invalid("at most %d filters", maxFilters)
-	}
 	scope, scopeArgs := eventScope(orgID, []uint32{siteID}, start.Add(-24*time.Hour), end.Add(24*time.Hour))
-	var conds []string
-	var args []any
-	for _, f := range filters {
-		d, cond, fargs, err := c.filterSQL(f, scope, scopeArgs)
-		if err != nil {
-			return nil, nil, err
-		}
-		if d.session {
-			conds, args = append(conds, cond), append(args, fargs...)
-			continue
-		}
-		in := "IN"
-		if pos, neg := negated[f.Op]; neg {
-			in, cond = "NOT IN", condition(d.column, pos, len(f.Values))
-		} else if d.page {
-			cond = "type = 'pageview' AND " + cond
-		}
-		conds = append(conds, "session_id "+in+" (SELECT session_id FROM events WHERE "+scope+" AND "+cond+")")
-		args = slices.Concat(args, scopeArgs, fargs)
-	}
-	return conds, args, nil
+	return c.visitFilters(filters, scope, scopeArgs)
 }
 
 // Visits returns one page of the visits of site siteID that started in the range and match the filters,

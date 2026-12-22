@@ -141,7 +141,10 @@ func (v *VisitLog) subjectCond(ctx context.Context, orgID, siteID uint32, q Subj
 		return "user_id IN (?" + strings.Repeat(", ?", len(hashes)-1) + ")", hashes, lo, hi, nil
 	case SubjectDimension:
 		scope, scopeArgs := eventScope(orgID, []uint32{siteID}, lo, hi)
-		_, cond, args, err := v.e.cat.filterSQL(Filter{Dimension: q.Dimension, Op: "eq", Values: []string{val}}, scope, scopeArgs)
+		d, cond, args, err := v.e.cat.filterSQL(Filter{Dimension: q.Dimension, Op: "eq", Values: []string{val}}, scope, scopeArgs)
+		if err == nil && d.visit != "" { // computed per visit: no column to match an action on
+			err = invalid("dimension %q is computed per visit and cannot identify a data subject", q.Dimension)
+		}
 		return cond, args, lo, hi, err
 	}
 	return "", nil, lo, hi, invalid("by must be visitor_id, user_id or dimension")

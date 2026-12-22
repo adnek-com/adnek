@@ -59,8 +59,10 @@ func TestCompileFunnel(t *testing.T) {
 	}{
 		{goals: nil}, // unknown goal
 		{goals: []sites.Goal{{ID: 7, SiteID: 4, MatchType: sites.MatchPathEquals, MatchValue: "/"}}}, // goal of another site
-		{goals: goals, bd: "page"},      // event-level breakdown
-		{goals: goals, bd: "exit_page"}, // per-visit aggregate
+		{goals: goals, bd: "page"},       // event-level breakdown
+		{goals: goals, bd: "exit_page"},  // per-visit aggregate
+		{goals: goals, bd: "visit_hour"}, // computed per visit (engagement)
+		{goals: goals, f: []Filter{{Dimension: "visit_hour", Op: "eq", Values: []string{"09"}}}}, // visitFilters: no column
 		{goals: goals, bd: "nope"},
 		{goals: goals, f: []Filter{{Dimension: "nope", Op: "eq", Values: []string{"x"}}}},
 	}
