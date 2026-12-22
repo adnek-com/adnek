@@ -35,8 +35,8 @@ export interface WidgetEnv {
   timezone: string
   today: string
   info: (id: string) => MetricInfo
-  /** The site's first event day: no comparison against days before tracking (T2a, D7). */
-  firstEventDay?: string
+  /** Whether the comparison may be drawn (useComparability); undefined = no deltas (yet). */
+  comparability?: Comparability
   /** Row and region clicks add a filter (the app; the public page has none). */
   onFilter?: (dimension: string, value: string) => void
 }
@@ -129,17 +129,6 @@ function NoData() {
   )
 }
 
-/** T2a for widgets: the comparison period must not start before tracking did. */
-function comparabilityOf(env: WidgetEnv): Comparability | undefined {
-  return env.comparison
-    ? {
-        previousFrom: env.comparison.from,
-        previousTo: env.comparison.to,
-        firstEventDay: env.firstEventDay,
-      }
-    : undefined
-}
-
 function useDelta(env: WidgetEnv) {
   const comparisonLabel = env.comparison
     ? formatDayRange(env.comparison.from, env.comparison.to)
@@ -148,13 +137,13 @@ function useDelta(env: WidgetEnv) {
   return {
     comparisonLabel,
     delta: (def: MetricInfo, cur: number | undefined, prev: number | undefined) =>
-      env.comparison
+      env.comparison && env.comparability
         ? computeDelta({
             current: cur,
             previous: prev,
             unit: def.unit,
             goodDirection: def.good,
-            comparability: comparabilityOf(env),
+            comparability: env.comparability,
             inProgress,
           })
         : undefined,
@@ -222,7 +211,7 @@ function SeriesView({ widget, data, env }: { widget: Widget; data: WidgetData; e
       const r = pby.get(prevKeys[i] ?? '')
       return r ? Number(r[metric] ?? 0) * scale : null
     })
-    const c = comparabilityOf(env)
+    const c = env.comparability
     // D7: the legend lists drawn series only; no previous line when it isn't comparable.
     const comparable = Boolean(c && checkComparability(c).ok)
     return {
@@ -385,7 +374,8 @@ function MapView({ widget, data, env }: { widget: Widget; data: WidgetData; env:
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: Number.POSITIVE_INFINITY,
   })
-  const rows = records(data.current)
+  // Memoised: a new array each render would rebuild the join and redraw the chart.
+  const rows = useMemo(() => records(data.current), [data.current])
   const total = Number(data.current?.totals?.[metric] ?? 0)
   const join = useMemo(
     () =>

@@ -49,6 +49,10 @@ export function PublicDashboardPage({ token }: { token: string }) {
       d && {
         period: d.period,
         comparison: d.comparison ?? undefined,
+        // Anonymous: no coverage query; the server picks the period.
+        comparability: d.comparison
+          ? { previousFrom: d.comparison.from, previousTo: d.comparison.to }
+          : undefined,
         timezone: d.timezone,
         today: ymd(new Date(), d.timezone),
         info: staticInfo,

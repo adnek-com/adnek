@@ -80,7 +80,7 @@ export function FunnelBars({
         const rule = stepRule(s as Step, goalName, siteName)
         const prev = previous?.steps[i]
         const delta =
-          prev && !compact
+          prev && comparability && !compact
             ? i === 0
               ? computeDelta({
                   current: s.count,

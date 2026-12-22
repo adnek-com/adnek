@@ -1,4 +1,4 @@
-import { Link, useNavigate, useParams } from '@tanstack/react-router'
+import { Link, useBlocker, useNavigate, useParams } from '@tanstack/react-router'
 import {
   Copy,
   Globe2,
@@ -11,9 +11,10 @@ import {
   Trash2,
   Users,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useMemo, useRef, useState } from 'react'
 import { Banner } from '@/components/ui/banner'
 import { Button, buttonVariants, IconButton } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import {
   Dialog,
   DialogContent,
@@ -30,11 +31,10 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/compo
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from '@/components/ui/toast'
 import { useCan } from '@/features/iam/api'
-import { usePublishCompareNote, useSite, withChip } from '@/features/report/site-context'
+import { useSite, withChip } from '@/features/report/site-context'
 import { SiteToolbar } from '@/features/report/site-toolbar'
+import { useComparability } from '@/features/report/use-comparability'
 import { copyText } from '@/lib/clipboard'
-import { checkComparability } from '@/lib/compare'
-import { ymd } from '@/lib/dates'
 import { lower, t } from '@/lib/i18n'
 import { useMediaQuery } from '@/lib/media'
 import { useMetricInfo } from '@/lib/metrics'
@@ -55,6 +55,7 @@ import {
 } from './dashboards-api'
 import { bottom, settle } from './grid'
 import { ShareDialog } from './share-dialog'
+import { useAutosave } from './use-autosave'
 import { WidgetFields } from './widget-fields'
 import { newWidget, newWidgetId, typeDef, WIDGET_TYPES, widgetTitle } from './widget-types'
 import { WidgetBody, type WidgetEnv } from './widget-view'
@@ -106,6 +107,8 @@ function BackToList() {
 export function useAppWidgetEnv(): { env: WidgetEnv; scope: WidgetScope } {
   const ctx = useSite()
   const info = useMetricInfo(ctx.site.org_id)
+  // Widgets carry no visit filter of their own: the dashboard's filters and the site's visits.
+  const comparability = useComparability()
   return useMemo(
     () => ({
       env: {
@@ -114,9 +117,7 @@ export function useAppWidgetEnv(): { env: WidgetEnv; scope: WidgetScope } {
         timezone: ctx.timezone,
         today: ctx.today,
         info,
-        firstEventDay: ctx.site.first_event_at
-          ? ymd(new Date(ctx.site.first_event_at), ctx.timezone)
-          : undefined,
+        comparability,
         onFilter: (dimension: string, value: string) =>
           ctx.setChips(withChip(ctx.chips, { dimension, op: 'is', values: [value] })),
       },
@@ -127,20 +128,26 @@ export function useAppWidgetEnv(): { env: WidgetEnv; scope: WidgetScope } {
         filters: ctx.base.filters,
       },
     }),
-    [ctx, info],
+    [ctx, info, comparability],
   )
 }
 
-/** One widget's body with its own query (so widgets load, fail and retry independently). */
-export function LiveWidget({
-  widget,
-  scope,
-  env,
-}: {
-  widget: Widget
-  scope: WidgetScope
-  env: WidgetEnv
-}) {
+/** Whether two widgets differ only in their place on the grid (the body doesn't depend on it). */
+const sameSpec = (a: Widget, b: Widget) =>
+  Object.keys({ ...a, ...b }).every(
+    (k) => 'xywh'.includes(k) || a[k as keyof Widget] === b[k as keyof Widget],
+  )
+
+/**
+ * One widget's body with its own query (so widgets load, fail and retry independently). Memoised:
+ * dragging and toolbar state re-render the grid, not the charts.
+ */
+export const LiveWidget = memo(
+  LiveBody,
+  (a, b) => a.scope === b.scope && a.env === b.env && sameSpec(a.widget, b.widget),
+)
+
+function LiveBody({ widget, scope, env }: { widget: Widget; scope: WidgetScope; env: WidgetEnv }) {
   const q = useWidgetData(scope, widget)
   return (
     <WidgetBody
@@ -158,15 +165,6 @@ function DashboardView({ dashboard }: { dashboard: Dashboard }) {
   const ctx = useSite()
   const navigate = useNavigate()
   const { env, scope } = useAppWidgetEnv()
-  // D7: the compare control says why widgets show "–" (no banner).
-  const check = env.comparison
-    ? checkComparability({
-        previousFrom: env.comparison.from,
-        previousTo: env.comparison.to,
-        firstEventDay: env.firstEventDay,
-      })
-    : undefined
-  usePublishCompareNote(check && !check.ok ? check.message : undefined)
   const update = useUpdateDashboard(ctx.site.id)
   const del = useDeleteDashboard(ctx.site.id)
   const dup = useDuplicateDashboard(ctx.site.id)
@@ -186,21 +184,22 @@ function DashboardView({ dashboard }: { dashboard: Dashboard }) {
   const titleOf = (w: Widget) => widgetTitle(w, (id) => info(id).label)
 
   // Autosave (dashboards.md §6): 600 ms after the last change, optimistic.
-  useEffect(() => {
-    if (!dirty.current) return
-    setSave('saving')
-    const item = setTimeout(() => {
-      dirty.current = false
-      update.mutate(
-        { id: dashboard.id, widgets: draft },
-        { onSuccess: () => setSave('saved'), onError: () => setSave('error') },
-      )
-    }, 600)
-    return () => clearTimeout(item)
-  }, [draft, dashboard.id, update.mutate])
+  useAutosave(draft, dirty, (widgets) =>
+    update.mutate(
+      { id: dashboard.id, widgets },
+      { onSuccess: () => setSave('saved'), onError: () => setSave('error') },
+    ),
+  )
+  // Leaving while saving is safe (the save is flushed); after a failed one the draft would be lost.
+  const blocker = useBlocker({
+    shouldBlockFn: ({ current, next }) => save === 'error' && current.pathname !== next.pathname,
+    enableBeforeUnload: () => dirty.current || save !== 'saved',
+    withResolver: true,
+  })
 
   const change = (next: Widget[]) => {
     dirty.current = true
+    setSave('saving')
     setDraft(next)
   }
 
@@ -526,6 +525,14 @@ function DashboardView({ dashboard }: { dashboard: Dashboard }) {
           </SheetContent>
         )}
       </Sheet>
+      <ConfirmDialog
+        open={blocker.status === 'blocked'}
+        onOpenChange={(o) => !o && blocker.reset?.()}
+        title={t('Discard unsaved changes in {dirtyLabel}?', { dirtyLabel: dashboard.name })}
+        description={t('Your edits haven’t been saved.')}
+        confirm={t('Discard')}
+        onConfirm={async () => blocker.proceed?.()}
+      />
       {dialog === 'rename' && (
         <RenameDialog
           name={dashboard.name}

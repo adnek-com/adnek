@@ -35,6 +35,12 @@ const describe = (title: string, b: Box) =>
  * below. In edit mode each widget has a move handle (pointer drag; arrows move, Shift+arrows
  * resize) and a resize corner; collisions settle (grid.ts). DOM order = reading order.
  */
+const sameLayout = (a: Widget[], b: Widget[]) =>
+  a.every((x) => {
+    const y = b.find((i) => i.id === x.id)
+    return y !== undefined && x.x === y.x && x.y === y.y && x.w === y.w && x.h === y.h
+  })
+
 export function DashboardGrid({
   widgets,
   editing,
@@ -117,7 +123,8 @@ export function DashboardGrid({
       widgets.map((x) => (x.id === drag.id ? { ...x, ...box } : x)),
       { id: drag.id, dir: drag.mode === 'move' && dy > 0 ? 'down' : 'up' },
     )
-    setDrag({ ...drag, layout })
+    // Most moves stay in the same cell: nothing to re-render then.
+    if (!sameLayout(layout, drag.layout)) setDrag({ ...drag, layout })
   }
 
   function endDrag(commit: boolean) {
