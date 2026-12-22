@@ -153,7 +153,11 @@ func TestIntegrationErrorGroups(t *testing.T) {
 	kinds := map[string]bool{}
 	for _, d := range pending {
 		var p notify.EventPayload
-		if json.Unmarshal(d.Payload, &p) == nil && p.ErrorGroup != nil {
+		payload, err := pg.DeliveryPayload(ctx, d.OrgID, d.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if json.Unmarshal(payload, &p) == nil && p.ErrorGroup != nil {
 			kinds[p.Type+":"+p.ErrorGroup.Fingerprint] = true
 		}
 	}

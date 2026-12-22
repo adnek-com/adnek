@@ -270,7 +270,10 @@ type Store interface {
 
 	// InsertDeliveries stores deliveries (pending ones are sent by the job; final ones are log rows).
 	InsertDeliveries(ctx context.Context, ds []Delivery) error
+	// PendingDeliveries returns due rows without their payload, which DeliveryPayload loads per send (a report's
+	// attachments are on every recipient's row).
 	PendingDeliveries(ctx context.Context, now time.Time, limit int) ([]Delivery, error)
+	DeliveryPayload(ctx context.Context, orgID uint32, id int64) ([]byte, error)
 	// FinishDelivery writes status, attempts, next attempt, error and sent time; final rows drop the payload.
 	FinishDelivery(ctx context.Context, d Delivery) error
 	ListDeliveries(ctx context.Context, f DeliveryFilter) ([]Delivery, error)

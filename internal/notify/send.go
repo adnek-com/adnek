@@ -194,7 +194,16 @@ func (s *Service) deliverPending(ctx context.Context, now time.Time) (sent, fail
 			if start.Err() != nil {
 				return
 			}
-			ok, ferr := s.finishOne(ctx, d)
+			var ok string
+			var ferr error
+			if d.Payload == nil { // loaded per send: at most totalSends payloads in memory
+				if d.Payload, ferr = s.Store.DeliveryPayload(ctx, d.OrgID, d.ID); errors.Is(ferr, ErrNotFound) {
+					return // deleted with its alert, report or org meanwhile
+				}
+			}
+			if ferr == nil {
+				ok, ferr = s.finishOne(ctx, d)
+			}
 			mu.Lock()
 			defer mu.Unlock()
 			switch {

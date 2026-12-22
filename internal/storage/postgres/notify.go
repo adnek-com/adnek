@@ -482,7 +482,7 @@ func (db *DB) InsertDeliveries(ctx context.Context, ds []notify.Delivery) error 
 	return pgx.BeginFunc(ctx, db.Pool, func(tx pgx.Tx) error { return insertDeliveries(ctx, db.q.WithTx(tx), ds) })
 }
 
-// PendingDeliveries returns due outbox rows, oldest first.
+// PendingDeliveries returns due outbox rows, oldest first, without their payload (DeliveryPayload).
 func (db *DB) PendingDeliveries(ctx context.Context, now time.Time, limit int) ([]notify.Delivery, error) {
 	rows, err := db.q.PendingDeliveries(ctx, pgdb.PendingDeliveriesParams{NextAttemptAt: &now, Limit: int32(min(limit, 10000))})
 	if err != nil {
@@ -492,10 +492,26 @@ func (db *DB) PendingDeliveries(ctx context.Context, now time.Time, limit int) (
 	for i, r := range rows {
 		out[i] = notify.Delivery{ID: r.ID, OrgID: uint32(r.OrgID), AlertID: ptr8(r.AlertID), ReportID: ptr8(r.ReportID),
 			ChannelID: ptr8(r.ChannelID), Event: r.Event, Kind: r.Kind, Target: r.Target, Status: r.Status,
-			Attempts: int(r.Attempts), NextAttemptAt: r.NextAttemptAt, Error: r.Error, Payload: r.Payload,
+			Attempts: int(r.Attempts), NextAttemptAt: r.NextAttemptAt, Error: r.Error,
 			CreatedAt: r.CreatedAt, SentAt: r.SentAt, WebhookID: ptr8(r.WebhookID), IdempotencyKey: r.IdempotencyKey.String}
 	}
 	return out, nil
+}
+
+// DeliveryPayload returns the payload of an outbox row (notify.ErrNotFound: no such row).
+func (db *DB) DeliveryPayload(ctx context.Context, orgID uint32, id int64) ([]byte, error) {
+	oid, err := orgOnly(orgID)
+	if err != nil {
+		return nil, err
+	}
+	p, err := db.q.DeliveryPayload(ctx, pgdb.DeliveryPayloadParams{OrgID: oid, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, notify.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("delivery payload: %w", err)
+	}
+	return p, nil
 }
 
 // FinishDelivery records an attempt; final rows drop their payload.

@@ -392,6 +392,22 @@ func (q *Queries) DeleteReport(ctx context.Context, arg DeleteReportParams) (int
 	return result.RowsAffected(), nil
 }
 
+const deliveryPayload = `-- name: DeliveryPayload :one
+SELECT payload FROM notification_deliveries WHERE org_id = $1 AND id = $2
+`
+
+type DeliveryPayloadParams struct {
+	OrgID int32
+	ID    int64
+}
+
+func (q *Queries) DeliveryPayload(ctx context.Context, arg DeliveryPayloadParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, deliveryPayload, arg.OrgID, arg.ID)
+	var payload []byte
+	err := row.Scan(&payload)
+	return payload, err
+}
+
 const enabledAlerts = `-- name: EnabledAlerts :many
 SELECT id, org_id, site_id, name, metric, filter, period, condition, threshold, channels, enabled, last_state, last_value, last_period, last_fired_at, created_by_user_id, created_at, updated_at, baseline_weeks, min_change FROM alerts WHERE enabled
     AND NOT EXISTS (SELECT 1 FROM sites s WHERE s.id = alerts.site_id AND s.deleted_at IS NOT NULL)
@@ -975,7 +991,9 @@ func (q *Queries) ListReports(ctx context.Context, orgID int32) ([]ScheduledRepo
 }
 
 const pendingDeliveries = `-- name: PendingDeliveries :many
-SELECT d.id, d.org_id, d.alert_id, d.report_id, d.channel_id, d.event, d.kind, d.target, d.status, d.attempts, d.next_attempt_at, d.error, d.payload, d.created_at, d.sent_at, d.webhook_id, d.idempotency_key FROM notification_deliveries d
+SELECT d.id, d.org_id, d.alert_id, d.report_id, d.channel_id, d.event, d.kind, d.target, d.status, d.attempts,
+       d.next_attempt_at, d.error, d.created_at, d.sent_at, d.webhook_id, d.idempotency_key
+FROM notification_deliveries d
 JOIN (SELECT p.id, row_number() OVER (PARTITION BY p.org_id ORDER BY p.next_attempt_at, p.id) AS rn
       FROM notification_deliveries p WHERE p.status = 'pending' AND p.next_attempt_at <= $1) r ON r.id = d.id
 ORDER BY r.rn, d.next_attempt_at, d.id LIMIT $2
@@ -986,17 +1004,38 @@ type PendingDeliveriesParams struct {
 	Limit         int32
 }
 
+type PendingDeliveriesRow struct {
+	ID             int64
+	OrgID          int32
+	AlertID        pgtype.Int8
+	ReportID       pgtype.Int8
+	ChannelID      pgtype.Int8
+	Event          string
+	Kind           string
+	Target         string
+	Status         string
+	Attempts       int16
+	NextAttemptAt  *time.Time
+	Error          string
+	CreatedAt      time.Time
+	SentAt         *time.Time
+	WebhookID      pgtype.Int8
+	IdempotencyKey pgtype.Text
+}
+
 // Round robin over orgs: every org's oldest due row first, then every org's second, and so on, so one org's
 // backlog (a flood of event webhooks, a slow endpoint) cannot hold back the others.
-func (q *Queries) PendingDeliveries(ctx context.Context, arg PendingDeliveriesParams) ([]NotificationDelivery, error) {
+// Without the payload: a report's rows carry its attachments each; the job loads them one send at a time
+// (DeliveryPayload).
+func (q *Queries) PendingDeliveries(ctx context.Context, arg PendingDeliveriesParams) ([]PendingDeliveriesRow, error) {
 	rows, err := q.db.Query(ctx, pendingDeliveries, arg.NextAttemptAt, arg.Limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []NotificationDelivery
+	var items []PendingDeliveriesRow
 	for rows.Next() {
-		var i NotificationDelivery
+		var i PendingDeliveriesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.OrgID,
@@ -1010,7 +1049,6 @@ func (q *Queries) PendingDeliveries(ctx context.Context, arg PendingDeliveriesPa
 			&i.Attempts,
 			&i.NextAttemptAt,
 			&i.Error,
-			&i.Payload,
 			&i.CreatedAt,
 			&i.SentAt,
 			&i.WebhookID,

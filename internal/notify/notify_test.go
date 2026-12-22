@@ -365,31 +365,37 @@ func TestEmailHeaderLineBreaks(t *testing.T) {
 // outbox serves due rows and records finished ones; the rest of the store is unused.
 type outbox struct {
 	Store
-	due      []Delivery
-	finished int
+	due             []Delivery
+	payload         []byte
+	finished, loads int
 }
 
 func (o *outbox) PendingDeliveries(context.Context, time.Time, int) ([]Delivery, error) {
 	return o.due, nil
 }
 func (o *outbox) FinishDelivery(context.Context, Delivery) error { o.finished++; return nil }
+func (o *outbox) DeliveryPayload(context.Context, uint32, int64) ([]byte, error) {
+	o.loads++
+	return o.payload, nil
+}
 
 type slowMail struct{ wait time.Duration }
 
 func (m slowMail) Send(context.Context, mail.Message) error { time.Sleep(m.wait); return nil }
 
-// One org's slow endpoint cannot hold the job: after deliverBudget no send starts, the rest stay due.
+// One org's slow endpoint cannot hold the job: after deliverBudget no send starts, the rest stay due. Payloads are
+// loaded per send, not with the batch.
 func TestDeliverBudget(t *testing.T) {
 	defer func(b time.Duration) { deliverBudget = b }(deliverBudget)
 	deliverBudget = 50 * time.Millisecond
 	store := &outbox{}
-	payload, _ := json.Marshal(email{Subject: "s", Text: "x"})
+	store.payload, _ = json.Marshal(email{Subject: "s", Text: "x"})
 	for range 20 {
-		store.due = append(store.due, Delivery{OrgID: 1, Kind: KindEmail, Target: "a@example.com", Payload: payload})
+		store.due = append(store.due, Delivery{OrgID: 1, Kind: KindEmail, Target: "a@example.com"})
 	}
 	s := &Service{Store: store, Mail: slowMail{wait: 40 * time.Millisecond}}
 	sent, _, err := s.deliverPending(t.Context(), time.Now())
-	if err != nil || sent == 0 || sent >= 20 || store.finished != sent {
-		t.Errorf("sent %d of 20, finished %d, err %v; want some but not all", sent, store.finished, err)
+	if err != nil || sent == 0 || sent >= 20 || store.finished != sent || store.loads != sent {
+		t.Errorf("sent %d of 20, finished %d, payloads loaded %d, err %v; want some but not all", sent, store.finished, store.loads, err)
 	}
 }
