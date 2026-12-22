@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"html/template"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -487,7 +488,7 @@ func (s *Service) section(ctx context.Context, l labels, site sites.Site, sec Se
 				_, unit, _ := l.metric(m)
 				val := number(row[i+1])
 				cells = append(cells, cell{Text: formatValue(l.lang, val, unit, site.Currency)})
-				raw = append(raw, fmt.Sprint(val))
+				raw = append(raw, csvNumber(val))
 			}
 			if share {
 				cells = append(cells, cell{Text: formatValue(l.lang, number(row[1])/total*100, semantic.UnitPercent, "")})
@@ -525,10 +526,14 @@ func (s *Service) section(ctx context.Context, l labels, site sites.Site, sec Se
 		}
 		text, tone := change(l.lang, c, p, unit, good)
 		v.Rows = append(v.Rows, []cell{{Text: name}, {Text: formatValue(l.lang, c, unit, site.Currency)}, {Text: text, Tone: tone}})
-		v.csv = append(v.csv, []string{m, fmt.Sprint(c), fmt.Sprint(p)})
+		v.csv = append(v.csv, []string{m, csvNumber(c), csvNumber(p)})
 	}
 	return v
 }
+
+// csvNumber writes a number for the CSV attachments in plain decimal notation (fmt.Sprint gives 1.234567e+06), as
+// the REST and MCP CSV exports do.
+func csvNumber(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
 
 // errText is a section error for readers: the limiter's busy message, else a generic one (details are logged).
 func errText(lang string, err error) string {
