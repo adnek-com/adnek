@@ -278,8 +278,8 @@ const maxSharedVisits = 5000
 var ErrSharedVisits = fmt.Errorf("%w: too many visits in this period are shared with other subjects; query a shorter period", ErrInvalidQuery)
 
 // sharedVisits returns, for a query Engine.Run prepared under a row filter (withRowFilter), the visits around its
-// period (a day on each side, as compile reads them) in which actions carry the subject's value and another value of
-// the property: they belong to neither subject, so compile leaves them out entirely. Only their ids are read, as the
+// period (a day on each side, as compile reads them; active-user metrics from 30 days before) in which actions carry
+// the subject's value and another value of the property: they belong to neither subject, so compile leaves them out entirely. Only their ids are read, as the
 // organization and sites (the row policies, tenant.go, hide the other subjects' events from the subject's queries, so
 // the shared visits could not be told apart there). nil without a row filter or for an invalid period (compile reports
 // it).
@@ -296,7 +296,11 @@ func (e *Engine) sharedVisits(ctx context.Context, orgID uint32, q Query) ([]uin
 	if err != nil || len(q.SiteIDs) == 0 || len(q.SiteIDs) > maxSites {
 		return nil, nil
 	}
-	scope, args := eventScope(orgID, q.SiteIDs, start.Add(-24*time.Hour), end.Add(24*time.Hour))
+	lo := start.Add(-24 * time.Hour)
+	if e.cat.activeQuery(q) { // compileActive reads up to 29 days before the period for its trailing windows
+		lo = start.AddDate(0, 0, -activeLookback["a30"]-1)
+	}
+	scope, args := eventScope(orgID, q.SiteIDs, lo, end.Add(24*time.Hour))
 	ctx = context.WithValue(ctx, tenantKey{}, tenant{org: orgID, sites: q.SiteIDs}) // without the subject
 	ctx, cancel := e.queryContext(ctx)
 	defer cancel()
