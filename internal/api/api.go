@@ -536,11 +536,11 @@ func (h *handlers) querySites(ctx context.Context, ids []uint32) (semantic.Scope
 	}
 	scope.VisitorLevel = authz.VisitorLevel(p, rs...)
 	// Groups report on their members: stats:read on every member, aggregates only.
-	expanded, isGroup, err := ExpandGroups(ctx, h.o.CustomReports, h.o.Sites, list, func(m sites.Site) bool {
+	expanded, isGroup, err := sites.ExpandGroups(ctx, h.o.CustomReports, h.o.Sites, list, func(m sites.Site) bool {
 		return authz.Decide(p, authz.StatsRead, authz.Site(m.OrgID, m.ID, m.VisitorLogEnabled)).Allowed()
 	})
 	switch {
-	case errors.Is(err, ErrGroupMemberDenied):
+	case errors.Is(err, sites.ErrGroupMemberDenied):
 		return scope, problem(http.StatusForbidden, authz.ReasonRole, err.Error())
 	case err != nil:
 		slog.ErrorContext(ctx, "expand groups", "err", err)

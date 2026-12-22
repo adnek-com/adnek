@@ -45,16 +45,16 @@ func TestGroupExpansion(t *testing.T) {
 	}
 
 	// A roll-up next to one of its members: members once, in order.
-	got, ok, err := ExpandGroups(t.Context(), f, f, byID(1, 9), readable)
+	got, ok, err := sites.ExpandGroups(t.Context(), f, f, byID(1, 9), readable)
 	if err != nil || !ok || len(got) != 2 || got[0].ID != 1 || got[1].ID != 2 {
 		t.Errorf("expand = %v %v %v", got, ok, err)
 	}
 	// Plain sites stay as they are.
-	if got, ok, err := ExpandGroups(t.Context(), f, f, byID(1), readable); err != nil || ok || len(got) != 1 {
+	if got, ok, err := sites.ExpandGroups(t.Context(), f, f, byID(1), readable); err != nil || ok || len(got) != 1 {
 		t.Errorf("plain = %v %v %v", got, ok, err)
 	}
 	// One unreadable member denies the whole roll-up: never a partial number.
-	if _, _, err := ExpandGroups(t.Context(), f, f, byID(8), readable); !errors.Is(err, ErrGroupMemberDenied) {
+	if _, _, err := sites.ExpandGroups(t.Context(), f, f, byID(8), readable); !errors.Is(err, sites.ErrGroupMemberDenied) {
 		t.Errorf("unreadable member: %v", err)
 	}
 	// Listing hides that roll-up and marks the other.

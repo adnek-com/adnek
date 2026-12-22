@@ -117,15 +117,15 @@ func (t tools) runSavedReport(ctx context.Context, req *mcp.CallToolRequest, in 
 	return t.query(ctx, req, QueryInput{Query: q, Cursor: in.Cursor})
 }
 
-// expand replaces groups in list by their members (api.ExpandGroups); expanded results are aggregates only.
+// expand replaces groups in list by their members (sites.ExpandGroups); expanded results are aggregates only.
 func (t tools) expand(ctx context.Context, p authz.Principal, list []sites.Site) ([]sites.Site, bool, error) {
 	if t.o.Explore == nil {
 		return list, false, nil
 	}
-	out, ok, err := api.ExpandGroups(ctx, t.o.Explore, t.o.Sites, list, func(s sites.Site) bool {
+	out, ok, err := sites.ExpandGroups(ctx, t.o.Explore, t.o.Sites, list, func(s sites.Site) bool {
 		return authz.Decide(p, authz.StatsRead, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled)).Allowed()
 	})
-	if err != nil && !errors.Is(err, api.ErrGroupMemberDenied) {
+	if err != nil && !errors.Is(err, sites.ErrGroupMemberDenied) {
 		slog.ErrorContext(ctx, "expand groups", "err", err)
 		err = errors.New("could not check site access")
 	}
