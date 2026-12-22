@@ -229,6 +229,7 @@ var deErrors = map[string]string{ //nolint:gosec // G101 false positive: German 
 	"data export is not available": "Datenexport ist nicht verfügbar",
 	"raw events are not available": "Rohdaten-Events sind nicht verfügbar",
 	"a group has no events of its own: read its websites and apps":                           "Eine Gruppe hat keine eigenen Events: ihre Websites und Apps einzeln lesen",
+	"a group has no events of its own: add the webhook to its websites and apps":             "Eine Gruppe hat keine eigenen Events: den Webhook bei ihren Websites und Apps anlegen",
 	"data export needs ADNEK_SECRET_KEY (the bucket's secret key is stored encrypted)":       "Der Datenexport braucht ADNEK_SECRET_KEY (der geheime Schlüssel des Buckets wird verschlüsselt gespeichert)",
 	"endpoint must be a URL like https://s3.eu-central-1.amazonaws.com, without a path":      "endpoint muss eine URL wie https://s3.eu-central-1.amazonaws.com sein, ohne Pfad",
 	"endpoint must use https (http only for hosts in ADNEK_EXPORT_ALLOWED_ENDPOINTS)":        "endpoint muss https verwenden (http nur für Hosts in ADNEK_EXPORT_ALLOWED_ENDPOINTS)",
