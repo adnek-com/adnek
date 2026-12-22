@@ -33,9 +33,10 @@ var resourceTokens = map[string]func(p *authz.Principal){
 	"no-aggregate": func(p *authz.Principal) {
 		p.Policies[1] = authz.OrgPolicy{MCPEnabled: true, MCPScopeCeiling: []authz.Permission{authz.StatsRead}, MCPDenyClasses: []string{"aggregate"}}
 	},
-	"three-days": func(p *authz.Principal) { p.Cred.Restrictions.MaxRangeDays = 3 },
-	"one-call":   func(p *authz.Principal) { p.Cred.ID, p.Cred.Restrictions.Limits.PerMin = 77, 1 },
-	"bytes":      func(p *authz.Principal) { p.Cred.ID, p.Cred.Restrictions.Limits.ReadBytesPerDay = 78, 500 },
+	"three-days":  func(p *authz.Principal) { p.Cred.Restrictions.MaxRangeDays = 3 },
+	"one-call":    func(p *authz.Principal) { p.Cred.ID, p.Cred.Restrictions.Limits.PerMin = 77, 1 },
+	"bytes":       func(p *authz.Principal) { p.Cred.ID, p.Cred.Restrictions.Limits.ReadBytesPerDay = 78, 500 },
+	"listen-once": func(p *authz.Principal) { p.Cred.ID, p.Cred.Restrictions.Limits.PerMin = 79, 1 },
 }
 
 type resourceVerifier struct{}
@@ -297,5 +298,28 @@ func TestResourceStepUp(t *testing.T) {
 	}
 	if resp := read("adnek://sites/1/state"); resp.StatusCode != http.StatusOK {
 		t.Errorf("site state with sites:read = %d", resp.StatusCode)
+	}
+}
+
+// TestBatchRefused (MCPA-11): a JSON-RPC batch is refused with 400 before the SDK, which accepts batches on older
+// protocols: scopeGate reads one message, so a batched call would skip the OAuth step-up and its audit entry.
+func TestBatchRefused(t *testing.T) {
+	o := resourceOptions(&auditSink{})
+	o.Auth, o.OAuth = auth.New(oauthVerifier{}, nil), challenger{}
+	srv := httptest.NewServer(Handler(o))
+	t.Cleanup(srv.Close)
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL,
+		strings.NewReader(` [{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"adnek://catalog"}}]`))
+	req.Header.Set("Authorization", "Bearer sites-only")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("Mcp-Protocol-Version", "2025-03-26")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("a batch: status %d, want 400", resp.StatusCode)
 	}
 }

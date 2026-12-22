@@ -2,14 +2,11 @@ package mcpserver
 
 import (
 	"context"
-	"errors"
-	"log/slog"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 )
 
@@ -53,14 +50,8 @@ func (t tools) getRetention(ctx context.Context, req *mcp.CallToolRequest, in Re
 		}
 	}
 	res, err := t.o.Retention(ctx, scope, q)
-	switch {
-	case errors.Is(err, semantic.ErrInvalidQuery), errors.Is(err, querylimit.ErrBusy), errors.Is(err, semantic.ErrVisitorLevel):
-		return nil, semantic.RetentionResult{}, err
-	case errors.Is(err, context.DeadlineExceeded):
-		return nil, semantic.RetentionResult{}, errors.New("query timed out; narrow the date range or use a coarser granularity")
-	case err != nil:
-		slog.ErrorContext(ctx, "retention", "err", err)
-		return nil, semantic.RetentionResult{}, errors.New("retention failed")
+	if err != nil {
+		return nil, semantic.RetentionResult{}, toolError(ctx, "retention", err)
 	}
 	if t.o.Catalog.VisitorLevel(semantic.Query{Filters: q.Filters}) { // every visitor-data access is audited, as in REST
 		t.audit(ctx, p, audit.Event{OrgID: s.OrgID, Action: "visits.read", TargetType: "retention",

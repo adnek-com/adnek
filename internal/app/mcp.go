@@ -133,6 +133,15 @@ func RunMCPStdio(ctx context.Context, cfg config.Config, version, token string) 
 		return err
 	}
 	slog.SetDefault(log) // mcpserver logs through slog.Default
+	// The token's call limits and read budget count with its HTTP use and its other stdio sessions, as in serve.
+	if cfg.ValkeyURL != "" {
+		limitKey, _ := cfg.PseudonymKeyBytes()
+		stopLimits, err := iam.ShareLimits(cfg.ValkeyURL, limitKey)
+		if err != nil {
+			return err
+		}
+		defer stopLimits()
+	}
 	pg, err := postgres.Open(ctx, cfg.PostgresURL)
 	if err != nil {
 		return err

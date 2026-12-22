@@ -148,6 +148,8 @@ func TestMaxRangeEveryTool(t *testing.T) {
 		args := argNames(s.bind.in)
 		if slices.Contains(args, "from") && slices.Contains(args, "to") {
 			refused(t, cs, s.Name, map[string]any{"site_id": 1, "site_ids": []int{1}, "from": "2026-01-01", "to": "2026-03-01"}, "at most 31 days")
+			// to left out: it counts as today (list_visits read 366 days of visits so, MCPA-1)
+			refused(t, cs, s.Name, map[string]any{"site_id": 1, "site_ids": []int{1}, "from": day(40)}, "at most 31 days")
 		}
 		if i := slices.IndexFunc(args, func(a string) bool { return slices.Contains(windowArgs, a) }); i >= 0 {
 			check := cases[s.Name]
@@ -182,6 +184,10 @@ func TestMaxRangeEveryTool(t *testing.T) {
 		eg.Groups[0].FirstSeen.Format(time.DateOnly) != day(3) || !strings.Contains(eg.Note, "at most 3 days") {
 		t.Errorf("error groups of yesterday with a 3 day limit: %s", text)
 	}
+	var vd semantic.VisitDetail // one visit: read within the limit only (semantic.VisitLog.Visit honours WithSince)
+	if text := result(t, three, "get_visit", map[string]any{"site_id": 1, "visit_id": "v1"}, &vd); vd.Start.Format(time.DateOnly) != day(2) {
+		t.Errorf("visit with a 3 day limit: %s", text)
+	}
 	var up VisitorProfileOutput
 	if text := result(t, cs, "get_visitor_profile", map[string]any{"site_id": 1, "user_id": strings.Repeat("a", 64)}, &up); up.User == nil ||
 		!strings.Contains(up.Note, "at most 31 days") {
@@ -201,4 +207,9 @@ func (v sinceVisits) Visitor(ctx context.Context, _, _ uint32, _ string) (*seman
 
 func (v sinceVisits) User(ctx context.Context, _, _ uint32, id string) (*semantic.UserProfile, error) {
 	return &semantic.UserProfile{UserID: id, ProfileSummary: semantic.ProfileSummary{From: v.since(ctx, semantic.ProfileDays)}}, nil
+}
+
+// Visit answers with the context's WithSince time as the visit's start (zero without one).
+func (v sinceVisits) Visit(ctx context.Context, _, _ uint32, _ string) (*semantic.VisitDetail, uint64, error) {
+	return &semantic.VisitDetail{Visit: semantic.Visit{ID: "v1", Start: semantic.SinceOf(ctx)}}, 42, nil
 }

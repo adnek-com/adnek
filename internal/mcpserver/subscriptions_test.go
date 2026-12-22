@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -80,8 +81,11 @@ func listenStream(t *testing.T, ctx context.Context, url, tok string, uris ...st
 	go func() {
 		defer close(out)
 		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			out <- map[string]any{"status": resp.StatusCode}
+		if resp.StatusCode != http.StatusOK { // a protocol-level error (400 invalid params, 404 method not found) carries its JSON-RPC response
+			m := map[string]any{}
+			_ = json.NewDecoder(resp.Body).Decode(&m)
+			m["status"] = resp.StatusCode
+			out <- m
 			return
 		}
 		sc := bufio.NewScanner(resp.Body)
@@ -234,26 +238,42 @@ func TestSubscriptionRevoked(t *testing.T) {
 	}
 }
 
-// TestSubscriptionLimits: at most maxSubscriptions URIs per credential across its streams.
+// TestSubscriptionLimits: at most maxSubscriptions URIs per credential across its streams, refused before any URI is
+// authorized or audited (MCPA-2); duplicates count once; a listen counts against the call limits.
 func TestSubscriptionLimits(t *testing.T) {
-	srv, _ := subServer(t, &fakeFeed{}, &atomic.Bool{})
-	many := make([]string, maxSubscriptions+1)
-	for i := range many {
-		many[i] = "adnek://org/state"
+	old := maxSubscriptions
+	maxSubscriptions = 3
+	t.Cleanup(func() { maxSubscriptions = old })
+	srv, sink := subServer(t, &fakeFeed{}, &atomic.Bool{})
+	var many []string
+	for i := range 1000 {
+		many = append(many, fmt.Sprintf("adnek://sites/%d/state", i+100))
 	}
 	if m, _ := nextMsg(t, listenStream(t, t.Context(), srv.URL, "admin", many...), 5*time.Second); m == nil || m["error"] == nil {
 		t.Errorf("%d URIs: %v, want an error", len(many), m)
 	}
-	ch := listenStream(t, t.Context(), srv.URL, "admin", many[:maxSubscriptions]...)
+	if got := sink.take(); len(got) != 0 {
+		t.Errorf("%d URIs over the limit wrote %d audit entries, want none", len(many), len(got))
+	}
+	dup := slices.Repeat([]string{"adnek://org/state"}, 50)
+	if m, _ := nextMsg(t, listenStream(t, t.Context(), srv.URL, "admin", dup...), 5*time.Second); m == nil ||
+		m["method"] != "notifications/subscriptions/acknowledged" {
+		t.Fatalf("one URI 50 times: %v", m)
+	}
+	ch := listenStream(t, t.Context(), srv.URL, "admin", "adnek://sites/1/state", "adnek://catalog") // 1 + 2: the limit
 	if m, _ := nextMsg(t, ch, 5*time.Second); m == nil || m["method"] != "notifications/subscriptions/acknowledged" {
-		t.Fatalf("%d URIs: %v", maxSubscriptions, m)
+		t.Fatalf("up to the limit: %v", m)
 	}
 	if m, _ := nextMsg(t, listenStream(t, t.Context(), srv.URL, "admin", "adnek://catalog"), 5*time.Second); m == nil || m["error"] == nil {
 		t.Errorf("one more: %v, want an error", m)
 	}
-	if m, _ := nextMsg(t, listenStream(t, t.Context(), srv.URL, "one-call", "adnek://catalog"), 5*time.Second); m == nil ||
+	if m, _ := nextMsg(t, listenStream(t, t.Context(), srv.URL, "listen-once", "adnek://catalog"), 5*time.Second); m == nil ||
 		m["method"] != "notifications/subscriptions/acknowledged" {
 		t.Errorf("another credential: %v", m)
+	}
+	if m, _ := nextMsg(t, listenStream(t, t.Context(), srv.URL, "listen-once", "adnek://org/state"), 5*time.Second); m == nil ||
+		!strings.Contains(fmt.Sprint(m["error"]), "calls per minute") {
+		t.Errorf("a second listen within its per_min limit of 1: %v", m)
 	}
 }
 

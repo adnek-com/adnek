@@ -46,7 +46,7 @@ func (t tools) getTransitions(ctx context.Context, req *mcp.CallToolRequest, in 
 	}
 	res, err := t.o.Transitions(ctx, scope, q)
 	if err != nil {
-		return nil, semantic.Transitions{}, reportError(ctx, "transitions", err)
+		return nil, semantic.Transitions{}, toolError(ctx, "transitions", err)
 	}
 	t.auditFilters(ctx, p, scope, "transitions", q.Filters)
 	out := semantic.Transitions{Page: clean(res.Page), Pageviews: res.Pageviews, Previous: cleanGroups(res.Previous), Next: cleanGroups(res.Next)}

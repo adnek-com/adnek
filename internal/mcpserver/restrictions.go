@@ -79,10 +79,16 @@ func checkPeriod(p authz.Principal, args json.RawMessage) error {
 	return checkWindow(p, a.CompareFrom, a.CompareTo, 0, "")
 }
 
-// checkWindow refuses the period from..to (days YYYY-MM-DD; missing or malformed ones are left to the tool) when it
-// plus extra days before it, which the result shows too (what names them), exceeds p's max_range_days.
+// checkWindow refuses the period from..to (days YYYY-MM-DD) when it plus extra days before it, which the result shows
+// too (what names them), exceeds p's max_range_days. A missing to counts as today, the latest default of any tool;
+// today is the latest calendar day anywhere (UTC+14), so no site timezone defaults to a later one. A missing from and
+// malformed days are left to the tool, which checks the period it defaults to again
+// (semantic.Scope.MaxRangeDays, or checkWindow after defaulting: list_visits, list_error_groups).
 func checkWindow(p authz.Principal, from, to string, extra int, what string) error {
 	maxDays := p.Cred.Restrictions.MaxRangeDays
+	if to == "" && from != "" {
+		to = time.Now().UTC().Add(14 * time.Hour).Format(time.DateOnly)
+	}
 	f, err1 := time.Parse(time.DateOnly, from)
 	t, err2 := time.Parse(time.DateOnly, to)
 	if maxDays == 0 || err1 != nil || err2 != nil {
@@ -130,7 +136,8 @@ type callLimits struct {
 	byID map[string]*iam.Limiter
 }
 
-// limits is shared by /mcp, /mcp/readonly and stdio: one budget per credential, whichever endpoint it uses.
+// limits is shared by /mcp, /mcp/readonly and stdio: one budget per credential, whichever endpoint it uses; across
+// processes (replicas, every `adnek mcp --stdio` session) through Valkey (iam.ShareLimits in serve and RunMCPStdio).
 var limits = &callLimits{byID: map[string]*iam.Limiter{}}
 
 func (c *callLimits) limiter(name string, window time.Duration) *iam.Limiter {
@@ -239,11 +246,20 @@ func readBudgetLeft(p authz.Principal, now time.Time) error {
 	return nil
 }
 
+// callTimeout bounds a whole tools/call or resources/read, whatever number of queries it runs (get_digest, the state
+// tools, insights): an abandoned call frees its org's query slots (querylimit). Exports run as jobs of their own
+// (exportTimeout). ponytail: one fixed value; make it a setting if real calls need longer.
+const callTimeout = 3 * time.Minute
+
 // queryLimits bounds each ClickHouse query of a tools/call and a resources/read (semantic.WithQueryLimits:
-// ADNEK_MCP_MAX_BYTES_PER_QUERY, ADNEK_MCP_QUERY_TIMEOUT), for /mcp, /mcp/readonly, /mcp/embed and stdio.
+// ADNEK_MCP_MAX_BYTES_PER_QUERY, ADNEK_MCP_QUERY_TIMEOUT) and the call as a whole (callTimeout), for /mcp,
+// /mcp/readonly, /mcp/embed and stdio.
 func (t tools) queryLimits(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 		if method == "tools/call" || method == "resources/read" {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, callTimeout)
+			defer cancel()
 			ctx = semantic.WithQueryLimits(ctx, t.o.MaxQueryBytes, t.o.QueryTimeout)
 		}
 		return next(ctx, method, req)

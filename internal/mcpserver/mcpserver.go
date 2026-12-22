@@ -24,7 +24,6 @@ import (
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/notify"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -179,6 +178,12 @@ var ErrAgentUnsupervised = errors.New("agent_unsupervised: this agent is suspend
 // scopeGate answers it with 403 agent_unsupervised and audits the refusal.
 const suspendedKey = "adnek.suspended"
 
+// refusedKey marks the TokenInfo of a request refused before its token was looked at: an address over the failed-token
+// limit (*iam.RateLimitError) or an agent's token from outside its networks (iam.ErrNetworkNotAllowed). scopeGate
+// answers 429 with Retry-After or 403, as REST does, rather than 401 invalid_token, which clients take for a revoked
+// token.
+const refusedKey = "adnek.refused"
+
 // maxRows caps a page of query results for MCP clients (§7.8: compact results); next_cursor pages on, up to
 // maxPagedRows rows of one query (the REST limit).
 const (
@@ -252,8 +257,8 @@ func newServer(o Options, httpSkills bool) *mcp.Server {
 	if httpSkills {
 		addSkills(srv) // skills.go
 	}
-	// restrictions.go, resources.go, subscriptions.go, exports.go
-	srv.AddReceivingMiddleware(t.filterTools, t.filterResources, scopeTenant, t.subscriptions, t.auditCalls, t.restrictCalls, t.queryLimits,
+	// recover.go, restrictions.go, resources.go, subscriptions.go, exports.go
+	srv.AddReceivingMiddleware(rpcGuard, t.filterTools, t.filterResources, scopeTenant, t.subscriptions, t.auditCalls, t.restrictCalls, t.queryLimits,
 		t.taskCalls)
 	return srv
 }
@@ -285,7 +290,7 @@ func Handler(o Options) http.Handler { return handler(o, false) }
 func handler(o Options, readonly bool) http.Handler {
 	srv := newServer(o, true)
 	// Stateless: no server->client requests are needed, and it scales horizontally without sticky sessions.
-	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, &mcp.StreamableHTTPOptions{Stateless: true})
+	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, &mcp.StreamableHTTPOptions{Stateless: true, PropagateRequestCancellation: true})
 	var resource string // the OAuth resource of this endpoint
 	opts := &mcpauth.RequireBearerTokenOptions{
 		AllowMissingExpiration: true, // expiry is enforced by iam and oauth; service tokens may be non-expiring
@@ -312,6 +317,44 @@ func handler(o Options, readonly bool) http.Handler {
 	})
 }
 
+// rpcPeek is what the HTTP layer reads of a POSTed JSON-RPC request: scopeGate the tool or resource of the OAuth
+// step-up, skillsRPC the skills methods. peek decodes it once per request.
+type rpcPeek struct {
+	ID     json.RawMessage `json:"id"`
+	Method string          `json:"method"`
+	Params struct {
+		Name      string          `json:"name"`
+		Arguments json.RawMessage `json:"arguments"`
+		URI       string          `json:"uri"`
+	} `json:"params"`
+}
+
+type peekKey struct{}
+
+// peek buffers r's body (at most 1 MiB) and decodes it once: r with the body to read again and the message in its
+// context, and the message (zero when the body is no JSON-RPC object). It answers and returns false for a body too
+// large and for a batch (a JSON array): the SDK still accepts batches before protocol 2025-06-18, and one would pass
+// scopeGate's step-up, which reads one message.
+func peek(w http.ResponseWriter, r *http.Request) (*http.Request, *rpcPeek, bool) {
+	if m, ok := r.Context().Value(peekKey{}).(*rpcPeek); ok {
+		return r, m, true
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20+1))
+	if err != nil || len(body) > 1<<20 {
+		http.Error(w, "request body too large or unreadable", http.StatusRequestEntityTooLarge)
+		return r, nil, false
+	}
+	if b := bytes.TrimLeft(body, " \t\r\n"); len(b) > 0 && b[0] == '[' {
+		http.Error(w, "JSON-RPC batches are not supported: send one request per POST", http.StatusBadRequest)
+		return r, nil, false
+	}
+	m := &rpcPeek{}
+	_ = json.Unmarshal(body, m) // not a JSON-RPC object: the SDK answers it
+	r = r.WithContext(context.WithValue(r.Context(), peekKey{}, m))
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	return r, m, true
+}
+
 // scopeGate answers every request with 403 while the token's org has MCP turned off (any credential type; the
 // tools check it again through authz.Decide). It answers a tools/call whose tool scope an OAuth token does not cover
 // (or a resources/read of a resource mirroring such a tool, resources.go) with 403 insufficient_scope and the scopes to
@@ -328,6 +371,17 @@ func scopeGate(c Challenger, resource string, t tools, next http.Handler) http.H
 				http.Error(w, ErrAgentUnsupervised.Error(), http.StatusForbidden)
 				return
 			}
+			if err, ok := ti.Extra[refusedKey].(error); ok {
+				var rl *iam.RateLimitError
+				if errors.As(err, &rl) {
+					w.Header().Set("Retry-After", strconv.Itoa(max(int(rl.RetryAfter.Round(time.Second)/time.Second), 1)))
+					http.Error(w, "rate_limited: too many attempts; try again later", http.StatusTooManyRequests)
+					return
+				}
+				http.Error(w, "network_not_allowed: this agent's token is not allowed from this network; see the agent's allowed networks under Settings › AI access",
+					http.StatusForbidden)
+				return
+			}
 		}
 		p, ok := tokenPrincipal(ti)
 		if ok && !p.Policies[p.OrgID].MCPEnabled {
@@ -335,32 +389,24 @@ func scopeGate(c Challenger, resource string, t tools, next http.Handler) http.H
 			http.Error(w, errMCPOff.Error(), http.StatusForbidden)
 			return
 		}
-		if !ok || p.Cred.Type != authz.CredOAuth || r.Method != http.MethodPost {
+		if r.Method != http.MethodPost {
 			next.ServeHTTP(w, r)
 			return
 		}
-		body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20+1))
-		if err != nil || len(body) > 1<<20 {
-			http.Error(w, "request body too large or unreadable", http.StatusRequestEntityTooLarge)
+		r, msg, read := peek(w, r)
+		if !read {
 			return
 		}
-		r.Body = io.NopCloser(bytes.NewReader(body))
-		var msg struct {
-			Method string `json:"method"`
-			Params struct {
-				Name      string          `json:"name"`
-				Arguments json.RawMessage `json:"arguments"`
-				URI       string          `json:"uri"`
-			} `json:"params"`
+		if !ok || p.Cred.Type != authz.CredOAuth {
+			next.ServeHTTP(w, r)
+			return
 		}
 		var s *ToolSpec // tools/call, or resources/read of a resource that mirrors the tool (resources.go)
-		if json.Unmarshal(body, &msg) == nil {
-			switch msg.Method {
-			case "tools/call":
-				s = specs[msg.Params.Name]
-			case "resources/read":
-				_, s, msg.Params.Arguments = resourceFor(msg.Params.URI)
-			}
+		switch msg.Method {
+		case "tools/call":
+			s = specs[msg.Params.Name]
+		case "resources/read":
+			_, s, msg.Params.Arguments = resourceFor(msg.Params.URI)
 		}
 		var req []authz.Permission // the scopes to step up to: needed, ruled out by neither the token nor the ceiling
 		if s != nil && offered(p, s) == nil {
@@ -514,7 +560,9 @@ func verifier(a *auth.Authenticator, readonly bool) mcpauth.TokenVerifier {
 		case errors.Is(err, iam.ErrAgentUnsupervised): // a valid token of a suspended agent, no guess (not counted as one)
 			p.Via = authz.ViaMCP // the agent's identity only (iam), for scopeGate's audit entry; never a principal of a call
 			return &mcpauth.TokenInfo{Extra: map[string]any{suspendedKey: principalWithRequest(r.Context(), p), clientKey: a.Client(r)}}, nil
-		case errors.Is(err, mcpauth.ErrInvalidToken), errors.Is(err, iam.ErrUnauthenticated), errors.Is(err, auth.ErrNoCredential), errors.As(err, &rl):
+		case errors.Is(err, iam.ErrNetworkNotAllowed), errors.As(err, &rl): // before the token: scopeGate answers 403 or 429
+			return &mcpauth.TokenInfo{Extra: map[string]any{refusedKey: err}}, nil
+		case errors.Is(err, mcpauth.ErrInvalidToken), errors.Is(err, iam.ErrUnauthenticated), errors.Is(err, auth.ErrNoCredential):
 			return nil, mcpauth.ErrInvalidToken
 		case err != nil:
 			slog.ErrorContext(ctx, "token lookup failed", "err", err)
@@ -548,7 +596,7 @@ func principal(req *mcp.CallToolRequest) (authz.Principal, error) {
 			return p, nil
 		}
 	}
-	return authz.Principal{}, errors.New("unauthenticated")
+	return authz.Principal{}, errUnauthenticated
 }
 
 // denied turns an authz decision into a tool error the model can act on; invisible sites read
@@ -580,30 +628,16 @@ func (t tools) sites(ctx context.Context, req *mcp.CallToolRequest, perm authz.P
 
 // sitesOf authorizes perm on every id for p and returns the sites, which all belong to one org.
 func (t tools) sitesOf(ctx context.Context, p authz.Principal, perm authz.Permission, ids ...uint32) ([]sites.Site, error) {
-	list, err := t.o.Sites.SitesByIDs(ctx, ids)
-	if err != nil {
+	list, err := api.AuthorizeSites(ctx, t.o.Sites, p, perm, ids) // the rule REST applies
+	var refused *api.SiteRefusal
+	switch {
+	case errors.As(err, &refused):
+		return nil, denied(refused.Decision, refused.ID)
+	case err != nil && !errors.Is(err, api.ErrMixedOrgs):
 		slog.ErrorContext(ctx, "load sites", "err", err)
 		return nil, unavailable("could not check site access")
 	}
-	byID := make(map[uint32]sites.Site, len(list))
-	for _, s := range list {
-		byID[s.ID] = s
-	}
-	out := make([]sites.Site, 0, len(ids))
-	for _, id := range ids {
-		s, ok := byID[id]
-		if !ok {
-			return nil, denied(authz.Decision{Outcome: authz.NotFound}, id)
-		}
-		if d := authz.Decide(p, perm, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled)); !d.Allowed() {
-			return nil, denied(d, id)
-		}
-		if len(out) > 0 && out[0].OrgID != s.OrgID {
-			return nil, errors.New("site_ids must belong to one organization")
-		}
-		out = append(out, s)
-	}
-	return out, nil
+	return list, err
 }
 
 func (t tools) listSites(ctx context.Context, req *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, SitesOutput, error) {
@@ -611,21 +645,11 @@ func (t tools) listSites(ctx context.Context, req *mcp.CallToolRequest, _ struct
 	if err != nil {
 		return nil, SitesOutput{}, err
 	}
-	list, err := t.o.Sites.ListSitesByOrg(ctx, p.OrgID) // MCP credentials are tokens, always bound to one org
+	// MCP credentials are tokens, always bound to one org; groups get kind group and site_ids, as REST's listSites
+	readable, err := api.ReadableSites(ctx, t.o.Sites, t.o.Explore, p, p.OrgID)
 	if err != nil {
 		slog.ErrorContext(ctx, "list sites", "err", err)
 		return nil, SitesOutput{}, unavailable("could not list sites")
-	}
-	var readable []sites.Site
-	for _, s := range list {
-		if authz.Decide(p, authz.SitesRead, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled)).Allowed() {
-			readable = append(readable, s)
-		}
-	}
-	if t.o.Explore != nil { // groups: kind group + site_ids, only when every member is readable (explore.go)
-		readable = api.MarkGroups(ctx, t.o.Explore, t.o.Sites, p.OrgID, readable, func(s sites.Site) bool {
-			return authz.Decide(p, authz.StatsRead, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled)).Allowed()
-		})
 	}
 	out := SitesOutput{Sites: api.WithActivity(ctx, readable, t.activity, p.OrgID)}
 	if out.Sites == nil {
@@ -710,7 +734,9 @@ func (t tools) query(ctx context.Context, req *mcp.CallToolRequest, in QueryInpu
 		c.Rows = window(c.Rows, offset, page)
 		out.Comparison = &c
 	}
-	if len(res.Rows) > offset+page && offset+page < maxPagedRows {
+	// The comparison is a top-N query of its own: it may have more rows than the current period, which page on too.
+	more := len(res.Rows) > offset+page || (res.Comparison != nil && len(res.Comparison.Rows) > offset+page)
+	if more && offset+page < maxPagedRows {
 		out.NextCursor = t.cursor(p, argsHash, offset+page)
 	}
 	tr, err := untrustedResult(out, untrusted)
@@ -750,14 +776,8 @@ func (t tools) runQuery(ctx context.Context, p authz.Principal, list []sites.Sit
 		q.SiteIDs = scope.SiteIDs
 	}
 	res, err := t.o.Engine.Run(ctx, scope, q)
-	switch {
-	case errors.Is(err, semantic.ErrInvalidQuery), errors.Is(err, querylimit.ErrBusy), errors.Is(err, semantic.ErrVisitorLevel):
-		return nil, nil, err // the message tells the model what to fix
-	case errors.Is(err, context.DeadlineExceeded):
-		return nil, nil, errors.New("query timed out; narrow the date range or add filters")
-	case err != nil:
-		slog.ErrorContext(ctx, "run query", "err", err)
-		return nil, nil, errors.New("query failed")
+	if err != nil {
+		return nil, nil, toolError(ctx, "query", err)
 	}
 	if t.o.Catalog.VisitorLevel(q) { // every visitor-data access is audited, as in REST
 		t.audit(ctx, p, audit.Event{OrgID: scope.OrgID, Action: "visits.read", TargetType: "query",

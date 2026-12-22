@@ -100,12 +100,37 @@ func ExpandGroups(ctx context.Context, groups GroupReader, store interface {
 
 // withGroups marks the groups among list (sites of orgID) and drops those the caller cannot read every member of.
 func (h *handlers) withGroups(ctx context.Context, p authz.Principal, orgID uint32, list []sites.Site) []sites.Site {
-	if h.o.CustomReports == nil {
+	return withGroups(ctx, h.o.CustomReports, h.o.Sites, p, orgID, list)
+}
+
+func withGroups(ctx context.Context, groups GroupReader, store SiteLister, p authz.Principal, orgID uint32, list []sites.Site) []sites.Site {
+	if groups == nil {
 		return list
 	}
-	return MarkGroups(ctx, h.o.CustomReports, h.o.Sites, orgID, list, func(s sites.Site) bool {
+	return MarkGroups(ctx, groups, store, orgID, list, func(s sites.Site) bool {
 		return authz.Decide(p, authz.StatsRead, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled)).Allowed()
 	})
+}
+
+// SiteLister lists an org's sites.
+type SiteLister interface {
+	ListSitesByOrg(ctx context.Context, orgID uint32) ([]sites.Site, error)
+}
+
+// ReadableSites is the site list rule REST (listSites) and MCP (list_sites) share: the sites of orgID that p may read,
+// with the groups marked (their members) and dropped unless p may read every member; groups nil: no group marks.
+func ReadableSites(ctx context.Context, store SiteLister, groups GroupReader, p authz.Principal, orgID uint32) ([]sites.Site, error) {
+	list, err := store.ListSitesByOrg(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	var readable []sites.Site // a new slice: the store's may be shared
+	for _, s := range list {
+		if authz.Decide(p, authz.SitesRead, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled)).Allowed() {
+			readable = append(readable, s)
+		}
+	}
+	return withGroups(ctx, groups, store, p, orgID, readable), nil
 }
 
 // MarkGroups sets SiteIDs (and kind group) on the groups among list (sites of orgID) and drops the groups with a

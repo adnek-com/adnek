@@ -138,7 +138,7 @@ func registerVisits(api huma.API, h *handlers) {
 			filters = append(filters, seg...)
 		}
 		if in.From == "" || in.To == "" {
-			today := time.Now().In(siteLocation(s)).Format(time.DateOnly)
+			today := time.Now().In(SiteLocation(s)).Format(time.DateOnly)
 			in.From, in.To = cmp.Or(in.From, today), cmp.Or(in.To, today)
 		}
 		res, err := h.o.Visits.Visits(ctx, s.OrgID, s.ID, semantic.VisitsQuery{
@@ -285,8 +285,8 @@ func (h *handlers) visitSegment(ctx context.Context, p authz.Principal, s sites.
 	return f, nil
 }
 
-// siteLocation is the site's time zone, UTC if unknown.
-func siteLocation(s sites.Site) *time.Location {
+// SiteLocation is the site's time zone, UTC if unknown (REST and MCP).
+func SiteLocation(s sites.Site) *time.Location {
 	if loc, err := time.LoadLocation(s.Timezone); err == nil && s.Timezone != "" {
 		return loc
 	}

@@ -40,7 +40,7 @@ func ServeStdio(ctx context.Context, o Options, token string, t mcp.Transport) e
 			}
 			ti, err := auth(ctx)
 			if err != nil {
-				return nil, err
+				return nil, rpcError(err)
 			}
 			setExtra(req, &mcp.RequestExtra{TokenInfo: ti})
 			return next(ctx, method, req)

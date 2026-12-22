@@ -9,7 +9,6 @@ import (
 
 	"github.com/adnek-com/adnek/internal/api"
 	"github.com/adnek-com/adnek/internal/authz"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 )
 
@@ -64,14 +63,8 @@ func (t tools) getOwnWebsiteTraffic(ctx context.Context, req *mcp.CallToolReques
 		scope.SiteIDs = append(scope.SiteIDs, s.ID)
 	}
 	nodes, edges, err := api.OwnWebsiteTraffic(ctx, t.o.Engine, t.o.Sites, scope, in.From, in.To, in.Timezone)
-	switch {
-	case errors.Is(err, semantic.ErrInvalidQuery), errors.Is(err, querylimit.ErrBusy):
-		return nil, OwnWebsiteTrafficOutput{}, err
-	case errors.Is(err, context.DeadlineExceeded):
-		return nil, OwnWebsiteTrafficOutput{}, errors.New("query timed out; narrow the date range")
-	case err != nil:
-		slog.ErrorContext(ctx, "own website traffic", "err", err)
-		return nil, OwnWebsiteTrafficOutput{}, errors.New("own website traffic failed")
+	if err != nil {
+		return nil, OwnWebsiteTrafficOutput{}, toolError(ctx, "own website traffic", err)
 	}
 	for i := range nodes {
 		nodes[i].Name = clean(nodes[i].Name)

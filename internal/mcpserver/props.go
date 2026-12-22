@@ -2,13 +2,10 @@ package mcpserver
 
 import (
 	"context"
-	"errors"
-	"log/slog"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/adnek-com/adnek/internal/authz"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -39,12 +36,8 @@ func (t tools) listEventProps(ctx context.Context, req *mcp.CallToolRequest, in 
 		return nil, EventPropsOutput{}, err
 	}
 	keys, err := t.o.PropKeys(ctx, restrict(p, semantic.Scope{OrgID: list[0].OrgID, SiteIDs: []uint32{in.SiteID}}), in.SiteID, in.Event)
-	switch {
-	case errors.Is(err, semantic.ErrInvalidQuery), errors.Is(err, querylimit.ErrBusy):
-		return nil, EventPropsOutput{}, err
-	case err != nil:
-		slog.ErrorContext(ctx, "list event props", "err", err)
-		return nil, EventPropsOutput{}, unavailable("could not list properties")
+	if err != nil {
+		return nil, EventPropsOutput{}, toolError(ctx, "listing properties", err)
 	}
 	for i := range keys {
 		keys[i].Key = clean(keys[i].Key)

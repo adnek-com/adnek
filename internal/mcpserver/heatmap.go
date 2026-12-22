@@ -3,12 +3,10 @@ package mcpserver
 import (
 	"context"
 	"errors"
-	"log/slog"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/adnek-com/adnek/internal/authz"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -60,14 +58,8 @@ func (t tools) getHeatmap(ctx context.Context, req *mcp.CallToolRequest, in Heat
 		q.Timezone = s.Timezone
 	}
 	res, err := t.o.Heatmap(ctx, s.OrgID, s.ID, q)
-	switch {
-	case errors.Is(err, semantic.ErrInvalidQuery), errors.Is(err, querylimit.ErrBusy):
-		return nil, HeatmapResult{}, err
-	case errors.Is(err, context.DeadlineExceeded):
-		return nil, HeatmapResult{}, errors.New("query timed out; narrow the date range")
-	case err != nil:
-		slog.ErrorContext(ctx, "heatmap", "err", err)
-		return nil, HeatmapResult{}, errors.New("heatmap failed")
+	if err != nil {
+		return nil, HeatmapResult{}, toolError(ctx, "heatmap", err)
 	}
 	out := HeatmapResult{URL: clean(res.URL), Device: res.Device, Views: res.Views, Clicks: res.Clicks,
 		Pages: make([]semantic.HeatmapPage, len(res.Pages)), Elements: make([]semantic.HeatmapElement, len(res.Elements)), Scroll: res.Scroll}

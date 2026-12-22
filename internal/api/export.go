@@ -127,7 +127,7 @@ func registerExport(api huma.API, h *handlers) {
 			return nil, huma.Error503ServiceUnavailable("raw events are not available")
 		}
 		if in.From == "" || in.To == "" {
-			today := time.Now().In(siteLocation(s)).Format(time.DateOnly)
+			today := time.Now().In(SiteLocation(s)).Format(time.DateOnly)
 			in.From, in.To = cmp.Or(in.From, today), cmp.Or(in.To, today)
 		}
 		page, err := h.o.RawEvents(ctx, s.OrgID, s.ID, semantic.RawEventsQuery{From: in.From, To: in.To, Timezone: s.Timezone,

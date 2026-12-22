@@ -9,7 +9,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/adnek-com/adnek/internal/authz"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -67,14 +66,8 @@ func (t tools) getJourneys(ctx context.Context, req *mcp.CallToolRequest, in Jou
 		tz = g.Timezone
 	}
 	res, err := t.o.Journeys(ctx, g.OrgID, ids, semantic.JourneysQuery{From: in.From, To: in.To, Timezone: tz, WindowDays: in.WindowDays})
-	switch {
-	case errors.Is(err, semantic.ErrInvalidQuery), errors.Is(err, querylimit.ErrBusy):
-		return nil, JourneysOutput{}, err
-	case errors.Is(err, context.DeadlineExceeded):
-		return nil, JourneysOutput{}, errors.New("query timed out; narrow the date range")
-	case err != nil:
-		slog.ErrorContext(ctx, "journeys", "err", err)
-		return nil, JourneysOutput{}, errors.New("journeys failed")
+	if err != nil {
+		return nil, JourneysOutput{}, toolError(ctx, "journeys", err)
 	}
 	v := t.crossSite(ctx, g.OrgID)
 	res.CrossSite = v.Any()

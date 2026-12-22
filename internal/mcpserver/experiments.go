@@ -29,7 +29,7 @@ func (t tools) getExperiments(ctx context.Context, req *mcp.CallToolRequest, in 
 	}
 	res, err := t.o.Experiments(ctx, scope, q)
 	if err != nil {
-		return nil, semantic.ExperimentsResult{}, reportError(ctx, "experiments", err)
+		return nil, semantic.ExperimentsResult{}, toolError(ctx, "experiments", err)
 	}
 	t.auditFilters(ctx, p, scope, "experiments", q.Filters)
 	out := *res

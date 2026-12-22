@@ -3,13 +3,11 @@ package mcpserver
 import (
 	"context"
 	"errors"
-	"log/slog"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -46,18 +44,6 @@ func (t tools) websiteScope(ctx context.Context, req *mcp.CallToolRequest, siteI
 		VisitorLevel: authz.VisitorLevel(p, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled))}), nil
 }
 
-// reportError maps a report's engine error to the tool error; the visitor-data read is audited after a success.
-func reportError(ctx context.Context, what string, err error) error {
-	switch {
-	case errors.Is(err, semantic.ErrInvalidQuery), errors.Is(err, querylimit.ErrBusy), errors.Is(err, semantic.ErrVisitorLevel):
-		return err
-	case errors.Is(err, context.DeadlineExceeded):
-		return errors.New("query timed out; narrow the date range or add filters")
-	}
-	slog.ErrorContext(ctx, what, "err", err)
-	return errors.New(what + " failed")
-}
-
 func (t tools) auditFilters(ctx context.Context, p authz.Principal, s semantic.Scope, target string, filters []semantic.Filter) {
 	if t.o.Catalog.VisitorLevel(semantic.Query{Filters: filters}) { // every visitor-data access is audited, as in REST
 		t.audit(ctx, p, audit.Event{OrgID: s.OrgID, Action: "visits.read", TargetType: target,
@@ -76,7 +62,7 @@ func (t tools) getPaths(ctx context.Context, req *mcp.CallToolRequest, in PathsI
 	}
 	res, err := t.o.Paths(ctx, scope, q)
 	if err != nil {
-		return nil, semantic.Paths{}, reportError(ctx, "paths", err)
+		return nil, semantic.Paths{}, toolError(ctx, "paths", err)
 	}
 	t.auditFilters(ctx, p, scope, "paths", q.Filters)
 	out := *res

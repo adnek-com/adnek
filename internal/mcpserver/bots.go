@@ -3,12 +3,10 @@ package mcpserver
 import (
 	"context"
 	"errors"
-	"log/slog"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/adnek-com/adnek/internal/authz"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -53,7 +51,7 @@ func (t tools) getBots(ctx context.Context, req *mcp.CallToolRequest, in BotsInp
 	}
 	rep, err := t.o.Bots(ctx, s.OrgID, s.ID, q)
 	if err != nil {
-		return nil, semantic.BotsReport{}, botError(ctx, "bots", err)
+		return nil, semantic.BotsReport{}, toolError(ctx, "bots", err)
 	}
 	out := *rep
 	for i := range out.TopBots {
@@ -76,7 +74,7 @@ func (t tools) getAITraffic(ctx context.Context, req *mcp.CallToolRequest, in AI
 	}
 	rep, err := t.o.AITraffic(ctx, s.OrgID, s.ID, q)
 	if err != nil {
-		return nil, semantic.AITrafficReport{}, botError(ctx, "ai traffic", err)
+		return nil, semantic.AITrafficReport{}, toolError(ctx, "ai traffic", err)
 	}
 	out := *rep
 	for _, g := range []*semantic.AITrafficGroup{&out.Referrals, &out.Agents, &out.Fetches, &out.Crawlers} {
@@ -100,15 +98,4 @@ func (t tools) botSite(ctx context.Context, req *mcp.CallToolRequest, id uint32)
 		return sites.Site{}, errors.New("bot and AI traffic reports are per website; pass one of the group's websites")
 	}
 	return list[0], nil
-}
-
-func botError(ctx context.Context, what string, err error) error {
-	switch {
-	case errors.Is(err, semantic.ErrInvalidQuery), errors.Is(err, querylimit.ErrBusy):
-		return err
-	case errors.Is(err, context.DeadlineExceeded):
-		return errors.New("query timed out; narrow the date range")
-	}
-	slog.ErrorContext(ctx, what, "err", err)
-	return errors.New(what + " failed")
 }

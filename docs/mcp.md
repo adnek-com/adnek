@@ -246,17 +246,19 @@ Where to set them:
 Changes are audited (`token.restrictions_changed`, `oauth.restrictions_changed`) and apply from the next request. A
 call over a limit is refused with the time to wait; a changed limit keeps the calls already counted in its window.
 Limits count per credential across `/mcp`, `/mcp/readonly` and stdio. With Valkey (`ADNEK_VALKEY_URL`) all replicas
-share the counts; without it each process counts on its own. `get_access` shows each limit with the calls counted in
-its current window.
+and every `adnek mcp --stdio` session share the counts; without it each process, and so each stdio session, counts on
+its own. `get_access` shows each limit with the calls counted
+in its current window.
 
-`max_range_days` applies to `from`/`to` and, separately, `compare_from`/`compare_to` of every tool, and to
-`since`/`until` of `list_audit_events` (without `since`, it starts at most `max_range_days` before `until`). Days that
-the result shows count with the period: `lookback_days` of `get_attribution`, `window_days` of `get_journeys` and the
-follow-up periods of `get_retention`. Baselines that only feed a figure do not: the weeks before each day in
+`max_range_days` applies to `from`/`to` (a missing `to` counts as today) and, separately, `compare_from`/`compare_to` of
+every tool, and to `since`/`until` of `list_audit_events` (without `since`, it starts at most `max_range_days` before
+`until`). Days that the result shows count with the period: `lookback_days` of `get_attribution`, `window_days` of
+`get_journeys` and the follow-up periods of `get_retention`. Baselines that only feed a figure do not: the weeks before each day in
 `get_anomalies` and `get_digest`, and the history of `get_forecast` (which then leaves out `history_total`). Fixed
 windows are cut to the limit and say so: `verify_install` counts from a later time (`counted_from`), the health counts
 of `get_org_state` and `get_site_state` start at `counts_from`, and `get_visitor_profile`, `get_exception` and
-`list_error_groups` read only the last `max_range_days` days, with a `note`.
+`list_error_groups` read only the last `max_range_days` days, with a `note`. `get_visit` finds only visits within the
+last `max_range_days` days.
 
 ### Cost budget and query limits
 
@@ -282,6 +284,10 @@ Every ClickHouse query of an MCP tool call or resource read, on every MCP endpoi
 A query over either limit fails with a message that asks the client to narrow the period, the websites and apps or the
 filters. MCP queries also count against the per-organization limit `ADNEK_QUERY_CONCURRENCY_PER_ORG` like any other
 query. The REST API and the web UI are unchanged.
+
+A tool call or resource read as a whole ends after 3 minutes, whatever number of queries it runs; exports run on their
+own for up to 2 minutes. On protocol `2026-07-28`, a call also ends when the client closes its request, so an abandoned
+call frees the organization's query slots at once.
 
 ## Tools
 
@@ -330,7 +336,7 @@ Codes, counts and settings. They never show secrets and never show other people 
 | `get_heatmap` | Most-clicked elements and scroll reach of a page ([heatmaps](tracking/heatmaps.md)). | `stats:read` | read |
 | `get_bots`, `get_ai_traffic` | Bots by category, bot and page; AI referrals, agents, fetches and crawlers. | `stats:read` | read |
 | `get_forms`, `get_media` | Form and media analytics. | `stats:read` | read |
-| `get_exception`, `list_error_groups` | One error group with its latest stack trace; the error groups of a period with state and releases (`filters` and `segment_id` as in `query`). Class `error_text`. | `stats:read` | read |
+| `get_exception`, `list_error_groups` | One error group with its latest stack trace; the error groups of a period (default: the last 30 days in the site's time zone, as in REST) with state and releases (`filters` and `segment_id` as in `query`). Class `error_text`. | `stats:read` | read |
 | `list_orders`, `get_subscriptions` | Ecommerce orders; the subscriptions report. Class `commerce`. | `stats:read` | read |
 | `list_visits`, `get_visit`, `get_visitor_profile` | The visits log, one visit with its actions, a visitor or user profile. Every call audited as `visits.read`; also needs the visitor log switch of the website. | `visits:read` | read |
 | `list_recordings` | Metadata of [session recordings](tracking/recordings.md) with their visits, never the recording itself. | `visits:read` | read |
@@ -493,11 +499,11 @@ Changes within two seconds arrive as one notification per URI.
 
 | Rule | Value |
 |---|---|
-| Subscribed URIs | At most 20 per connection on each server process, across `/mcp`, `/mcp/readonly` and stdio (a stream without URIs counts as one). |
+| Subscribed URIs | At most 20 per connection on each server process, across `/mcp`, `/mcp/readonly` and stdio (a stream without URIs counts as one; a URI named twice counts once). A request over the limit is refused before any URI is checked. Each stream counts as one call against `limits.per_min` and `limits.per_day`. |
 | Authorization | Every URI is checked like a read and audited (`mcp.tool_called` with `details.subscribe`). One URI the connection may not read refuses the whole request. |
 | Re-check | Every minute. A revoked or expired token, a suspended agent, MCP turned off or a URI the connection may no longer read ends the stream, and so do 30 minutes without a notification. adnek ends it with the listen request's result; open a new stream, with a fresh token if it expired. An ended stream adds one `denied` audit entry per URI with `details.ended` and the reason. |
 | Keep-alive | A comment every 30 seconds. |
-| Not supported | `resources/subscribe` of earlier protocol versions (a stateless server has no session to notify). `toolsListChanged`, `promptsListChanged` and `resourcesListChanged` are not acknowledged, because these lists never change while adnek runs. |
+| Not supported | `resources/subscribe` of earlier protocol versions (a stateless server has no session to notify; `initialize` does not offer it, and a call answers `-32601`). `toolsListChanged`, `promptsListChanged` and `resourcesListChanged` are not acknowledged, because these lists never change while adnek runs. |
 
 Behind a proxy, allow idle reads longer than 30 seconds and do not buffer `text/event-stream` responses. The Caddy
 configuration of the compose deployment sets no write or idle timeout, and the Helm chart recommends
@@ -605,6 +611,8 @@ retrying in a loop does not fill the log.
 | `insufficient_scope` | The OAuth connection lacks the tool's scope. Your client asks you to approve the extra scope; tokens need a new token with that scope. |
 | `403` with `agent_unsupervised` | The agent has no supervisor. An owner or admin assigns one under AI access ([suspension](ai-agents.md#supervision-and-suspension)). |
 | `403` with `network_not_allowed` | The agent's token is used outside its allowed networks. |
+| `429` with `rate_limited` and `Retry-After` | Too many wrong tokens came from your address (shared egress addresses count together). Wait the given seconds; the token itself stays valid. |
+| `400` "JSON-RPC batches are not supported" | The client sent several requests in one JSON array. adnek takes one request per `POST`, as MCP does from protocol `2025-06-18` on. |
 | A call is refused with a time to wait | A call limit or the daily read budget is used up. `get_access` shows the use. |
 | A query fails and asks to narrow the period | It hit `ADNEK_MCP_QUERY_TIMEOUT` or `ADNEK_MCP_MAX_BYTES_PER_QUERY`. Ask for fewer days, fewer websites and apps or more filters. |
 | A change answers `confirmation_required` or `approval_pending` | Normal. See [How changes are released](ai-agents.md#how-changes-are-released). |

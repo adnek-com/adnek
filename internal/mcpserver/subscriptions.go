@@ -6,12 +6,14 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	mcpauth "github.com/modelcontextprotocol/go-sdk/auth"
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/adnek-com/adnek/internal/audit"
@@ -43,14 +45,16 @@ type ChangeFeed interface {
 	Subscribe(fn func(orgID, siteID uint32, action string)) (stop func(), err error)
 }
 
-// maxSubscriptions is per credential and process. ponytail: per process, Valkey for a cluster-wide count.
-const maxSubscriptions = 20
+// listenVersion is the first protocol version with subscriptions/listen.
+const listenVersion = "2026-07-28"
 
 // Variables for the tests.
 var (
-	listenCheck = time.Minute      // re-authorization and health checks
-	listenIdle  = 30 * time.Minute // a stream without a notification for this long ends
-	notifyDelay = 2 * time.Second  // changes of a stream are sent together after this delay
+	// maxSubscriptions is per credential and process. ponytail: per process, Valkey for a cluster-wide count.
+	maxSubscriptions = 20
+	listenCheck      = time.Minute      // re-authorization and health checks
+	listenIdle       = 30 * time.Minute // a stream without a notification for this long ends
+	notifyDelay      = 2 * time.Second  // changes of a stream are sent together after this delay
 )
 
 // stateActions are the audit action prefixes that change what a state resource shows (sites and their settings,
@@ -198,12 +202,20 @@ type reauthFunc = func(context.Context) (authz.Principal, error)
 
 // subscriptions is the receiving middleware of resource subscriptions: it authorizes and registers a
 // subscriptions/listen stream and ends it when its credential no longer may read its resources. resources/subscribe
-// (before 2026-07-28) is refused: a stateless server keeps no session to notify.
+// (before 2026-07-28) is refused: a stateless server keeps no session to notify. So initialize, which only clients
+// before 2026-07-28 send, does not advertise resources.subscribe (the SDK sets it for every version once
+// SubscribeHandler is set, which subscriptions/listen needs); server/discover still does.
 func (t tools) subscriptions(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 		switch method {
+		case "initialize":
+			res, err := next(ctx, method, req)
+			if r, ok := res.(*mcp.InitializeResult); ok && r.ProtocolVersion < listenVersion && r.Capabilities != nil && r.Capabilities.Resources != nil {
+				r.Capabilities.Resources.Subscribe = false // a copy per result (the SDK's capabilities())
+			}
+			return res, err
 		case "resources/subscribe":
-			return nil, errors.New("resource subscriptions need MCP 2026-07-28: open a subscriptions/listen stream with resourceSubscriptions")
+			return nil, &jsonrpc.Error{Code: jsonrpc.CodeMethodNotFound, Message: "resource subscriptions need MCP 2026-07-28: open a subscriptions/listen stream with resourceSubscriptions"}
 		case "subscriptions/listen":
 		default:
 			return next(ctx, method, req)
@@ -215,11 +227,25 @@ func (t tools) subscriptions(next mcp.MethodHandler) mcp.MethodHandler {
 		ti := r.Extra.TokenInfo
 		p, ok := tokenPrincipal(ti)
 		if !ok {
-			return nil, errors.New("unauthenticated")
+			return nil, errUnauthenticated
 		}
 		var uris []string
 		if r.Params.Notifications != nil {
-			uris = r.Params.Notifications.ResourceSubscriptions
+			uris = slices.Clone(r.Params.Notifications.ResourceSubscriptions)
+			slices.Sort(uris)
+			uris = slices.Compact(uris)
+			r.Params.Notifications.ResourceSubscriptions = uris // the SDK registers these
+		}
+		// The credential's quota and call limits first: a stream asks for at most maxSubscriptions URIs, so authorizing
+		// and auditing them costs at most that many lookups and entries.
+		l := &listen{ss: r.Session, orgID: p.OrgID, uris: uris, kick: make(chan struct{}, 1), dirty: map[string]bool{}}
+		cred := credKey(p)
+		if err := t.listens.add(l, cred); err != nil {
+			return nil, err
+		}
+		defer t.listens.remove(l, cred)
+		if err := limits.take(p, 0, time.Now()); err != nil {
+			return nil, err
 		}
 		for _, uri := range uris {
 			err := t.authorizeSubscription(ctx, p, uri)
@@ -228,12 +254,6 @@ func (t tools) subscriptions(next mcp.MethodHandler) mcp.MethodHandler {
 				return nil, err
 			}
 		}
-		l := &listen{ss: r.Session, orgID: p.OrgID, uris: uris, kick: make(chan struct{}, 1), dirty: map[string]bool{}}
-		cred := credKey(p)
-		if err := t.listens.add(l, cred); err != nil {
-			return nil, err
-		}
-		defer t.listens.remove(l, cred)
 		ctx, cancel := context.WithCancel(ctx)
 		defer cancel()
 		go t.watch(ctx, cancel, l, ti)
@@ -257,6 +277,8 @@ func (t tools) authorizeSubscription(ctx context.Context, p authz.Principal, uri
 // watch sends l's notifications and ends the stream (cancel) when its credential fails a check (audited per URI:
 // outcome denied, details.ended) or it is idle. Its health checks run within the connection's query limits.
 func (t tools) watch(ctx context.Context, cancel context.CancelFunc, l *listen, ti *mcpauth.TokenInfo) {
+	defer cancel() // after a panic too: the stream ends, the client opens a new one
+	defer recovered(ctx, "subscriptions/listen")
 	p, _ := tokenPrincipal(ti)
 	reauth, _ := ti.Extra[reauthKey].(reauthFunc)
 	ctx = semantic.WithQueryLimits(ctx, t.o.MaxQueryBytes, t.o.QueryTimeout) // as queryLimits for a resources/read

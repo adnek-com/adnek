@@ -220,7 +220,7 @@ func (t tools) run(ctx context.Context, scope semantic.Scope, q semantic.Query, 
 	q.SiteIDs = scope.SiteIDs
 	res, err := t.o.Engine.Run(ctx, scope, q)
 	if err != nil {
-		return nil, reportError(ctx, what, err)
+		return nil, toolError(ctx, what, err)
 	}
 	return res, nil
 }
@@ -546,7 +546,7 @@ func (t tools) explainChange(ctx context.Context, req *mcp.CallToolRequest, in E
 	q.SiteIDs, q.Timezone, q.Limit = scope.SiteIDs, cmp.Or(q.Timezone, site.Timezone), 20
 	ins, err := t.o.Catalog.RunInsights(ctx, t.o.Engine.Run, scope, q)
 	if err != nil {
-		return nil, ExplainOutput{}, reportError(ctx, "explain change", err)
+		return nil, ExplainOutput{}, toolError(ctx, "explain change", err)
 	}
 	out := ExplainOutput{Metric: ins.Metric, From: ins.From, To: ins.To, CompareFrom: ins.CompareFrom, CompareTo: ins.CompareTo,
 		Current: ins.Current, Previous: ins.Previous, Change: ins.Current - ins.Previous, ChangePct: ins.ChangePct,
