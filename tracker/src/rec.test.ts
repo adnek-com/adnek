@@ -22,7 +22,8 @@ beforeEach(() => {
   ;(window as unknown as { adnek: (...a: unknown[]) => void }).adnek = (c, cb) =>
     c === 'getVisitorId'
       ? (cb as (v?: string) => void)(vid)
-      : c === 'getPage' && (cb as (u: string) => void)('https://a.example/workouts/:id?token=s3cret')
+      : c === 'getPage' &&
+        (cb as (u: string) => void)('https://a.example/workouts/:id?token=s3cret')
   vi.stubGlobal('CompressionStream', class {})
 })
 
