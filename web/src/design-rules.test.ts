@@ -53,8 +53,6 @@ describe('design rules in the source', { timeout: 30_000 }, () => {
   it('casts no navigation to never', () => {
     const bad = sources().filter(
       (p) =>
-        // iam and sites still hold a few casts; add them here once removed.
-        !/[\\/](iam|sites)[\\/]/.test(p) &&
         // rrweb and ECharts input types, not navigation.
         !/(recording-page|locations-map)\.tsx$/.test(p) &&
         readFileSync(p, 'utf8').includes('as never'),
