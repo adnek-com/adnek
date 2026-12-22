@@ -293,7 +293,7 @@ func (e *Engine) sharedVisits(ctx context.Context, orgID uint32, q Query) ([]uin
 		return nil, err
 	}
 	start, end, _, _, err := parsePeriod(q.From, q.To, q.Timezone, maxRangeDays)
-	if err != nil || len(q.SiteIDs) == 0 || len(q.SiteIDs) > maxSites {
+	if err != nil || len(q.SiteIDs) == 0 || len(q.SiteIDs) > MaxSites {
 		return nil, nil
 	}
 	scope, args := eventScope(orgID, q.SiteIDs, start.Add(-24*time.Hour), end.Add(24*time.Hour))

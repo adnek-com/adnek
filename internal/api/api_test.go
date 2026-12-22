@@ -257,6 +257,7 @@ func TestRunQuery(t *testing.T) {
 		{"engine failure", "org1", q(1), errors.New("ch down"), http.StatusInternalServerError},
 		{"visitor-level without visits:read", "org1", q(1), semantic.ErrVisitorLevel, http.StatusForbidden},
 		{"missing metrics field", "org1", map[string]any{"site_ids": []uint32{1}, "from": "2026-01-01", "to": "2026-01-31"}, nil, http.StatusUnprocessableEntity},
+		{"too many sites (refused before authorizing each)", "org1", map[string]any{"site_ids": slices.Repeat([]uint32{1}, 101), "from": "2026-01-01", "to": "2026-01-31", "metrics": []string{"visitors"}}, nil, http.StatusUnprocessableEntity},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

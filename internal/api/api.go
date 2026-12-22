@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -488,6 +489,9 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 // sites of two orgs are 400 only when the caller can read all of them (§6.5, no enumeration).
 func (h *handlers) querySites(ctx context.Context, ids []uint32) (semantic.Scope, error) {
 	var scope semantic.Scope
+	if len(ids) == 0 || len(ids) > semantic.MaxSites { // before the lookup and one authorization per id
+		return scope, huma.Error422UnprocessableEntity(fmt.Sprintf("site_ids must contain 1-%d sites", semantic.MaxSites))
+	}
 	list, err := h.o.Sites.SitesByIDs(ctx, ids)
 	if err != nil {
 		slog.ErrorContext(ctx, "load sites", "err", err)
