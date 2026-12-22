@@ -25,6 +25,7 @@ import { ApiError, type Site, toRecords, useSites, useStats } from '@/lib/api/cl
 import { periods, ymd } from '@/lib/dates'
 import { formatCount, formatPercent } from '@/lib/format'
 import { lower, t, tr } from '@/lib/i18n'
+import { useDebounced } from '@/lib/use-debounced'
 import { useGoals } from '../goals/goals-api'
 import { cleanConditions, type PropCondition, PropConditions } from '../goals/prop-conditions'
 import { usePropKeys } from '../tracking/tracking-api'
@@ -565,7 +566,7 @@ function Builder({
                       onValueChange={(v) => setStep(i, { value: v })}
                       options={goals.map((g) => ({
                         value: String(g.id),
-                        label: g.archived ? `${g.name} (archived)` : g.name,
+                        label: g.archived ? t('{name} (archived)', { name: g.name }) : g.name,
                       }))}
                     />
                   ) : (
@@ -810,15 +811,6 @@ export function useValueOptions(site: Site) {
     pages: values(pages.data, 'page', 'pageviews'),
     events: values(events.data, 'event_name', 'events'),
   }
-}
-
-export function useDebounced<T>(value: T, ms: number): T {
-  const [v, setV] = useState(value)
-  useEffect(() => {
-    const item = setTimeout(() => setV(value), ms)
-    return () => clearTimeout(item)
-  }, [value, ms])
-  return v
 }
 
 /** "Would have converted 184 of 2,310 visits (8.0 %)" + mini step bars, last 30 days. */

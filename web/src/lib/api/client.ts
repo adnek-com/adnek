@@ -1,12 +1,13 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import createClient from 'openapi-fetch'
 import { DIMENSION_NAMES, METRICS } from '@/lib/areas'
 import { getToken } from '@/lib/auth'
 import { t, uiLanguage } from '@/lib/i18n'
+import { keys } from './keys'
 import type { paths } from './schema.gen'
 
 // Types derive from paths (not schema names) so they survive regenerating schema.gen.ts.
-type Json<T> = T extends { content: { 'application/json': infer B } } ? B : never
+export type Json<T> = T extends { content: { 'application/json': infer B } } ? B : never
 export type Query = Json<paths['/api/v1/query']['post']['requestBody']>
 export type QueryResult = Json<paths['/api/v1/query']['post']['responses']['200']>
 export type Site = Json<paths['/api/v1/sites']['get']['responses']['200']>['sites'][number]
@@ -45,6 +46,31 @@ api.use({
 
 export const OFFLINE = t("Couldn't reach adnek. Check your connection and try again.")
 
+let onApiError: (e: ApiError) => void = () => {}
+
+/**
+ * app.tsx registers the app-wide handler (expired session → /login, sso_required → identity
+ * provider, reauth_required → "Confirm it's you") once the router exists. Every API error passes
+ * through it, from queries, mutations and imperative calls alike: they all end in unwrap or apiError.
+ */
+export const setApiErrorHandler = (fn: (e: ApiError) => void) => {
+  onApiError = fn
+}
+
+/** The ApiError of a non-2xx response (from its problem body), reported to the app-wide handler. */
+export function apiError(response: Response, body: unknown): ApiError {
+  const problem = (body ?? {}) as { detail?: string; title?: string; type?: string }
+  const retry = Number(response.headers?.get('Retry-After'))
+  const e = new ApiError(
+    response.status,
+    problem.detail || problem.title || response.statusText,
+    problem.type,
+    retry > 0 ? retry : undefined,
+  )
+  onApiError(e)
+  return e
+}
+
 /** Resolves an openapi-fetch call to its data or throws ApiError. */
 export async function unwrap<T>(
   call: Promise<{ data?: T; error?: unknown; response: Response }>,
@@ -59,14 +85,14 @@ export async function unwrap<T>(
   }
   const { data, error, response } = res
   if (response.ok && data !== undefined) return data
-  const problem = (error ?? {}) as { detail?: string; title?: string; type?: string }
-  const retry = Number(response.headers?.get('Retry-After'))
-  throw new ApiError(
-    response.status,
-    problem.detail || problem.title || response.statusText,
-    problem.type,
-    retry > 0 ? retry : undefined,
-  )
+  throw apiError(response, error)
+}
+
+/** Resolves a call without a response body (204/202) or throws ApiError. */
+export async function unwrapEmpty(
+  call: Promise<{ error?: unknown; response: Response }>,
+): Promise<void> {
+  await unwrap(call.then((r) => ({ ...r, data: r.response.ok ? true : undefined })))
 }
 
 /** Result rows as objects keyed by column id. */
@@ -80,7 +106,7 @@ export function toRecords(r: QueryResult): Record<string, unknown>[] {
 /** Runs a semantic query; the query object itself is the cache key. */
 export function useStats(q: Query | undefined) {
   return useQuery({
-    queryKey: ['query', q],
+    queryKey: keys.query(q),
     queryFn: () => unwrap(api.POST('/api/v1/query', { body: q as Query })),
     enabled: q !== undefined,
   })
@@ -90,10 +116,15 @@ export function useStats(q: Query | undefined) {
 const localizeSite = <S extends { all?: boolean; name: string }>(s: S): S =>
   s.all ? { ...s, name: t('All websites and apps') } : s
 
+/** GET /sites, shared by useSites and the route loaders that warm it. */
+export const sitesQuery = queryOptions({
+  queryKey: keys.sites(),
+  queryFn: () => unwrap(api.GET('/api/v1/sites')),
+})
+
 export function useSites() {
   return useQuery({
-    queryKey: ['sites'],
-    queryFn: () => unwrap(api.GET('/api/v1/sites')),
+    ...sitesQuery,
     select: (d) => (d.sites ?? []).map(localizeSite),
   })
 }
@@ -126,7 +157,7 @@ export function useCatalog() {
 
 /** The query of one site (GET /api/v1/sites/{id}), shared by useSiteDetail and fetchQuery callers. */
 export const siteDetailQuery = (id: number | undefined) => ({
-  queryKey: ['site', id],
+  queryKey: keys.site(id),
   queryFn: () =>
     unwrap(api.GET('/api/v1/sites/{id}', { params: { path: { id: id as number } } })).then(
       localizeSite,

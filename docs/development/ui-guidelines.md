@@ -21,6 +21,10 @@ checked in review. When in doubt, copy an existing page that does the same thing
   primitives. No `#hex`, `bg-white`, arbitrary values (`text-[…]`), `text-xs|sm|base` or `min-[…px]:` in
   `web/src/features/**`. Chart colours live in `web/src/lib/chart-theme.ts`.
 - Shared pieces, never hand-rolled: `Switch`, `Textarea` (`input.tsx`), `Avatar`, `IconButton`, `Card clip` for a list or table frame, the `link` utility (or `Button variant="link"`) for text links, `refetching` plus `aria-busy` for a report that dims while it refetches. Controls disable at 50 % opacity.
+  Also shared: `ConfirmDialog` (`confirm-dialog.tsx`), `RelTime` (`rel-time.tsx`), `SwitchRow` (`switch.tsx`),
+  `CheckRow` (`input.tsx`), `CopyButton` (`code-block.tsx`) and, in `lib/`, `copyText`/`useCopy` (`clipboard.ts`),
+  `useDebounced` (`use-debounced.ts`), `formatDate` (`format.ts`, account and organization timestamps in the
+  viewer's zone) and `carrySiteSearch` (`search-params.ts`, typed search for links between site pages; no `as never`).
 - Motion: exits run on `data-[state=closed]` with `--ease-out` at 0.75 × the enter duration; menus, popovers and selects scale from their anchor; the ⌘K palette and repeat tooltips do not animate; skeletons are static.
 - Mix colours in `oklab`, never `oklch` (hue interpolation turns red plus grey into violet).
 - No sparkle icons; use `Bot` for AI assistants.
@@ -51,7 +55,8 @@ checked in review. When in doubt, copy an existing page that does the same thing
 - **Card grids** (`CardGrid`, `Stack` in `components/ui/card-grid.tsx`): 12 columns, gap 16, and only the layouts
   `12`, `8-4`, `4-8`, `6-6`, `4-4-4`. The column count divides the number of cards in the row (three cards are
   `4-4-4`), so a row never ends with an empty cell. Cards in a row have equal heights; footers are pinned to the
-  bottom. Responsive collapse follows the container width, never viewport media queries.
+  bottom. Responsive collapse follows the container width, never viewport media queries; when JS has to switch the
+  layout (DataTable's list rows, a docked sheet), measure the element with `useMinWidth` (`lib/media.ts`).
 - **Settings panes** use the templates in `components/settings/page.tsx`: `SettingsOverview` (overview),
   `FormPage` with an optional `Aside` (form), `CollectionPage` (tables), `LongFormPage` with `SectionNav` (four or
   more sections). In two-column templates nothing spans both columns. A dirty pane saves only through the shared

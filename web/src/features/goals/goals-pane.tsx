@@ -33,11 +33,13 @@ import {
   unwrap,
   useStats,
 } from '@/lib/api/client'
+import { keys } from '@/lib/api/keys'
 import { dayKey, eachDay, type Period, periods, ymd } from '@/lib/dates'
 import { formatCount, formatDayRange, formatPercent, formatRatio, MISSING } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { currentLocale } from '@/lib/locale'
 import { resolvePeriod } from '@/lib/search-params'
+import { useDebounced } from '@/lib/use-debounced'
 import { usePropKeys } from '../tracking/tracking-api'
 import {
   type Goal,
@@ -155,7 +157,7 @@ function Goals({ site }: { site: Site }) {
         totals: true,
       }
       return {
-        queryKey: ['query', body],
+        queryKey: keys.query(body),
         queryFn: () => unwrap(api.POST('/api/v1/query', { body })),
         staleTime: 60_000,
       }
@@ -898,15 +900,6 @@ function GoalEditor({
       </DialogFooter>
     </div>
   )
-}
-
-function useDebounced<T>(value: T, ms: number): T {
-  const [v, setV] = useState(value)
-  useEffect(() => {
-    const item = setTimeout(() => setV(value), ms)
-    return () => clearTimeout(item)
-  }, [value, ms])
-  return v
 }
 
 /** "Would have matched 184 visits in the last 30 days · 0.8 % of 23,040" + the daily line. */

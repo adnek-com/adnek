@@ -28,7 +28,12 @@ const emit = () => {
 /** Shows a toast for the result of a user action (never for data errors; those stay in the card). */
 export function toast(item: ToastInput): number {
   const id = nextId++
-  items = [...items, { ...item, id }].slice(-3) // max 3 stacked
+  items = [...items, { ...item, id }]
+  // Max 3 stacked. Errors stay until dismissed, so an older success or info toast leaves first.
+  while (items.length > 3) {
+    const i = items.findIndex((x, n) => x.tone !== 'error' && n < items.length - 1)
+    items.splice(Math.max(i, 0), 1)
+  }
   emit()
   return id
 }

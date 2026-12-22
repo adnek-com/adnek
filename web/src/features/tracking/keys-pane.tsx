@@ -5,6 +5,7 @@ import { CollectionPage } from '@/components/settings/page'
 import { ShowOnce } from '@/components/settings/show-once'
 import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DataTable, type DataTableColumn, type SortState } from '@/components/ui/data-table'
 import {
   Dialog,
@@ -16,15 +17,16 @@ import {
 } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Field, Input } from '@/components/ui/input'
+import { RelTime } from '@/components/ui/rel-time'
 import { toast } from '@/components/ui/toast'
 import { errorText } from '@/features/iam/api'
-import { ConfirmDialog, formatDate, RelTime } from '@/features/iam/common'
 import { useCurrentSite } from '@/features/settings/panes'
 import { trackingOrigin } from '@/features/settings/tracking-domain'
 import { useMayManage } from '@/features/sites/site-general-pane'
-import { api, type Site, unwrap } from '@/lib/api/client'
+import { api, type Site, unwrap, unwrapEmpty } from '@/lib/api/client'
 import type { components } from '@/lib/api/schema.gen'
 import { isAppSite } from '@/lib/features'
+import { formatDate } from '@/lib/format'
 import { t, tr } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -68,12 +70,12 @@ function useKeyMutations(siteId: number) {
       onSuccess,
     }),
     revoke: useMutation({
-      mutationFn: async (id: number) => {
-        const res = await api.DELETE('/api/v1/sites/{id}/keys/{key_id}', {
-          params: { path: { id: siteId, key_id: id } },
-        })
-        if (!res.response.ok) await unwrap(Promise.resolve(res)) // 204 has no body
-      },
+      mutationFn: (id: number) =>
+        unwrapEmpty(
+          api.DELETE('/api/v1/sites/{id}/keys/{key_id}', {
+            params: { path: { id: siteId, key_id: id } },
+          }),
+        ),
       onSuccess,
     }),
   }

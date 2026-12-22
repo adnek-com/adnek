@@ -96,6 +96,8 @@ function setWide(wide: boolean) {
     addEventListener() {},
     removeEventListener() {},
   })) as never
+  // DataTable switches to list rows by its own width (container rule), not the viewport.
+  HTMLElement.prototype.getBoundingClientRect = () => ({ width: wide ? 900 : 375 }) as DOMRect
 }
 
 const ok = (data: unknown) =>

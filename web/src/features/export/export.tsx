@@ -1,13 +1,12 @@
 import { Download, FileText } from 'lucide-react'
 import { MenuItem, MenuSeparator } from '@/components/ui/menu'
 import { dismissToast, toast } from '@/components/ui/toast'
-import { api, type Query, unwrap } from '@/lib/api/client'
+import { api, type Json, type Query, unwrap } from '@/lib/api/client'
 import type { paths } from '@/lib/api/schema.gen'
 import { t } from '@/lib/i18n'
 
 /** distribution.md §2: server exports of a report's own query, and its print PDF. */
 
-type Json<T> = T extends { content: { 'application/json': infer B } } ? B : never
 export type PdfRequest = Json<paths['/api/v1/sites/{id}/report.pdf']['post']['requestBody']>
 export type PdfBlock = PdfRequest['blocks'][number]
 export type ExportFormat = 'csv' | 'tsv' | 'xlsx'

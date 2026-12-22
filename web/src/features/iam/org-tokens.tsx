@@ -3,8 +3,11 @@ import { AlertTriangle } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { CollectionPage, FormPage, NoAccess } from '@/components/settings/page'
 import { Badge } from '@/components/ui/badge'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DataTable, type DataTableColumn, type SortState } from '@/components/ui/data-table'
 import { EmptyState } from '@/components/ui/empty-state'
+import { RelTime } from '@/components/ui/rel-time'
+import { formatDate } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import {
   errorText,
@@ -17,7 +20,6 @@ import {
   useOrgTokens,
   useServiceAccounts,
 } from './api'
-import { ConfirmDialog, formatDate, RelTime } from './common'
 import { scopeSummary } from './tokens'
 
 // Settings › Organization › Tokens: every token of the organization (members' personal tokens and service

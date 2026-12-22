@@ -12,7 +12,8 @@ const files = (dir: string): string[] =>
 
 const sources = () => files(join(__dirname))
 
-describe('design rules in the source', () => {
+// Each rule parses every source file; a busy CI runner needs more than the 5 s default.
+describe('design rules in the source', { timeout: 30_000 }, () => {
   // design-system G9: mixing two hues in oklch interpolates the hue angle (red + neutral
   // blue-grey renders violet). Mixing with `transparent` is fine: it has no hue to interpolate.
   it('mixes two colours in oklab, never oklch', () => {
@@ -43,6 +44,17 @@ describe('design rules in the source', () => {
       /type="password"\s+autoComplete="off"|autoComplete="off"\s+type="password"/.test(
         readFileSync(p, 'utf8'),
       ),
+    )
+    expect(bad).toEqual([])
+  })
+
+  // TanStack Router types routes, params and search; a cast in navigation hides a renamed route or
+  // search key from tsc (carry site search with carrySiteSearch from lib/search-params).
+  it('casts no navigation to never in the shell and routes', () => {
+    const bad = sources().filter(
+      (p) =>
+        /[\\/](components[\\/]layout|routes)[\\/]/.test(p) &&
+        readFileSync(p, 'utf8').includes('as never'),
     )
     expect(bad).toEqual([])
   })
@@ -82,7 +94,7 @@ describe('design rules in the source', () => {
   // design-system §4.10 (i18n): user-facing JSX text goes through t()/tr(). Literal text is only
   // allowed inside code and key caps, plus the wordmark.
   // Parses every .tsx file: slower than the default 5 s while the whole suite runs in parallel.
-  it('has no raw text in JSX outside code', { timeout: 20_000 }, () => {
+  it('has no raw text in JSX outside code', () => {
     const allowed = new Set(['adnek', 'DB-IP'])
     const bad = sources()
       .filter((p) => p.endsWith('.tsx'))
@@ -151,6 +163,22 @@ describe('design rules in the source', () => {
           if (ts.isJsxAttribute(n) && props.test(n.name.getText()) && n.initializer) {
             if (texts(n.initializer).some(words)) out.push(`${p}: ${n.getText()}`)
           }
+          // Default texts of text props (`placeholder = 'Select…'`) and labels glued from fragments
+          // (`${name} (archived)`); plain literal labels are product names (SAML 2.0, GTM).
+          if (
+            (ts.isBindingElement(n) || ts.isParameter(n)) &&
+            n.initializer &&
+            /^(placeholder|searchPlaceholder|emptyText|label|title)$/.test(n.name.getText()) &&
+            texts(n.initializer).some(words)
+          )
+            out.push(`${p}: ${n.getText()}`)
+          if (
+            ts.isPropertyAssignment(n) &&
+            n.name.getText() === 'label' &&
+            /\$\{/.test(n.initializer.getText()) &&
+            texts(n.initializer).some(words)
+          )
+            out.push(`${p}: ${n.getText()}`)
           if (ts.isJsxAttribute(n) && n.name.getText() === 'facts') {
             const fact = (m: ts.Node) => {
               if (ts.isPropertyAssignment(m) && /^(label|value)$/.test(m.name.getText())) {

@@ -9,7 +9,8 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { Field, Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { errorText } from '@/features/iam/api'
-import { api, unwrap } from '@/lib/api/client'
+import { api, unwrap, unwrapEmpty } from '@/lib/api/client'
+import { keys } from '@/lib/api/keys'
 import { t } from '@/lib/i18n'
 import { type CalculatedMetric, useCalculatedMetrics } from '@/lib/metrics'
 
@@ -50,7 +51,7 @@ function useSaveCalc(orgId: number) {
           ),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['calc-metrics', orgId] })
-      qc.invalidateQueries({ queryKey: ['query'] })
+      qc.invalidateQueries({ queryKey: keys.query() })
     },
   })
 }
@@ -58,13 +59,12 @@ function useSaveCalc(orgId: number) {
 function useDeleteCalc(orgId: number) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (id: number) => {
-      const { error, response } = await api.DELETE(
-        '/api/v1/orgs/{id}/calculated-metrics/{metricId}',
-        { params: { path: { id: orgId, metricId: id } } },
-      )
-      if (!response.ok) await unwrap(Promise.resolve({ error, response })) // 204 has no body
-    },
+    mutationFn: (id: number) =>
+      unwrapEmpty(
+        api.DELETE('/api/v1/orgs/{id}/calculated-metrics/{metricId}', {
+          params: { path: { id: orgId, metricId: id } },
+        }),
+      ),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['calc-metrics', orgId] }),
   })
 }

@@ -2,6 +2,7 @@ import { ChevronDown, Tag } from 'lucide-react'
 import { useState } from 'react'
 import { Banner } from '@/components/ui/banner'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import {
   Dialog,
   DialogContent,
@@ -25,7 +26,6 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Switch } from '@/components/ui/switch'
 import { toast } from '@/components/ui/toast'
 import { errorText, useCan } from '@/features/iam/api'
-import { ConfirmDialog } from '@/features/iam/common'
 import { useSite } from '@/features/report/site-context'
 import { dimensionName } from '@/lib/areas'
 import { chipLabel, type FilterChip, serializeFilters } from '@/lib/filters'

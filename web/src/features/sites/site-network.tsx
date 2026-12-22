@@ -9,6 +9,7 @@ import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ribbonPath } from '@/features/transitions/transitions-model'
 import { api, toRecords, unwrap } from '@/lib/api/client'
+import { keys } from '@/lib/api/keys'
 import type { Period } from '@/lib/dates'
 import { formatCount, formatPercent } from '@/lib/format'
 import { t } from '@/lib/i18n'
@@ -441,7 +442,7 @@ function SourcesFlow({
   timezone: string
 }) {
   const channels = useQuery({
-    queryKey: ['query', 'network-sources', site.site_id, period, timezone],
+    queryKey: keys.query('network-sources', site.site_id, period, timezone),
     queryFn: () =>
       unwrap(
         api.POST('/api/v1/query', {

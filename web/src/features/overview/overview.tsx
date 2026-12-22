@@ -12,6 +12,7 @@ import { SiteToolbar } from '@/features/report/site-toolbar'
 import { DebugHint, DropSummary } from '@/features/tracking/drops'
 import { useSnippet } from '@/features/tracking/tracking-api'
 import { api, toRecords, unwrap, useStats } from '@/lib/api/client'
+import { keys } from '@/lib/api/keys'
 import { OVERVIEW_CARDS, OVERVIEW_KPIS } from '@/lib/areas'
 import { addDays } from '@/lib/dates'
 import { isAppSite } from '@/lib/features'
@@ -115,9 +116,9 @@ function WaitingForFirstEvent() {
   const arrived = live.data ? Number(toRecords(live.data)[0]?.pageviews ?? 0) > 0 : false
   useEffect(() => {
     if (!arrived) return
-    queryClient.invalidateQueries({ queryKey: ['query'] })
+    queryClient.invalidateQueries({ queryKey: keys.query() })
     // first_event_at brings the scope group back (M1).
-    queryClient.invalidateQueries({ queryKey: ['sites'] })
+    queryClient.invalidateQueries({ queryKey: keys.sites() })
   }, [arrived, queryClient])
   const snippet = useSnippet(site.id) ?? ''
   // m5: `page` placement, left on the h1 edge, max 40rem.

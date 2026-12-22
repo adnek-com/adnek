@@ -275,6 +275,24 @@ export function formatDateTime(iso: string, timeZone: string, locale?: string): 
   }
 }
 
+/**
+ * A moment in the viewer's own time zone, "Mar 10, 2027" (with `time`: "Mar 10, 2027, 2:03 PM"), for
+ * account and organization timestamps (tokens, members) that belong to no website.
+ */
+export function formatDate(
+  iso?: string | null,
+  { time = false, locale }: { time?: boolean; locale?: string } = {},
+): string {
+  const d = new Date(iso ?? '')
+  if (!iso || Number.isNaN(d.getTime())) return MISSING
+  return df(loc(locale), {
+    dateStyle: 'medium',
+    ...(time ? { timeStyle: 'short' } : {}),
+    // The viewer's zone, not the UTC default of df (explicit, so the cache key differs).
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  }).format(d)
+}
+
 /** The month of a YYYY-MM-DD day: "Oct 2026" (retention cohorts by month). */
 export function formatMonth(day: string, locale?: string): string {
   const d = utcDate(day)

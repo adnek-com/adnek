@@ -45,13 +45,14 @@ export function setSingleKeysEnabled(on: boolean): void {
   }
 }
 
+// Text entry (any editable host, IME composition) and modal or popup layers own their keys.
+const OWNED =
+  'input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"],' +
+  '[role="combobox"],[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]'
+
 function typing(e: KeyboardEvent): boolean {
   const item = e.target as HTMLElement | null
-  return Boolean(
-    item?.closest(
-      'input,textarea,select,[contenteditable="true"],[role="dialog"],[role="menu"],[role="listbox"]',
-    ),
-  )
+  return e.isComposing || Boolean(item?.closest?.(OWNED))
 }
 
 /**

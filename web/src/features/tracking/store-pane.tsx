@@ -4,6 +4,7 @@ import { CollectionPage } from '@/components/settings/page'
 import { ShowOnce } from '@/components/settings/show-once'
 import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import {
   Dialog,
@@ -15,12 +16,12 @@ import {
 } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Field, Input } from '@/components/ui/input'
+import { RelTime } from '@/components/ui/rel-time'
 import { toast } from '@/components/ui/toast'
 import { errorText } from '@/features/iam/api'
-import { ConfirmDialog, RelTime } from '@/features/iam/common'
 import { useCurrentSite } from '@/features/settings/panes'
 import { useMayManage } from '@/features/sites/site-general-pane'
-import { api, type Site, unwrap } from '@/lib/api/client'
+import { api, type Site, unwrap, unwrapEmpty } from '@/lib/api/client'
 import type { components } from '@/lib/api/schema.gen'
 import { t } from '@/lib/i18n'
 
@@ -60,12 +61,12 @@ function useStoreMutations(siteId: number) {
       gcTime: 0, // the URL with its token lives only in the dialog
     }),
     remove: useMutation({
-      mutationFn: async (store: Store) => {
-        const res = await api.DELETE('/api/v1/sites/{id}/store-endpoints/{store}', {
-          params: { path: { id: siteId, store } },
-        })
-        if (!res.response.ok) await unwrap(Promise.resolve(res))
-      },
+      mutationFn: (store: Store) =>
+        unwrapEmpty(
+          api.DELETE('/api/v1/sites/{id}/store-endpoints/{store}', {
+            params: { path: { id: siteId, store } },
+          }),
+        ),
       onSuccess,
     }),
   }

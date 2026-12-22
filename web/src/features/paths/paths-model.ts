@@ -1,7 +1,7 @@
 import { ribbonPath } from '@/features/transitions/transitions-model'
+import type { Json } from '@/lib/api/client'
 import type { paths } from '@/lib/api/schema.gen'
 
-type Json<T> = T extends { content: { 'application/json': infer B } } ? B : never
 type Op = paths['/api/v1/sites/{id}/paths']['post']
 export type PathsQuery = Json<Op['requestBody']>
 export type Paths = Json<Op['responses']['200']>

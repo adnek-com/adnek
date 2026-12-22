@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, type Query, unwrap } from '@/lib/api/client'
+import { api, type Json, type Query, unwrap, unwrapEmpty } from '@/lib/api/client'
+import { keys } from '@/lib/api/keys'
 import type { paths } from '@/lib/api/schema.gen'
 import { t } from '@/lib/i18n'
 import { conditionsSummary } from './prop-conditions'
 
-type Json<T> = T extends { content: { 'application/json': infer B } } ? B : never
 export type Goal = Json<
   paths['/api/v1/sites/{id}/goals']['get']['responses']['200']
 >['goals'][number]
@@ -140,7 +140,7 @@ export function useSaveGoal(siteId: number) {
         }
       })
       qc.invalidateQueries({ queryKey: ['goals', siteId] })
-      qc.invalidateQueries({ queryKey: ['query'] })
+      qc.invalidateQueries({ queryKey: keys.query() })
     },
   })
 }
@@ -179,15 +179,15 @@ export function goalErrors(f: {
 export function useDeleteGoal(siteId: number) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (id: number) => {
-      const { error, response } = await api.DELETE('/api/v1/sites/{id}/goals/{goalId}', {
-        params: { path: { id: siteId, goalId: id } },
-      })
-      if (!response.ok) await unwrap(Promise.resolve({ error, response })) // 204 has no body
-    },
+    mutationFn: (id: number) =>
+      unwrapEmpty(
+        api.DELETE('/api/v1/sites/{id}/goals/{goalId}', {
+          params: { path: { id: siteId, goalId: id } },
+        }),
+      ),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['goals', siteId] })
-      qc.invalidateQueries({ queryKey: ['query'] })
+      qc.invalidateQueries({ queryKey: keys.query() })
     },
   })
 }

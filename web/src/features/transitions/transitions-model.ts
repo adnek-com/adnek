@@ -15,11 +15,11 @@ import {
   TextSearch,
   Users,
 } from 'lucide-react'
+import type { Json } from '@/lib/api/client'
 import type { paths } from '@/lib/api/schema.gen'
 import { dimensionValueLabel } from '@/lib/format'
 import { t } from '@/lib/i18n'
 
-type Json<T> = T extends { content: { 'application/json': infer B } } ? B : never
 type Op = paths['/api/v1/sites/{id}/transitions']['post']
 export type TransitionsQuery = Json<Op['requestBody']>
 export type Transitions = Json<Op['responses']['200']>

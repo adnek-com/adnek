@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { copyText } from '@/lib/clipboard'
+import { useCopy } from '@/lib/clipboard'
 import { t } from '@/lib/i18n'
 
 /**
@@ -44,18 +44,13 @@ export function ShowOnce({
   onDone: () => void
 }) {
   const id = useId()
-  const [copied, setCopied] = useState(false)
   const [everCopied, setEverCopied] = useState(false)
   const [prompt, setPrompt] = useState(false)
   const done = useRef<HTMLButtonElement>(null)
   const wasPrompt = useRef(false)
   const What = what.charAt(0).toUpperCase() + what.slice(1)
+  const { copied, copy: copyQuietly } = useCopy(What)
 
-  useEffect(() => {
-    if (!copied) return
-    const item = setTimeout(() => setCopied(false), 2000)
-    return () => clearTimeout(item)
-  }, [copied])
   useEffect(() => {
     if (wasPrompt.current && !prompt) done.current?.focus()
     wasPrompt.current = prompt
@@ -74,16 +69,10 @@ export function ShowOnce({
   }, [])
 
   async function copy() {
-    try {
-      if (!navigator.clipboard) throw new Error('unavailable')
-      await navigator.clipboard.writeText(secret)
-      setCopied(true)
-      setEverCopied(true)
-      setPrompt(false)
-    } catch {
-      // Says why and how to copy manually (the field selects all on click).
-      void copyText(secret, What)
-    }
+    // A blocked clipboard toasts why and how to copy manually (the field selects all on click).
+    if (!(await copyQuietly(secret))) return
+    setEverCopied(true)
+    setPrompt(false)
   }
 
   return (

@@ -125,7 +125,7 @@ export function WidgetFields({
               { value: 'europe', label: t('Europe (countries)') },
               ...REGION_MAP_COUNTRIES.map((c) => ({
                 value: c,
-                label: `${countryName(c)} (regions)`,
+                label: t('{country} (regions)', { country: countryName(c) }),
               })),
             ]}
           />

@@ -1,9 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { withReauth } from '@/features/iam/reauth'
-import { api, unwrap } from '@/lib/api/client'
+import { api, type Json, unwrap, unwrapEmpty } from '@/lib/api/client'
 import type { paths } from '@/lib/api/schema.gen'
 
-type Json<T> = T extends { content: { 'application/json': infer B } } ? B : never
 type Route = paths['/api/v1/orgs/{org_id}/data-export']
 /** GET /orgs/{id}/data-export: the bucket (without its secret) and the status per website or app. */
 export type DataExport = Json<Route['get']['responses']['200']>
@@ -37,13 +36,7 @@ export function useDeleteDataExport(orgId: number) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: () =>
-      withReauth(async () => {
-        const { response, error } = await api.DELETE(
-          '/api/v1/orgs/{org_id}/data-export',
-          path(orgId),
-        )
-        if (!response.ok) await unwrap(Promise.resolve({ error, response }))
-      }),
+      withReauth(() => unwrapEmpty(api.DELETE('/api/v1/orgs/{org_id}/data-export', path(orgId)))),
     onSuccess: () => qc.setQueryData(key(orgId), { destination: null, sites: [] }),
   })
 }

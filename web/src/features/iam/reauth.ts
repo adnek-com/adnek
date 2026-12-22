@@ -22,16 +22,29 @@ export function registerReauth(fn: Ask): () => void {
 
 export const isReauth = (e: unknown) => e instanceof ApiError && e.type === 'reauth_required'
 
-/** Asks for confirmation; resolves true once the session was re-authenticated. */
-export const requestReauth = (): Promise<boolean> => top()?.() ?? Promise.resolve(false)
+let pending: Promise<boolean> | undefined
+
+/**
+ * Asks for confirmation; resolves true once the session was re-authenticated. Concurrent asks (the
+ * app-wide error handler and withReauth see the same 401) share one prompt.
+ */
+export function requestReauth(): Promise<boolean> {
+  const ask = top()
+  if (!ask) return Promise.resolve(false)
+  pending ??= ask().finally(() => {
+    pending = undefined
+  })
+  return pending
+}
 
 export async function withReauth<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn()
   } catch (e) {
-    const ask = top()
-    if (!isReauth(e) || !ask) throw e
-    if (!(await ask())) throw new ApiError(401, t('Confirmation cancelled.'), 'reauth_cancelled')
+    if (!isReauth(e) || !top()) throw e
+    if (!(await requestReauth())) {
+      throw new ApiError(401, t('Confirmation cancelled.'), 'reauth_cancelled')
+    }
     return fn()
   }
 }

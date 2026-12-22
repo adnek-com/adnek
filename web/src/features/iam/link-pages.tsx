@@ -5,6 +5,8 @@ import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
 import { Field, Input } from '@/components/ui/input'
 import { ApiError } from '@/lib/api/client'
+import { keys } from '@/lib/api/keys'
+import { formatDate } from '@/lib/format'
 import { t, tr } from '@/lib/i18n'
 import {
   acceptInvitation,
@@ -17,7 +19,6 @@ import {
   verifyEmail,
 } from './api'
 import { AuthLayout } from './auth-layout'
-import { formatDate } from './common'
 import { passwordError } from './setup-wizard'
 
 const linkClass = 'link text-fg'
@@ -41,7 +42,7 @@ export function InvitePage({ token }: { token: string }) {
     retry: false,
     enabled: !!token,
   })
-  const me = useQuery({ queryKey: ['me'], queryFn: getMe, retry: false })
+  const me = useQuery({ queryKey: keys.me(), queryFn: getMe, retry: false })
   const [name, setName] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')

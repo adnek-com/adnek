@@ -30,12 +30,13 @@ import {
 } from '@/components/ui/dialog'
 import { Field, Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/toast'
-import { api, unwrap, useSites } from '@/lib/api/client'
+import { api, unwrap, unwrapEmpty, useSites } from '@/lib/api/client'
+import { invalidateSite, keys } from '@/lib/api/keys'
 import { kindLabel } from '@/lib/features'
+import { formatDate } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { errorText, holds, type MeOrg, roleLabel, setCurrentOrg, useCurrentOrg, useMe } from './api'
-import { formatDate } from './common'
 import { withReauth } from './reauth'
 import { ReauthGate } from './reauth-dialog'
 
@@ -44,11 +45,6 @@ import { ReauthGate } from './reauth-dialog'
 
 const MAX_NAME = 200
 
-async function noContent(call: Promise<{ error?: unknown; response: Response }>) {
-  const { error, response } = await call
-  if (!response.ok) await unwrap(Promise.resolve({ error, response }))
-}
-
 export const createOrg = (name: string) => unwrap(api.POST('/api/v1/orgs', { body: { name } }))
 
 const renameOrg = (org: number, name: string) =>
@@ -56,7 +52,7 @@ const renameOrg = (org: number, name: string) =>
 
 const deleteOrg = (org: number, confirmName: string) =>
   withReauth(() =>
-    noContent(
+    unwrapEmpty(
       api.DELETE('/api/v1/orgs/{org_id}', {
         params: { path: { org_id: org } },
         body: { confirm_name: confirmName },
@@ -73,7 +69,7 @@ const useTrash = (org: number) =>
   })
 
 const restoreSite = (org: number, id: number) =>
-  noContent(
+  unwrapEmpty(
     api.POST('/api/v1/orgs/{org_id}/trash/{id}/restore', {
       params: { path: { org_id: org, id } },
     }),
@@ -82,7 +78,7 @@ const restoreSite = (org: number, id: number) =>
 // Delete permanently (from the trash): Sensitive on the server, so a sign-in older than 10 minutes asks again.
 const deleteSite = (id: number, confirmName: string) =>
   withReauth(() =>
-    noContent(
+    unwrapEmpty(
       api.DELETE('/api/v1/sites/{id}', {
         params: { path: { id } },
         body: { confirm_name: confirmName },
@@ -117,7 +113,7 @@ function OrgEditor({ org }: { org: MeOrg }) {
     mutationFn: (n: string) => renameOrg(org.id, n),
     onSuccess: (o) => {
       setName(o.name)
-      void qc.invalidateQueries({ queryKey: ['me'] })
+      void qc.invalidateQueries({ queryKey: keys.me() })
       toast({ title: t('Changes saved'), tone: 'success' })
     },
   })
@@ -205,8 +201,7 @@ function Trash({ org }: { org: MeOrg }) {
     onSuccess: (_, s) => {
       toast({ title: t('{name} restored', { name: s.name }), tone: 'success' })
       void qc.invalidateQueries({ queryKey: ['org', org.id, 'trash'] })
-      void qc.invalidateQueries({ queryKey: ['sites'] })
-      void qc.invalidateQueries({ queryKey: ['site'] })
+      invalidateSite(qc)
     },
     onError: (e) => toast({ title: errorText(e), tone: 'error' }),
   })
@@ -323,8 +318,8 @@ function DeleteOrgDialog({ org, onClose }: { org: MeOrg; onClose: () => void }) 
         description: t('The data of its websites and apps is being removed.'),
         tone: 'success',
       })
-      void qc.invalidateQueries({ queryKey: ['me'] })
-      void qc.invalidateQueries({ queryKey: ['sites'] })
+      void qc.invalidateQueries({ queryKey: keys.me() })
+      void qc.invalidateQueries({ queryKey: keys.sites() })
       navigate({ to: '/' })
     },
   })
@@ -428,7 +423,7 @@ export function CreateOrgDialog({ onClose }: { onClose: () => void }) {
   const create = useMutation({
     mutationFn: () => createOrg(name.trim()),
     onSuccess: async (o) => {
-      await qc.invalidateQueries({ queryKey: ['me'] })
+      await qc.invalidateQueries({ queryKey: keys.me() })
       setCurrentOrg(o.id)
       toast({ title: t('{name} created', { name: o.name }), tone: 'success' })
       onClose()

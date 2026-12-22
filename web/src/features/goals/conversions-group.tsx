@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { NavGroupHeader, NavItem } from '@/components/ui/nav-item'
 import { FunnelsNavItem } from '@/features/funnels/funnels-nav-item'
 import { api, type Query, type Site, toRecords, unwrap } from '@/lib/api/client'
+import { keys } from '@/lib/api/keys'
 import type { Period } from '@/lib/dates'
 import { hasFeature, useNavGroup } from '@/lib/features'
 import { toApiFilters } from '@/lib/filters'
@@ -87,7 +88,7 @@ export function ConversionsGroup({
     metrics: ['conversions'],
   })
   const total = (p?: Period) => ({
-    queryKey: ['query', p ? body(p) : null],
+    queryKey: keys.query(p ? body(p) : null),
     queryFn: () => unwrap(api.POST('/api/v1/query', { body: body(p as Period) })),
     enabled: any && p !== undefined,
     staleTime: 60_000,

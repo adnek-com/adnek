@@ -1,9 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, unwrap } from '@/lib/api/client'
+import { api, type Json, unwrap } from '@/lib/api/client'
 import type { paths } from '@/lib/api/schema.gen'
 import { t } from '@/lib/i18n'
 
-type Json<T> = T extends { content: { 'application/json': infer B } } ? B : never
 export type EventWebhook = Json<
   paths['/api/v1/sites/{id}/webhooks']['get']['responses']['200']
 >['webhooks'][number]

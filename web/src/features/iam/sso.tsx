@@ -16,18 +16,19 @@ import { GroupSaveActions, useDirtyGroup } from '@/components/settings/save-bar'
 import { Banner } from '@/components/ui/banner'
 import { Button, buttonVariants, IconButton } from '@/components/ui/button'
 import { CodeBlock } from '@/components/ui/code-block'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { SwitchRow } from '@/components/ui/switch'
 import { toast } from '@/components/ui/toast'
-import { api, unwrap } from '@/lib/api/client'
+import { api, unwrap, unwrapEmpty } from '@/lib/api/client'
 import type { components } from '@/lib/api/schema.gen'
 import { formatCount, formatDay } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { errorText, holds, type MeOrg, roleLabel, useCurrentOrg, useMe } from './api'
-import { ConfirmDialog, SwitchRow } from './common'
 import { withReauth } from './reauth'
 
 // Organization › Single sign-on: one OIDC or SAML connection, the org's
@@ -115,11 +116,6 @@ const useSSO = (org?: number) =>
     queryFn: () => unwrap(api.GET('/api/v1/orgs/{org_id}/sso', path(org as number))),
     enabled: org !== undefined,
   })
-
-async function noContent(call: Promise<{ error?: unknown; response: Response }>) {
-  const { error, response } = await call
-  if (!response.ok) await unwrap(Promise.resolve({ error, response }))
-}
 
 const ROLES = ['admin', 'analyst', 'viewer', 'member', 'billing'] as const
 type Role = (typeof ROLES)[number]
@@ -690,7 +686,7 @@ function SSOForm({ org, saved }: { org: MeOrg; saved: SSOSettings }) {
             confirm={t('Remove')}
             onConfirm={async () => {
               await withReauth(() =>
-                noContent(api.DELETE('/api/v1/orgs/{org_id}/sso', path(org.id))),
+                unwrapEmpty(api.DELETE('/api/v1/orgs/{org_id}/sso', path(org.id))),
               )
               await qc.invalidateQueries({ queryKey: key(org.id) })
               toast({ title: t('Single sign-on removed'), tone: 'success' })
@@ -1097,7 +1093,7 @@ function DomainsGroup({
                 loading={busy === `d:${d.domain}`}
                 onClick={() =>
                   void run(`d:${d.domain}`, () =>
-                    noContent(
+                    unwrapEmpty(
                       api.DELETE('/api/v1/orgs/{org_id}/domains/{domain}', dpath(d.domain)),
                     ),
                   )

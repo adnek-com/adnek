@@ -4,6 +4,7 @@
  * subscriber (the ledger row and the Realtime page), reconnecting with backoff.
  */
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { ApiError, apiError } from '@/lib/api/client'
 import { t } from '@/lib/i18n'
 import type { paths } from './api/schema.gen'
 import { getToken } from './auth'
@@ -54,22 +55,18 @@ export function backoff(attempt: number, random = Math.random): number {
   return Math.round(Math.min(30_000, 1000 * 2 ** attempt) * (0.8 + 0.4 * random()))
 }
 
-class HttpError extends Error {
-  constructor(readonly status: number) {
-    super(`HTTP ${status}`)
-  }
-}
-
 class Stream {
   state: LiveState = { status: 'connecting' }
   listeners = new Set<() => void>()
   private ctrl?: AbortController
   private stopped = false
   private wake?: () => void
+  /** The reconnect loop is active; it ends for good on 401/403/404 until retryNow restarts it. */
+  private running = false
   linger?: ReturnType<typeof setTimeout>
 
   constructor(readonly siteId: number) {
-    void this.run()
+    void this.loop()
     window.addEventListener('online', this.retryNow)
   }
 
@@ -78,14 +75,30 @@ class Stream {
     for (const l of this.listeners) l()
   }
 
-  /** Skips the backoff wait (Retry button, network back online). */
-  retryNow = () => this.wake?.()
+  /** Skips the backoff wait, or reconnects after an error (Retry button, network back online, reauth). */
+  retryNow = () => {
+    if (this.stopped) return
+    if (this.running) this.wake?.()
+    else {
+      this.set({ status: this.state.snapshot ? 'reconnecting' : 'connecting', error: undefined })
+      void this.loop()
+    }
+  }
 
   stop() {
     this.stopped = true
     window.removeEventListener('online', this.retryNow)
     this.ctrl?.abort()
     this.wake?.()
+  }
+
+  private async loop() {
+    this.running = true
+    try {
+      await this.run()
+    } finally {
+      this.running = false
+    }
   }
 
   private async run() {
@@ -104,7 +117,9 @@ class Stream {
           cache: 'no-store',
           signal: ctrl.signal,
         })
-        if (!res.ok || !res.body) throw new HttpError(res.status)
+        // apiError also hands a 401 (expired session, idle-timeout reauth) to the app-wide handler.
+        if (!res.ok) throw apiError(res, await res.json().catch(() => undefined))
+        if (!res.body) throw new Error('empty stream')
         const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
         let buf = ''
         for (;;) {
@@ -129,7 +144,7 @@ class Stream {
       } catch (e) {
         if (this.stopped) return
         // Auth and access errors will not fix themselves by retrying.
-        if (e instanceof HttpError && [401, 403, 404].includes(e.status)) {
+        if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
           this.set({
             status: 'error',
             error: e.status === 404 ? t('Website or app not found') : t('Not allowed'),
@@ -227,4 +242,9 @@ export function closeAllStreams(): void {
     s.stop()
   }
   streams.clear()
+}
+
+/** Reconnects every open stream that gave up (after a successful reauth). */
+export function retryAllStreams(): void {
+  for (const s of streams.values()) s.retryNow()
 }

@@ -5,12 +5,11 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
-import { api, type Site, unwrap, useSites } from '@/lib/api/client'
+import { api, type Json, type Site, unwrap, unwrapEmpty, useSites } from '@/lib/api/client'
 import type { paths } from '@/lib/api/schema.gen'
 import { t } from '@/lib/i18n'
 import { conditionsError, conditionsSummary } from '../goals/prop-conditions'
 
-type Json<T> = T extends { content: { 'application/json': infer B } } ? B : never
 export type Funnel = Json<
   paths['/api/v1/sites/{id}/funnels']['get']['responses']['200']
 >['funnels'][number]
@@ -285,12 +284,12 @@ export function useSaveFunnel(siteId: number) {
 export function useDeleteFunnel(siteId: number) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (id: number) => {
-      const { error, response } = await api.DELETE('/api/v1/sites/{id}/funnels/{funnelId}', {
-        params: { path: { id: siteId, funnelId: id } },
-      })
-      if (!response.ok) await unwrap(Promise.resolve({ error, response })) // 204 has no body
-    },
+    mutationFn: (id: number) =>
+      unwrapEmpty(
+        api.DELETE('/api/v1/sites/{id}/funnels/{funnelId}', {
+          params: { path: { id: siteId, funnelId: id } },
+        }),
+      ),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['funnels', siteId] }),
   })
 }

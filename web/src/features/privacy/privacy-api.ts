@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, unwrap } from '@/lib/api/client'
+import { invalidateSite } from '@/lib/api/keys'
 import type { components } from '@/lib/api/schema.gen'
 import { t } from '@/lib/i18n'
 
@@ -37,7 +38,7 @@ export function useSavePrivacy(siteId: number) {
       unwrap(api.PATCH('/api/v1/sites/{id}/privacy', { params: { path: { id: siteId } }, body })),
     onSuccess: (p) => {
       qc.setQueryData(['privacy', siteId], p)
-      void qc.invalidateQueries({ queryKey: ['site', siteId] }) // the snippet follows the consent mode and hosts
+      invalidateSite(qc, siteId) // the snippet follows the consent mode and hosts
     },
   })
 }

@@ -2,6 +2,7 @@ import { X } from 'lucide-react'
 import { Dialog as D } from 'radix-ui'
 import * as React from 'react'
 import { t } from '@/lib/i18n'
+import { useMinWidth } from '@/lib/media'
 import { cn } from '@/lib/utils'
 import { IconButton } from './button'
 
@@ -73,10 +74,9 @@ export function DialogContent({
 }) {
   const s: DialogSize = size ?? (props.role === 'alertdialog' ? 'alert' : 'md')
   // Radix returns focus only to a <DialogTrigger>. Dialogs opened from state return it to the
-  // control that had focus when they opened (settings.md §5.2).
-  const [opener] = React.useState(() =>
-    typeof document === 'undefined' ? null : document.activeElement,
-  )
+  // control that had focus when they opened (settings.md §5.2). Captured on open, not on mount:
+  // many dialogs stay mounted while closed.
+  const opener = React.useRef<Element | null>(null)
   return (
     <D.Portal>
       <Overlay />
@@ -89,12 +89,18 @@ export function DialogContent({
           (fullScreen ?? s === 'lg') && fullScreenPhone,
         )}
         {...props}
+        onOpenAutoFocus={(e) => {
+          opener.current = document.activeElement
+          props.onOpenAutoFocus?.(e)
+        }}
         onCloseAutoFocus={(e) => {
           props.onCloseAutoFocus?.(e)
-          if (e.defaultPrevented || !(opener instanceof HTMLElement) || !opener.isConnected) return
-          if (opener === document.body) return
+          const el = opener.current
+          opener.current = null
+          if (e.defaultPrevented || !(el instanceof HTMLElement) || !el.isConnected) return
+          if (el === document.body) return
           e.preventDefault()
-          opener.focus()
+          el.focus()
         }}
       >
         <div data-slot="dialog-body" className={cn(body, className)}>
@@ -122,25 +128,6 @@ const sheetSide = {
  */
 export const SheetDockContext = React.createContext<boolean | null>(null)
 
-/** Content width ≥ `rem` (container rule for JS: which sheet variant to use). */
-function useMinWidth(ref: React.RefObject<HTMLElement | null>, rem: number): boolean {
-  const [ok, setOk] = React.useState(false)
-  // Layout effect + a synchronous first measure: a sheet opened right away (⌘K "New goal") never
-  // renders as a modal first (accept-uidesign F3).
-  React.useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const px = () =>
-      rem * (Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16)
-    setOk(el.getBoundingClientRect().width >= px())
-    if (typeof ResizeObserver !== 'function') return
-    const ro = new ResizeObserver(([e]) => setOk((e?.contentRect.width ?? 0) >= px()))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [ref, rem])
-  return ok
-}
-
 /**
  * v3 §2.10 (§5.13.10): the content next to an item sheet. From a content width of 64rem the sheet
  * docks as a second grid column (the list stays visible and usable); below that it is a modal
@@ -154,8 +141,7 @@ export function SheetDock({
   sheet?: React.ReactNode
   children: React.ReactNode
 }) {
-  const ref = React.useRef<HTMLDivElement>(null)
-  const docked = useMinWidth(ref, 64)
+  const [ref, docked] = useMinWidth<HTMLDivElement>(64)
   return (
     <SheetDockContext.Provider value={docked}>
       <div

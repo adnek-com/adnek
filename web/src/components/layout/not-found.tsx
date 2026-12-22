@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useRouterState } from '@tanstack/react-router'
 import { EmptyState } from '@/components/ui/empty-state'
+import { keys } from '@/lib/api/keys'
 import { t, tr } from '@/lib/i18n'
 import { usePageTitle } from '@/lib/page-title'
 import { AppShell } from './app-shell'
@@ -10,7 +11,7 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
 
 export function NotFound() {
   const path = useRouterState({ select: (s) => s.location.pathname })
-  const signedIn = useQueryClient().getQueryData(['me']) !== undefined
+  const signedIn = useQueryClient().getQueryData(keys.me()) !== undefined
   usePageTitle(t('Page not found'))
   const body = (
     <div className="pt-16">

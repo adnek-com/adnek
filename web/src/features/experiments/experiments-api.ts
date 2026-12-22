@@ -1,8 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ApiError, api, unwrap } from '@/lib/api/client'
+import { ApiError, api, type Json, unwrap } from '@/lib/api/client'
 import type { paths } from '@/lib/api/schema.gen'
 
-type Json<T> = T extends { content: { 'application/json': infer B } } ? B : never
 export type ExperimentsQuery = Json<paths['/api/v1/sites/{id}/experiments']['post']['requestBody']>
 export type ExperimentsResult = Json<
   paths['/api/v1/sites/{id}/experiments']['post']['responses']['200']

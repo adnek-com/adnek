@@ -16,11 +16,12 @@ import {
 } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Field, Input, Label } from '@/components/ui/input'
+import { RelTime } from '@/components/ui/rel-time'
 import { Select } from '@/components/ui/select'
+import { SwitchRow } from '@/components/ui/switch'
 import { toast } from '@/components/ui/toast'
 import { useGoals } from '@/features/goals/goals-api'
 import { useCurrentOrg, useMe } from '@/features/iam/api'
-import { RelTime, SwitchRow } from '@/features/iam/common'
 import { useSegments } from '@/features/segments/segments-api'
 import { useCurrentSite } from '@/features/settings/panes'
 import { useMayManage } from '@/features/sites/site-general-pane'
@@ -29,6 +30,7 @@ import { errorMetricLabel, hasFeature } from '@/lib/features'
 import { MISSING } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { currentLocale } from '@/lib/locale'
+import { useDebounced } from '@/lib/use-debounced'
 import { DeliveryLog, TargetsFieldset } from './common'
 import {
   type Alert,
@@ -392,15 +394,6 @@ const formOf = (a: Alert | undefined, me?: number): Form => ({
 })
 
 const sameForm = (a: Form, b: Form) => JSON.stringify(a) === JSON.stringify(b)
-
-function useDebounced<T>(value: T, ms: number): T {
-  const [v, setV] = useState(value)
-  useEffect(() => {
-    const item = setTimeout(() => setV(value), ms)
-    return () => clearTimeout(item)
-  }, [value, ms])
-  return v
-}
 
 /** The sheet body (notifications.md §3.2). */
 function AlertEditor({

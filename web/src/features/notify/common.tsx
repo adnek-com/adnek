@@ -1,8 +1,8 @@
 import { Link } from '@tanstack/react-router'
 import { useId, useState } from 'react'
-import { Input } from '@/components/ui/input'
+import { CheckRow, Input } from '@/components/ui/input'
+import { RelTime } from '@/components/ui/rel-time'
 import { Skeleton } from '@/components/ui/skeleton'
-import { CheckRow, RelTime } from '@/features/iam/common'
 import { t, tr } from '@/lib/i18n'
 import {
   type Channel,

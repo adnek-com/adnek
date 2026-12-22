@@ -1,10 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, type Query, unwrap } from '@/lib/api/client'
+import { api, type Json, type Query, unwrap, unwrapEmpty } from '@/lib/api/client'
 import type { paths } from '@/lib/api/schema.gen'
 import type { Period } from '@/lib/dates'
 import { t } from '@/lib/i18n'
 
-type Json<T> = T extends { content: { 'application/json': infer B } } ? B : never
 export type Dashboard = Json<paths['/api/v1/dashboards/{id}']['get']['responses']['200']>
 export type Widget = Dashboard['widgets'][number]
 export type WidgetType = Widget['type']
@@ -73,12 +72,12 @@ export function useUpdateDashboard(_siteId: number) {
 export function useDeleteDashboard(_siteId: number) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (id: number) => {
-      const { response, error } = await api.DELETE('/api/v1/dashboards/{id}', {
-        params: { path: { id } },
-      })
-      if (!response.ok) await unwrap(Promise.resolve({ error, response }))
-    },
+    mutationFn: (id: number) =>
+      unwrapEmpty(
+        api.DELETE('/api/v1/dashboards/{id}', {
+          params: { path: { id } },
+        }),
+      ),
     onSuccess: () => qc.invalidateQueries({ queryKey: ALL }),
   })
 }
@@ -116,12 +115,12 @@ export function useCreateShare(dashboardId: number) {
 export function useRevokeShare(dashboardId: number) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (shareId: number) => {
-      const { response, error } = await api.DELETE('/api/v1/dashboards/{id}/shares/{share_id}', {
-        params: { path: { id: dashboardId, share_id: shareId } },
-      })
-      if (!response.ok) await unwrap(Promise.resolve({ error, response }))
-    },
+    mutationFn: (shareId: number) =>
+      unwrapEmpty(
+        api.DELETE('/api/v1/dashboards/{id}/shares/{share_id}', {
+          params: { path: { id: dashboardId, share_id: shareId } },
+        }),
+      ),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['dashboard-shares', dashboardId] }),
   })
 }

@@ -1,10 +1,16 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, siteDetailQuery, unwrap, useSiteDetail } from '@/lib/api/client'
+import {
+  api,
+  type Json,
+  siteDetailQuery,
+  unwrap,
+  unwrapEmpty,
+  useSiteDetail,
+} from '@/lib/api/client'
 import type { paths } from '@/lib/api/schema.gen'
 import { customDimensionNames } from '@/lib/areas'
 import { t } from '@/lib/i18n'
 
-type Json<T> = T extends { content: { 'application/json': infer B } } ? B : never
 export type CustomDimension = Json<
   paths['/api/v1/sites/{id}/custom-dimensions']['get']['responses']['200']
 >['dimensions'][number]
@@ -98,13 +104,12 @@ export function useSaveCustomDimension(siteId: number) {
 export function useDeleteCustomDimension(siteId: number) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (id: number) => {
-      const { error, response } = await api.DELETE(
-        '/api/v1/sites/{id}/custom-dimensions/{dimensionId}',
-        { params: { path: { id: siteId, dimensionId: id } } },
-      )
-      if (!response.ok) await unwrap(Promise.resolve({ error, response })) // 204 has no body
-    },
+    mutationFn: (id: number) =>
+      unwrapEmpty(
+        api.DELETE('/api/v1/sites/{id}/custom-dimensions/{dimensionId}', {
+          params: { path: { id: siteId, dimensionId: id } },
+        }),
+      ),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['custom-dimensions', siteId] }),
   })
 }

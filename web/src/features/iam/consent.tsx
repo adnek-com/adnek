@@ -5,6 +5,7 @@ import { useId, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
+import { CheckRow } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { ApiError, useSites } from '@/lib/api/client'
 import { lower, t, tr } from '@/lib/i18n'
@@ -16,7 +17,6 @@ import {
   PERMISSION_LABELS,
 } from './api'
 import { AuthLayout } from './auth-layout'
-import { CheckRow } from './common'
 import { toolsetLabels } from './tokens'
 
 const SCOPE_TEXT: Record<string, { label: string; description: string }> = {

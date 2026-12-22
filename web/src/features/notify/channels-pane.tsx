@@ -15,11 +15,12 @@ import {
 } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Field, Input } from '@/components/ui/input'
+import { RelTime } from '@/components/ui/rel-time'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { toast } from '@/components/ui/toast'
 import { holds, useCurrentOrg } from '@/features/iam/api'
-import { formatDate, RelTime } from '@/features/iam/common'
 import { ApiError } from '@/lib/api/client'
+import { formatDate } from '@/lib/format'
 import { t, uiLanguage } from '@/lib/i18n'
 import { ownLanguageName, UI_LANGUAGES, type UiLanguage } from '@/lib/locale'
 import {

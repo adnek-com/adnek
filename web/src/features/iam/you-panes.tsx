@@ -15,12 +15,13 @@ import {
   Section,
 } from '@/components/settings/page'
 import { GroupSaveActions, useDirtyGroup } from '@/components/settings/save-bar'
-import { Avatar } from '@/components/ui/avatar'
+import { Avatar, initials } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { CodeBlock } from '@/components/ui/code-block'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DataTable, type DataTableColumn, type SortState } from '@/components/ui/data-table'
 import {
   Dialog,
@@ -31,12 +32,15 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
-import { Field, Input } from '@/components/ui/input'
+import { CheckRow, Field, Input } from '@/components/ui/input'
+import { RelTime } from '@/components/ui/rel-time'
 import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from '@/components/ui/toast'
 import { ApiError, useSites } from '@/lib/api/client'
+import { keys } from '@/lib/api/keys'
 import { copyText } from '@/lib/clipboard'
+import { formatDate } from '@/lib/format'
 import { t, tr } from '@/lib/i18n'
 import { localeSettings, setStoredUiLanguage, UI_LANGUAGES, type UiLanguage } from '@/lib/locale'
 import { cn } from '@/lib/utils'
@@ -75,7 +79,6 @@ import {
   useSessions,
   useSetupStatus,
 } from './api'
-import { CheckRow, ConfirmDialog, formatDate, initials, RelTime } from './common'
 import { scopeText } from './consent'
 import { encodeQr, qrPath } from './qr'
 import { ReauthGate } from './reauth-dialog'
@@ -265,7 +268,7 @@ function ProfileForm({ me }: { me: Me }) {
           setStoredUiLanguage(lang as UiLanguage)
           window.location.reload()
         }
-        qc.setQueryData(['me'], next)
+        qc.setQueryData(keys.me(), next)
         toast({ title: t('Changes saved'), tone: 'success' })
       } catch (e) {
         setError(errorText(e))
@@ -572,7 +575,7 @@ function Security({ user }: { user: MeUser }) {
         confirm={t('Turn off')}
         onConfirm={async () => {
           await disableTotp()
-          await qc.invalidateQueries({ queryKey: ['me'] })
+          await qc.invalidateQueries({ queryKey: keys.me() })
         }}
       />
       <ConfirmDialog
@@ -583,7 +586,7 @@ function Security({ user }: { user: MeUser }) {
         confirm={t('Sign out')}
         onConfirm={async () => {
           await revokeOtherSessions()
-          await qc.invalidateQueries({ queryKey: ['me', 'sessions'] })
+          await qc.invalidateQueries({ queryKey: keys.me('sessions') })
         }}
       />
     </>
@@ -601,7 +604,7 @@ function PasskeysSection({ enabled, onAdd }: { enabled: boolean; onAdd: () => vo
   const sort = useSort('added', true)
   const [removing, setRemoving] = useState<Passkey>()
   const [renaming, setRenaming] = useState<number>()
-  const keys = passkeys.data ?? []
+  const list = passkeys.data ?? []
   const kind = (k: Passkey) => (k.synced ? t('Synced') : t('This device'))
   const columns: DataTableColumn<Passkey>[] = [
     {
@@ -660,7 +663,7 @@ function PasskeysSection({ enabled, onAdd }: { enabled: boolean; onAdd: () => vo
       title={t('Passkeys')}
       actions={
         enabled &&
-        keys.length > 0 && (
+        list.length > 0 && (
           <Button size="sm" onClick={onAdd}>
             {t('Add passkey')}
           </Button>
@@ -671,7 +674,7 @@ function PasskeysSection({ enabled, onAdd }: { enabled: boolean; onAdd: () => vo
           ? t(
               'Passkeys need ADNEK_SECRET_KEY and ADNEK_BASE_URL on the server, and a browser that supports them.',
             )
-          : keys.length === 1
+          : list.length === 1
             ? t('Add a second passkey (e.g. on your phone) as a backup.')
             : t(
                 'A passkey signs you in with your fingerprint, face or device PIN. It counts as two steps.',
@@ -680,7 +683,7 @@ function PasskeysSection({ enabled, onAdd }: { enabled: boolean; onAdd: () => vo
     >
       <Card ref={rows.root} clip>
         {/* Empty: one 44 px row, not an empty table (v3 §3). */}
-        {passkeys.isSuccess && keys.length === 0 ? (
+        {passkeys.isSuccess && list.length === 0 ? (
           <Row label={t('No passkeys yet')}>
             {enabled && (
               <Button size="sm" onClick={onAdd}>
@@ -692,7 +695,7 @@ function PasskeysSection({ enabled, onAdd }: { enabled: boolean; onAdd: () => vo
           <DataTable
             caption={t('Passkeys')}
             columns={columns}
-            rows={keys}
+            rows={list}
             rowId={(k) => String(k.id)}
             rowHeight="single"
             {...sort}
@@ -737,7 +740,7 @@ function PasskeysSection({ enabled, onAdd }: { enabled: boolean; onAdd: () => vo
           if (!removing) return
           await deletePasskey(removing.id)
           rows.gone()
-          await qc.invalidateQueries({ queryKey: ['me'] })
+          await qc.invalidateQueries({ queryKey: keys.me() })
         }}
       />
     </Section>
@@ -757,7 +760,7 @@ function PasskeyNameInput({ passkey, onDone }: { passkey: Passkey; onDone: () =>
     busy.current = true
     try {
       await renamePasskey(passkey.id, next)
-      await qc.invalidateQueries({ queryKey: ['me', 'passkeys'] })
+      await qc.invalidateQueries({ queryKey: keys.me('passkeys') })
       toast({ title: t('Passkey renamed to “{next}”', { next }), tone: 'success' })
     } catch (e) {
       toast({ title: t('Couldn’t rename the passkey'), description: errorText(e), tone: 'error' })
@@ -947,7 +950,7 @@ function SessionsSection({ onSignOutOthers }: { onSignOutOthers: () => void }) {
           if (!target) return
           await revokeSession(target.id)
           rows.gone()
-          await qc.invalidateQueries({ queryKey: ['me', 'sessions'] })
+          await qc.invalidateQueries({ queryKey: keys.me('sessions') })
         }}
       />
     </Section>
@@ -1079,7 +1082,7 @@ function AddPasskeyDialog({ onClose }: { onClose: () => void }) {
     setError(undefined)
     try {
       const k = await savePasskey(cred, name.trim() || t('Passkey'))
-      await qc.invalidateQueries({ queryKey: ['me'] })
+      await qc.invalidateQueries({ queryKey: keys.me() })
       toast({ title: t('Passkey “{name}” added', { name: k.name }), tone: 'success' })
       onClose()
     } catch (x) {
@@ -1203,7 +1206,7 @@ function TotpDialog({ email, onClose }: { email: string; onClose: () => void }) 
       const res = await confirmTotp(setup.secret, value)
       setCodes(res.recovery_codes)
       setStep(3)
-      void qc.invalidateQueries({ queryKey: ['me'] })
+      void qc.invalidateQueries({ queryKey: keys.me() })
     } catch (x) {
       setError(
         x instanceof ApiError && (x.status === 401 || x.status === 422)
@@ -1398,7 +1401,7 @@ function RegenerateCodesDialog({ onClose }: { onClose: () => void }) {
     setError(undefined)
     try {
       setCodes((await regenerateRecoveryCodes()).recovery_codes)
-      void qc.invalidateQueries({ queryKey: ['me'] })
+      void qc.invalidateQueries({ queryKey: keys.me() })
     } catch (e) {
       setError(errorText(e))
     } finally {
@@ -1645,7 +1648,7 @@ function Tokens({ me }: { me: Me }) {
           if (!revoking) return
           await revokeMyToken(revoking.id)
           rows.gone()
-          await qc.invalidateQueries({ queryKey: ['me', 'tokens'] })
+          await qc.invalidateQueries({ queryKey: keys.me('tokens') })
         }}
       />
       <CreateTokenDialog
@@ -1661,7 +1664,7 @@ function Tokens({ me }: { me: Me }) {
         }))}
         create={async (orgId, item) => {
           const res = await createMyToken(orgId, item)
-          await qc.invalidateQueries({ queryKey: ['me', 'tokens'] })
+          await qc.invalidateQueries({ queryKey: keys.me('tokens') })
           return res
         }}
         focusAfter={(item) => rows.el(item.id)}
@@ -1822,7 +1825,7 @@ function Apps({ me }: { me: Me }) {
           if (!target) return
           await revokeMyOAuthGrant(target.id)
           rows.gone()
-          await qc.invalidateQueries({ queryKey: ['me', 'oauth-grants'] })
+          await qc.invalidateQueries({ queryKey: keys.me('oauth-grants') })
         }}
       />
     </CollectionPage>

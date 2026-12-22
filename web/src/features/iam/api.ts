@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
-import { ApiError, api, unwrap } from '@/lib/api/client'
+import { ApiError, api, unwrap, unwrapEmpty } from '@/lib/api/client'
+import { keys } from '@/lib/api/keys'
 import type { components, paths } from '@/lib/api/schema.gen'
 import { t } from '@/lib/i18n'
 import {
@@ -50,11 +51,6 @@ export type NewToken = {
   oauth_client?: { jwks?: Record<string, unknown> }
 }
 
-/** Resolves a call without a response body (204/202) or throws ApiError. */
-async function done(call: Promise<{ error?: unknown; response: Response }>): Promise<void> {
-  const { error, response } = await call
-  if (!response.ok) await unwrap(Promise.resolve({ error, response }))
-}
 const path = (org_id: number) => ({ params: { path: { org_id } } })
 
 // ── Auth (public) ────────────────────────────────────────────────────────────────────────────
@@ -97,7 +93,7 @@ export async function loginWithPasskey(attemptToken?: string): Promise<LoginResu
   )
 }
 
-export const logout = () => done(api.POST('/api/v1/auth/logout'))
+export const logout = () => unwrapEmpty(api.POST('/api/v1/auth/logout'))
 
 export const reauthWithPassword = (password: string, code?: string) =>
   unwrap(api.POST('/api/v1/auth/reauth', { body: { password, code: code || undefined } }))
@@ -109,13 +105,13 @@ export async function reauthWithPasskey(): Promise<void> {
 }
 
 export const forgotPassword = (email: string) =>
-  done(api.POST('/api/v1/auth/password/forgot', { body: { email } }))
+  unwrapEmpty(api.POST('/api/v1/auth/password/forgot', { body: { email } }))
 
 export const resetPassword = (token: string, password: string) =>
-  done(api.POST('/api/v1/auth/password/reset', { body: { token, password } }))
+  unwrapEmpty(api.POST('/api/v1/auth/password/reset', { body: { token, password } }))
 
 export const verifyEmail = (token: string) =>
-  done(api.POST('/api/v1/auth/email/verify', { body: { token } }))
+  unwrapEmpty(api.POST('/api/v1/auth/email/verify', { body: { token } }))
 
 // ── Me ───────────────────────────────────────────────────────────────────────────────────────
 
@@ -124,14 +120,14 @@ export const getMe = async () => {
   syncLanguage(me.user?.locale)
   return me
 }
-export const meQuery = { queryKey: ['me'], queryFn: getMe, staleTime: 60_000 } as const
+export const meQuery = { queryKey: keys.me(), queryFn: getMe, staleTime: 60_000 } as const
 export const useMe = () => useQuery(meQuery)
 
 export const updateProfile = (body: S['ProfileInputBody']) =>
   unwrap(api.PATCH('/api/v1/me', { body }))
 
 export const changePassword = (password: string) =>
-  withReauth(() => done(api.POST('/api/v1/me/password', { body: { password } })))
+  withReauth(() => unwrapEmpty(api.POST('/api/v1/me/password', { body: { password } })))
 
 let languageSynced = false
 
@@ -160,7 +156,7 @@ export async function changeLanguage(lang: UiLanguage, signedIn: boolean) {
   window.location.reload()
 }
 
-export const requestEmailVerification = () => done(api.POST('/api/v1/me/email-verification'))
+export const requestEmailVerification = () => unwrapEmpty(api.POST('/api/v1/me/email-verification'))
 
 export const beginTotp = () => withReauth(() => unwrap(api.POST('/api/v1/me/totp')))
 export const confirmTotp = (secret: string, code: string) =>
@@ -169,13 +165,13 @@ export const confirmTotp = (secret: string, code: string) =>
       api.POST('/api/v1/me/totp/confirm', { body: { secret, code: code.replace(/\s+/g, '') } }),
     ),
   )
-export const disableTotp = () => withReauth(() => done(api.DELETE('/api/v1/me/totp')))
+export const disableTotp = () => withReauth(() => unwrapEmpty(api.DELETE('/api/v1/me/totp')))
 export const regenerateRecoveryCodes = () =>
   withReauth(() => unwrap(api.POST('/api/v1/me/recovery-codes')))
 
 export const usePasskeys = () =>
   useQuery({
-    queryKey: ['me', 'passkeys'],
+    queryKey: keys.me('passkeys'),
     queryFn: () => unwrap(api.GET('/api/v1/me/passkeys')),
     select: (d) => d.passkeys,
   })
@@ -193,38 +189,40 @@ export const savePasskey = (
 export const renamePasskey = (id: number, name: string): Promise<Passkey> =>
   unwrap(api.PATCH('/api/v1/me/passkeys/{id}', { params: { path: { id } }, body: { name } }))
 export const deletePasskey = (id: number) =>
-  withReauth(() => done(api.DELETE('/api/v1/me/passkeys/{id}', { params: { path: { id } } })))
+  withReauth(() =>
+    unwrapEmpty(api.DELETE('/api/v1/me/passkeys/{id}', { params: { path: { id } } })),
+  )
 
 export const useSessions = () =>
   useQuery({
-    queryKey: ['me', 'sessions'],
+    queryKey: keys.me('sessions'),
     queryFn: () => unwrap(api.GET('/api/v1/me/sessions')),
     select: (d) => d.sessions,
   })
 export const revokeSession = (id: number) =>
-  done(api.DELETE('/api/v1/me/sessions/{id}', { params: { path: { id } } }))
-export const revokeOtherSessions = () => done(api.DELETE('/api/v1/me/sessions'))
+  unwrapEmpty(api.DELETE('/api/v1/me/sessions/{id}', { params: { path: { id } } }))
+export const revokeOtherSessions = () => unwrapEmpty(api.DELETE('/api/v1/me/sessions'))
 
 export const useMyTokens = () =>
   useQuery({
-    queryKey: ['me', 'tokens'],
+    queryKey: keys.me('tokens'),
     queryFn: () => unwrap(api.GET('/api/v1/me/tokens')),
     select: (d) => d.tokens,
   })
 export const createMyToken = (org_id: number, item: NewToken) =>
   withReauth(() => unwrap(api.POST('/api/v1/me/tokens', { body: { org_id, ...item } })))
 export const revokeMyToken = (id: number) =>
-  done(api.DELETE('/api/v1/me/tokens/{id}', { params: { path: { id } } }))
+  unwrapEmpty(api.DELETE('/api/v1/me/tokens/{id}', { params: { path: { id } } }))
 
 export type OAuthGrant = S['OAuthGrant']
 export const useMyOAuthGrants = () =>
   useQuery({
-    queryKey: ['me', 'oauth-grants'],
+    queryKey: keys.me('oauth-grants'),
     queryFn: () => unwrap(api.GET('/api/v1/me/oauth-grants')),
     select: (d) => d.grants,
   })
 export const revokeMyOAuthGrant = (id: number) =>
-  done(api.DELETE('/api/v1/me/oauth-grants/{id}', { params: { path: { id } } }))
+  unwrapEmpty(api.DELETE('/api/v1/me/oauth-grants/{id}', { params: { path: { id } } }))
 
 // ── Current organization ─────────────────────────────────────────────────────────────────────
 
@@ -414,7 +412,9 @@ export const updateMember = (
   body: { role?: OrgRole; visitor_data?: boolean; disabled?: boolean },
 ) =>
   withReauth(() =>
-    done(api.PATCH('/api/v1/orgs/{org_id}/members/{user_id}', { ...memberPath(org, user), body })),
+    unwrapEmpty(
+      api.PATCH('/api/v1/orgs/{org_id}/members/{user_id}', { ...memberPath(org, user), body }),
+    ),
   )
 
 export const removeMember = (org: number, user: number, reassignTo?: number) =>
@@ -437,7 +437,7 @@ export const setSiteGrant = (
   visitorData: boolean,
 ) =>
   withReauth(() =>
-    done(
+    unwrapEmpty(
       api.PUT('/api/v1/orgs/{org_id}/members/{user_id}/sites/{site_id}', {
         params: { path: { org_id: org, user_id: user, site_id: site } },
         body: { role: role as 'site_admin' | 'analyst' | 'viewer', visitor_data: visitorData },
@@ -447,7 +447,7 @@ export const setSiteGrant = (
 
 export const removeSiteGrant = (org: number, user: number, site: number) =>
   withReauth(() =>
-    done(
+    unwrapEmpty(
       api.DELETE('/api/v1/orgs/{org_id}/members/{user_id}/sites/{site_id}', {
         params: { path: { org_id: org, user_id: user, site_id: site } },
       }),
@@ -467,7 +467,7 @@ export const createInvitation = (org: number, body: InviteBody) =>
   unwrap(api.POST('/api/v1/orgs/{org_id}/invitations', { ...path(org), body }))
 
 export const revokeInvitation = (org: number, id: number) =>
-  done(
+  unwrapEmpty(
     api.DELETE('/api/v1/orgs/{org_id}/invitations/{id}', { params: { path: { org_id: org, id } } }),
   )
 
@@ -519,7 +519,7 @@ export const updateServiceAccount = (
   )
 
 export const deleteServiceAccount = (org: number, id: number) =>
-  done(api.DELETE('/api/v1/orgs/{org_id}/service-accounts/{id}', saPath(org, id)))
+  unwrapEmpty(api.DELETE('/api/v1/orgs/{org_id}/service-accounts/{id}', saPath(org, id)))
 
 export const useServiceAccountTokens = (org: number, id: number) =>
   useQuery({
@@ -556,7 +556,7 @@ export const rotateServiceAccountClient = (
   )
 
 export const revokeServiceToken = (org: number, id: number, token: number) =>
-  done(
+  unwrapEmpty(
     api.DELETE('/api/v1/orgs/{org_id}/service-accounts/{id}/tokens/{token_id}', {
       params: { path: { org_id: org, id, token_id: token } },
     }),
@@ -572,7 +572,9 @@ export const useOrgTokens = (org?: number, enabled = true) =>
   })
 
 export const revokeOrgToken = (org: number, id: number) =>
-  done(api.DELETE('/api/v1/orgs/{org_id}/tokens/{id}', { params: { path: { org_id: org, id } } }))
+  unwrapEmpty(
+    api.DELETE('/api/v1/orgs/{org_id}/tokens/{id}', { params: { path: { org_id: org, id } } }),
+  )
 
 // ── AI access (tokens:manage): every member's OAuth connections, revoke all ───────────────────
 
@@ -585,7 +587,7 @@ export const useOrgOAuthGrants = (org?: number, enabled = true) =>
   })
 
 export const revokeOrgOAuthGrant = (org: number, id: number) =>
-  done(
+  unwrapEmpty(
     api.DELETE('/api/v1/orgs/{org_id}/oauth-grants/{id}', {
       params: { path: { org_id: org, id } },
     }),
@@ -609,7 +611,7 @@ export const setServiceTokenRestrictions = (
 
 /** Replaces the MCP restrictions of one of your own OAuth connections (session). */
 export const setMyOAuthGrantRestrictions = (id: number, restrictions: Restrictions) =>
-  done(
+  unwrapEmpty(
     api.PATCH('/api/v1/me/oauth-grants/{id}', { params: { path: { id } }, body: { restrictions } }),
   )
 

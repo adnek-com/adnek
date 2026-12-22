@@ -1,8 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ApiError, api, unwrap } from '@/lib/api/client'
+import { ApiError, api, type Json, unwrap } from '@/lib/api/client'
 import type { paths } from '@/lib/api/schema.gen'
 
-type Json<T> = T extends { content: { 'application/json': infer B } } ? B : never
 export type HeatmapQuery = Json<paths['/api/v1/sites/{id}/heatmap']['post']['requestBody']>
 export type Heatmap = Json<paths['/api/v1/sites/{id}/heatmap']['post']['responses']['200']>
 export type Device = NonNullable<HeatmapQuery['device']>

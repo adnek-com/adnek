@@ -10,7 +10,7 @@ import * as React from 'react'
 import { shareOfTotal } from '@/lib/compare'
 import { formatPercent } from '@/lib/format'
 import { t } from '@/lib/i18n'
-import { useMediaQuery } from '@/lib/media'
+import { useMinWidth } from '@/lib/media'
 import { cn } from '@/lib/utils'
 import { IconButton } from './button'
 import { EmptyState } from './empty-state'
@@ -143,7 +143,8 @@ export function DataTable<T>({
   chevron = false,
   listRow,
 }: DataTableProps<T>) {
-  const wide = useMediaQuery('(min-width: 768px)')
+  // Container rule: a table in a narrow card or widget becomes the list as on a phone.
+  const [measure, wide] = useMinWidth<HTMLDivElement>(48)
   const rowActions = chevron ? undefined : rowActionsProp
   const actionsFor = (row: T): RowAction<T>[] =>
     typeof rowActions === 'function' ? rowActions(row) : (rowActions ?? [])
@@ -237,7 +238,11 @@ export function DataTable<T>({
   // v3 §2.7: zero rows ⇒ the inline empty state, without a header row.
   const emptyState = empty ?? <EmptyState title={t('No data for this period')} />
   if (!loading && rows.length === 0)
-    return <div className={cn('w-full', className)}>{emptyState}</div>
+    return (
+      <div ref={measure} className={cn('w-full', className)}>
+        {emptyState}
+      </div>
+    )
 
   // D14: shares of one period total that add up past 100 % (a visitor in several rows).
   const overlap =
@@ -256,7 +261,7 @@ export function DataTable<T>({
   if (listRow && !wide) {
     const primary = columns.find((c) => c.kind === 'dimension') ?? columns[0]
     return (
-      <div className={cn('w-full', className)}>
+      <div ref={measure} className={cn('w-full', className)}>
         <ul aria-label={caption} aria-busy={loading || undefined}>
           {loading
             ? ['s1', 's2', 's3', 's4', 's5'].map((k) => (
@@ -350,7 +355,10 @@ export function DataTable<T>({
   return (
     // Phones: scrolls only when enlarged text cannot fit (WCAG 1.4.10 exempts data tables), never the
     // page. Not on wider screens, where it would break the sticky header.
-    <div className={cn('flex w-full flex-1 flex-col max-md:overflow-x-auto', className)}>
+    <div
+      ref={measure}
+      className={cn('flex w-full flex-1 flex-col max-md:overflow-x-auto', className)}
+    >
       <table
         className={cn(
           'w-full table-fixed border-collapse text-body',
@@ -517,6 +525,10 @@ export function DataTable<T>({
                       rowRefs.current[i] = el
                     }}
                     tabIndex={i === active ? 0 : -1}
+                    // The row's gestures, announced with the row (the ⋯ menu offers the same actions by name).
+                    aria-keyshortcuts={
+                      interactive ? (onRowDetail ? 'Enter Shift+Enter' : 'Enter') : undefined
+                    }
                     data-selected={selected || undefined}
                     aria-current={current || undefined}
                     onFocus={() => setActive(i)}

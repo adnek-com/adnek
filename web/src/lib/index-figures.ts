@@ -1,4 +1,5 @@
 import { keepPreviousData, useQueries } from '@tanstack/react-query'
+import { keys } from '@/lib/api/keys'
 import { lower, t } from '@/lib/i18n'
 import {
   api,
@@ -209,7 +210,7 @@ export function useIndexFigures(site: Site | undefined, search: SiteSearch) {
   const catalog = useCatalog()
   const results = useQueries({
     queries: bodies.map((body) => ({
-      queryKey: ['query', body],
+      queryKey: keys.query(body),
       queryFn: () => unwrap(api.POST('/api/v1/query', { body })),
       enabled: Boolean(site),
       staleTime: 60_000,
