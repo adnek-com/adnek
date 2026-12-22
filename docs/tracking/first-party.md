@@ -231,13 +231,13 @@ export default {
       'User-Agent': request.headers.get('User-Agent') || '',
       'X-Forwarded-For': request.headers.get('CF-Connecting-IP') || '',
     })
-    for (const h of ['Content-Type', 'Accept-Language', 'DNT', 'Sec-GPC']) {
+    for (const h of ['Content-Type', 'Accept-Language', 'DNT', 'Sec-GPC', 'Origin']) {
       const v = request.headers.get(h)
       if (v) headers.set(h, v)
     }
     // User-Agent Client Hints (Sec-CH-UA, -Mobile, -Platform, …): device detection reads them from the request.
     for (const [h, v] of request.headers) if (h.startsWith('sec-ch-ua')) headers.set(h, v)
-    return fetch(ADNEK + target, {
+    return fetch(ADNEK + target + url.search, {
       method: request.method,
       headers,
       body: request.method === 'POST' ? await request.arrayBuffer() : undefined, // beacons are <= 64 KiB
@@ -247,8 +247,9 @@ export default {
 ```
 
 The Worker forwards `DNT` / `Sec-GPC` so the visitor's choice still applies, `Accept-Language` and the `Sec-CH-UA*`
-client hints for language and device detection, and it does not forward cookies. nginx, Caddy and Traefik forward
-these request headers by themselves.
+client hints for language and device detection, `Origin` and the query string for the opt-in (see
+[opt-out through a proxy](#opt-out-through-a-proxy)), and it does not forward cookies. nginx, Caddy and Traefik
+forward these request headers and the query string by themselves.
 Cloudflare subrequests leave from Cloudflare's network, so trust Cloudflare's published ranges
 (<https://www.cloudflare.com/ips/>) in Caddy's `trusted_proxies` and in `ADNEK_TRUSTED_PROXIES`, or the
 `X-Forwarded-For` set here is ignored.
@@ -262,19 +263,23 @@ host, and drops every event that carries it. So the proxy must
 
 1. route `/stats/optout` → `/api/optout` and `/stats/optin` → `/api/optin` (GET and POST) and pass `Set-Cookie`
    back,
-2. forward the cookie `adnek_ignore` (and no other) on `/stats/e` and `/stats/optout`.
+2. forward the cookie `adnek_ignore` (and no other) on `/stats/e` and `/stats/optout`,
+3. keep the query string and the `Origin` header on `/stats/optin`: adnek accepts an opt-in only with `?site=<id>`
+   and an `Origin` that is one of that website's hosts, and answers `403` otherwise.
 
 nginx, in addition to the two locations above (replace `proxy_set_header Cookie "";` in `/stats/e` with the two
 cookie lines):
 
 ```nginx
 location ~ ^/stats/(optout|optin)$ {
-    proxy_pass https://analytics.example.com/api/$1;
+    set $adnek_cookie "";
+    if ($cookie_adnek_ignore = "1") { set $adnek_cookie "adnek_ignore=1"; }
+    # After set/if (break ends them), not in proxy_pass: a variable there drops ?site= and needs a resolver.
+    rewrite ^/stats/(.*)$ /api/$1 break;
+    proxy_pass https://analytics.example.com;
     proxy_set_header Host analytics.example.com;
     proxy_ssl_server_name on;
     proxy_set_header X-Forwarded-Host "";
-    set $adnek_cookie "";
-    if ($cookie_adnek_ignore = "1") { set $adnek_cookie "adnek_ignore=1"; }
     proxy_set_header Cookie $adnek_cookie;
 }
 ```
