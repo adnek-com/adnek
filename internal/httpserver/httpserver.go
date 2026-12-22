@@ -139,7 +139,7 @@ func (s *Server) newHTTPServer(addr string, h http.Handler) *http.Server {
 		ErrorLog:          slog.NewLogLogger(s.log.Handler(), slog.LevelWarn),
 		// No ReadTimeout/WriteTimeout because MCP and /live stream long-lived SSE
 		// responses and an expired read deadline cancels the request context.
-		// bodyDeadline bounds request bodies instead and lifts the deadline at EOF.
+		// bodyDeadline bounds request bodies instead and lifts the deadline at EOF; writeDeadline bounds each write.
 	}
 }
 
@@ -153,7 +153,7 @@ func (s *Server) handler() http.Handler {
 	if s.hosts != nil {
 		h = s.hosts.middleware(h)
 	}
-	return s.bodyDeadline(observability.HTTPMiddleware(s.log)(s.recoverPanics(h)))
+	return writeDeadline(s.bodyDeadline(observability.HTTPMiddleware(s.log)(s.recoverPanics(h))))
 }
 
 func (s *Server) recoverPanics(next http.Handler) http.Handler {
