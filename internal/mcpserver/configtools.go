@@ -97,6 +97,10 @@ func (t tools) get(ctx context.Context, p authz.Principal, path string, out any)
 		return unavailable("could not read the current state")
 	case d.Status == http.StatusUnauthorized || d.Status == http.StatusForbidden || d.Status == http.StatusNotFound:
 		return deniedError(d.Problem())
+	case d.Status >= http.StatusInternalServerError || d.Status == http.StatusTooManyRequests:
+		// A transient failure (storage, query limit): an approval is retried later, never closed as stale (API-3).
+		slog.ErrorContext(ctx, "dispatch read", "path", path, "status", d.Status, "problem", d.Problem())
+		return unavailable("could not read the current state")
 	case !d.OK():
 		return errors.New(d.Problem())
 	}
