@@ -29,6 +29,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
+	"golang.org/x/sync/singleflight"
 
 	"github.com/adnek-com/adnek/internal/auth"
 	"github.com/adnek-com/adnek/internal/event"
@@ -103,6 +104,7 @@ const (
 	readTimeout    = 10 * time.Second
 	publishTimeout = 5 * time.Second
 	saltTimeout    = 3 * time.Second
+	saltRetry      = time.Second // a failed salt load is retried after it (dailySalt)
 )
 
 var (
@@ -144,8 +146,16 @@ type Collector struct {
 	excIP *rateLimiter // exceptions per site and client address without a token: one source gets a share of exc
 	recIP *rateLimiter // recording bytes per client address (recording.go)
 
-	mu    sync.Mutex // guards salts
-	salts map[time.Time][]byte
+	mu        sync.Mutex // guards salts and saltErr
+	salts     map[time.Time][]byte
+	saltErr   map[time.Time]saltFailure // the last failed load per date (dailySalt)
+	saltLoads singleflight.Group
+}
+
+// saltFailure is a failed salt load and when it happened.
+type saltFailure struct {
+	at  time.Time
+	err error
 }
 
 // New returns a Collector.
@@ -650,33 +660,50 @@ func saltDay(site sites.Site, now time.Time) time.Time {
 }
 
 // dailySalt returns the salt of a date, cached. Sites in different zones use up to three dates at once (UTC-12 to
-// UTC+14); the cache keeps the dates within two days of the latest one requested.
+// UTC+14); the cache keeps the dates within two days of the latest one requested. A missing date is loaded once for
+// all requests that need it (singleflight) and outside the mutex, so a slow database at a date change stalls only
+// the sites of that date; a failed load answers its error for saltRetry before the next try.
 func (c *Collector) dailySalt(ctx context.Context, day time.Time) ([]byte, error) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	if s, ok := c.salts[day]; ok {
+	s, ok := c.salts[day]
+	failed, err := c.saltErr[day].at, c.saltErr[day].err
+	c.mu.Unlock()
+	if ok {
 		return s, nil
 	}
-	// Bounded: the mutex is held across this call and all requests queue behind it at the day change.
-	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), saltTimeout)
-	defer cancel()
-	s, err := c.o.Salts.DailySalt(sctx, day)
-	if err != nil {
-		return nil, fmt.Errorf("load daily salt: %w", err)
+	if err != nil && time.Since(failed) < saltRetry {
+		return nil, err
 	}
-	if len(s) == 0 {
-		return nil, errors.New("load daily salt: empty salt")
-	}
-	if c.salts == nil {
-		c.salts = map[time.Time][]byte{}
-	}
-	for d := range c.salts {
-		if d.Before(day.AddDate(0, 0, -2)) || d.After(day.AddDate(0, 0, 2)) {
-			delete(c.salts, d)
+	v, err, _ := c.saltLoads.Do(day.Format(time.DateOnly), func() (any, error) {
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), saltTimeout)
+		defer cancel()
+		s, err := c.o.Salts.DailySalt(sctx, day)
+		if err == nil && len(s) == 0 {
+			err = errors.New("empty salt")
 		}
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if c.salts == nil {
+			c.salts, c.saltErr = map[time.Time][]byte{}, map[time.Time]saltFailure{}
+		}
+		if err != nil {
+			err = fmt.Errorf("load daily salt: %w", err)
+			c.saltErr[day] = saltFailure{time.Now(), err}
+			return nil, err
+		}
+		for d := range c.salts {
+			if d.Before(day.AddDate(0, 0, -2)) || d.After(day.AddDate(0, 0, 2)) {
+				delete(c.salts, d)
+			}
+		}
+		clear(c.saltErr)
+		c.salts[day] = s
+		return s, nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	c.salts[day] = s
-	return s, nil
+	return v.([]byte), nil
 }
 
 // requestKey identifies a request with several events (HMAC with the daily salt, so it cannot be linked to a client
