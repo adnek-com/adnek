@@ -94,7 +94,7 @@ func TestKeepGeoIP(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
 		go func() { e.KeepGeoIP(ctx, srv.URL+"/db-{month}.mmdb.gz", path, log); close(done) }()
-		deadline := time.Now().Add(5 * time.Second)
+		deadline := time.Now().Add(30 * time.Second) // a loaded CI or dev machine needs more than a few seconds
 		for e.Enrich(raw).Country != "DE" {
 			if time.Now().After(deadline) {
 				t.Fatal("geo database not loaded")

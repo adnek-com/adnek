@@ -23,7 +23,8 @@ func TestCallRecoversPanic(t *testing.T) {
 
 // A panicking run does not end the loop: the next tick runs again.
 func TestEverySurvivesPanic(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	// cancel() after the third run ends it; the timeout only stops a broken loop (a loaded machine needs seconds per stack).
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	runs := 0
 	Every(ctx, 0, time.Millisecond, slog.New(slog.NewTextHandler(io.Discard, nil)), "test", func(context.Context) error {
