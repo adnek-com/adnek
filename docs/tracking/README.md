@@ -442,12 +442,14 @@ curl -i https://analytics.example.com/api/v1/ingest/events -H 'Authorization: Be
   amount per order.
 - One refund per order and refund id: a resend with the same `refund_id`, or a second refund without one, is dropped
   (`adnek_ingest_refunds_dropped_total{reason="duplicate"}`). Partial refunds need distinct refund ids.
+- An order is never refunded beyond its revenue: a refund larger than what is left of the order (and a whole-order
+  refund after partial ones) books the rest, and a refund of a fully refunded order is dropped (`reason="refunded"`).
 - A refund for an order id that is not stored on the website is dropped (`reason="unknown_order"`). Send it after the
   order; the worker writes orders within seconds. An order sent twice by different visitors is refunded on the first.
 - The amount is converted like an order. In the order's original currency it uses the order's own rate, so a full
   refund nets the order to exactly 0. Product revenue (price × quantity of the items) is not reduced.
-- Send refunds from your server with an [ingest token](server-side.md#credentials), as above. Without a token, send a
-  user agent starting with `adnek-` (other library agents are dropped as bots). Under consent mode *Required* add
+- Refunds need an [ingest token](server-side.md#credentials), as above: a refund without one is invalid (`400`), also
+  with a publishable key, so nobody who guesses an order id can net it to zero. Under consent mode *Required* add
   `"consent": true`: the refund carries no identifier of its own, only its order's.
 - Each booked refund can post `refund.created` to Slack, Teams or a signed webhook
   ([event webhooks](../alerts-and-webhooks.md#event-webhooks-goals-orders-refunds-and-errors)); dropped refunds post nothing.

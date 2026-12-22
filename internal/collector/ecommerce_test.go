@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/adnek-com/adnek/internal/event"
+	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
@@ -17,11 +18,12 @@ func shopHarness(t *testing.T) *harness {
 	t.Helper()
 	h := &harness{mux: http.NewServeMux(), pub: &fakePub{}, salts: &fakeSalts{}, now: time.Date(2026, 3, 4, 10, 0, 0, 0, time.UTC)}
 	New(Options{
-		Sites:     fakeSites{5: {ID: 5, OrgID: 9, Domain: "shop.de", Currency: "EUR"}},
-		Salts:     h.salts,
-		Publisher: h.pub,
-		Log:       slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Now:       func() time.Time { return h.now },
+		Sites:       fakeSites{5: {ID: 5, OrgID: 9, Domain: "shop.de", Currency: "EUR"}},
+		Credentials: &fakeCreds{used: map[[2]int64]int{}, toks: map[string]sites.IngestToken{iam.HashToken(testToken): {ID: 7, OrgID: 9, Sites: []uint32{5}}}},
+		Salts:       h.salts,
+		Publisher:   h.pub,
+		Log:         slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Now:         func() time.Time { return h.now },
 	}).Routes(h.mux)
 	return h
 }

@@ -1,0 +1,7 @@
+{
+  "description": "A refund without an ingest token is invalid, also with a publishable key: anyone could net an order to zero.",
+  "path": "/api/v1/ingest/events",
+  "body": {"site": 1, "type": "refund", "url": "https://shop.de/admin", "order_id": "o-1001", "revenue": 20, "props": {"refund_id": "r-1"}},
+  "status": 400,
+  "response": {"detail": "type refund needs an ingest token (Authorization: Bearer adks_…)"}
+}
