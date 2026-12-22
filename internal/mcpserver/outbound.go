@@ -15,6 +15,7 @@ import (
 	"github.com/adnek-com/adnek/internal/api"
 	"github.com/adnek-com/adnek/internal/approval"
 	"github.com/adnek-com/adnek/internal/authz"
+	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/notify"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
@@ -88,7 +89,7 @@ func (t tools) listNotificationTargets(ctx context.Context, req *mcp.CallToolReq
 		return nil, out, err
 	}
 	for _, m := range ts.recipients[0] {
-		tm := TargetMember{UserID: m.UserID, Email: maskEmail(m.Email), Verified: m.Verified}
+		tm := TargetMember{UserID: m.UserID, Email: iam.MaskEmail(m.Email), Verified: m.Verified}
 		if ts.names {
 			tm.Name = m.Name
 		}
@@ -175,7 +176,7 @@ func (ts targetSet) members(ids []int64) targets {
 		label := "member " + strconv.FormatInt(id, 10)
 		for _, rs := range ts.recipients {
 			if i := slices.IndexFunc(rs, func(r api.Recipient) bool { return r.UserID == id }); i >= 0 {
-				label = maskEmail(rs[i].Email)
+				label = iam.MaskEmail(rs[i].Email)
 				if ts.names && rs[i].Name != "" {
 					label = rs[i].Name + " (" + label + ")"
 				}

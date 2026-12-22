@@ -109,6 +109,28 @@ type DeliveriesOutput struct {
 	}
 }
 
+// seesEmails reports whether the caller may read members' email addresses in org: members:read, as for the
+// members list. Everyone else sees them masked (a***@example.com) in recipient lists and delivery logs.
+func seesEmails(ctx context.Context, org uint32) bool {
+	p, err := principal(ctx)
+	return err == nil && authz.Decide(p, authz.MembersRead, authz.Org(org)).Allowed()
+}
+
+// deliveriesOutput returns ds, with the addresses of email deliveries masked for callers who may not see them.
+func deliveriesOutput(ctx context.Context, org uint32, ds []notify.Delivery) *DeliveriesOutput {
+	if !seesEmails(ctx, org) {
+		for i, d := range ds {
+			if d.Kind == "email" {
+				m := iam.MaskEmail(d.Target)
+				ds[i].Target, ds[i].Error = m, strings.ReplaceAll(d.Error, d.Target, m)
+			}
+		}
+	}
+	out := &DeliveriesOutput{}
+	out.Body.Deliveries = ds
+	return out
+}
+
 // ReportView is a scheduled report with what the caller may do.
 type ReportView struct {
 	notify.Report
@@ -244,7 +266,7 @@ type ChannelPatchInput struct {
 type Recipient struct {
 	UserID   int64  `json:"user_id"`
 	Name     string `json:"name"`
-	Email    string `json:"email"`
+	Email    string `json:"email" doc:"Masked (a***@example.com) unless the caller holds members:read."`
 	Verified bool   `json:"verified" doc:"Only verified addresses receive email."`
 }
 
@@ -269,7 +291,8 @@ func registerNotify(api huma.API, h *handlers) {
 	huma.Register(api, op(huma.Operation{
 		OperationID: "listDeliveries", Method: http.MethodGet, Path: "/api/v1/orgs/{id}/deliveries",
 		Summary: "List notification deliveries", Description: "The delivery log of alerts and scheduled reports, newest first " +
-			"(kept 90 days). Without alert_id or report_id it needs alerts:write on the organization.",
+			"(kept 90 days). Without alert_id or report_id it needs alerts:write on the organization. Email targets are masked " +
+			"(a***@example.com) unless the caller holds members:read.",
 		Tags: []string{"notifications"},
 	}, string(authz.StatsRead), false), func(ctx context.Context, in *DeliveriesInput) (*DeliveriesOutput, error) {
 		n, err := h.notifier(ctx)
@@ -307,16 +330,15 @@ func registerNotify(api huma.API, h *handlers) {
 		if err != nil {
 			return nil, notifyError(ctx, err)
 		}
-		out := &DeliveriesOutput{}
-		out.Body.Deliveries = ds
-		return out, nil
+		return deliveriesOutput(ctx, in.ID, ds), nil
 	})
 
 	huma.Register(api, op(huma.Operation{
 		OperationID: "listNotificationRecipients", Method: http.MethodGet, Path: "/api/v1/orgs/{id}/notification-recipients",
 		Summary: "List members who can receive notifications", Description: "Org members (active accounts) to choose as alert " +
 			"or report recipients. With site_id: members who can read that site (needs alerts:write on it); without: every " +
-			"member (needs alerts:write on the organization). Free-form addresses are not accepted (no spam relay).",
+			"member (needs alerts:write on the organization). Addresses are masked (a***@example.com) unless the caller holds " +
+			"members:read. Free-form addresses are not accepted (no spam relay).",
 		Tags: []string{"notifications"},
 	}, string(authz.AlertsWrite), false), func(ctx context.Context, in *RecipientsInput) (*RecipientsOutput, error) {
 		var site *sites.Site
@@ -342,6 +364,10 @@ func registerNotify(api huma.API, h *handlers) {
 		}
 		out := &RecipientsOutput{}
 		out.Body.Recipients = []Recipient{}
+		email := iam.MaskEmail
+		if seesEmails(ctx, in.ID) {
+			email = func(s string) string { return s }
+		}
 		for _, m := range ms {
 			if m.User.Status != "active" {
 				continue
@@ -354,7 +380,7 @@ func registerNotify(api huma.API, h *handlers) {
 				}
 			}
 			out.Body.Recipients = append(out.Body.Recipients, Recipient{UserID: m.User.ID, Name: m.User.Name,
-				Email: m.User.Email, Verified: m.User.EmailVerifiedAt != nil})
+				Email: email(m.User.Email), Verified: m.User.EmailVerifiedAt != nil})
 		}
 		return out, nil
 	})
@@ -479,9 +505,7 @@ func registerAlerts(api huma.API, h *handlers) {
 			return nil, notifyError(ctx, err)
 		}
 		h.audit(ctx, audit.Event{OrgID: a.OrgID, SiteID: a.SiteID, Action: "alert.tested", TargetType: "alert", TargetID: fmt.Sprint(a.ID)})
-		out := &DeliveriesOutput{}
-		out.Body.Deliveries = ds
-		return out, nil
+		return deliveriesOutput(ctx, a.OrgID, ds), nil
 	})
 
 	huma.Register(api, op(huma.Operation{

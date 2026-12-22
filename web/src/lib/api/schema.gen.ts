@@ -1105,7 +1105,7 @@ export interface paths {
         };
         /**
          * List notification deliveries
-         * @description The delivery log of alerts and scheduled reports, newest first (kept 90 days). Without alert_id or report_id it needs alerts:write on the organization.
+         * @description The delivery log of alerts and scheduled reports, newest first (kept 90 days). Without alert_id or report_id it needs alerts:write on the organization. Email targets are masked (a***@example.com) unless the caller holds members:read.
          */
         get: operations["listDeliveries"];
         put?: never;
@@ -1193,7 +1193,7 @@ export interface paths {
         };
         /**
          * List members who can receive notifications
-         * @description Org members (active accounts) to choose as alert or report recipients. With site_id: members who can read that site (needs alerts:write on it); without: every member (needs alerts:write on the organization). Free-form addresses are not accepted (no spam relay).
+         * @description Org members (active accounts) to choose as alert or report recipients. With site_id: members who can read that site (needs alerts:write on it); without: every member (needs alerts:write on the organization). Addresses are masked (a***@example.com) unless the caller holds members:read. Free-form addresses are not accepted (no spam relay).
          */
         get: operations["listNotificationRecipients"];
         put?: never;
@@ -7039,6 +7039,7 @@ export interface components {
             state?: string;
         };
         Recipient: {
+            /** @description Masked (a***@example.com) unless the caller holds members:read. */
             email: string;
             name: string;
             /** Format: int64 */
