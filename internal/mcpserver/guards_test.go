@@ -16,6 +16,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/adnek-com/adnek/internal/api"
 	"github.com/adnek-com/adnek/internal/semantic"
 )
 
@@ -143,4 +144,25 @@ func TestQueryComparisonPages(t *testing.T) {
 	if len(out.Rows) != 0 || len(out.Comparison.Rows) != 1 || out.Comparison.Rows[0][0] != "/b" || out.NextCursor == "" {
 		t.Errorf("page 2: rows %v, comparison %v, next_cursor %q", out.Rows, out.Comparison.Rows, out.NextCursor)
 	}
+}
+
+// TestErrorGroupsAsREST (MCPA-5, MCPA-12): list_error_groups defaults and validates like GET …/error-groups
+// (api.ErrorGroupsPeriod): without from/to the last 30 days in the site's time zone; an unknown source is refused.
+func TestErrorGroupsAsREST(t *testing.T) {
+	var got semantic.ErrorGroupQuery
+	o := Options{Sites: fakeSites{1: {{ID: 1, OrgID: 1, Timezone: "Pacific/Kiritimati"}}}, Engine: &fakeEngine{}, Auth: testAuth,
+		ErrorGroups: func(_ context.Context, _, _ uint32, q semantic.ErrorGroupQuery) ([]semantic.ErrorGroup, error) {
+			got = q
+			return nil, nil
+		}}
+	srv := httptest.NewServer(Handler(o))
+	t.Cleanup(srv.Close)
+	cs := connect(t, srv.URL, "org1")
+	allowed(t, cs, "list_error_groups", map[string]any{"site_id": 1})
+	loc, _ := time.LoadLocation("Pacific/Kiritimati")
+	wantFrom, wantTo, _ := api.ErrorGroupsPeriod("", "", "", loc, time.Now())
+	if !got.From.Equal(wantFrom) || !got.To.Equal(wantTo) {
+		t.Errorf("default period %v..%v, want REST's %v..%v", got.From, got.To, wantFrom, wantTo)
+	}
+	refused(t, cs, "list_error_groups", map[string]any{"site_id": 1, "source": "mobile"}, "source must be browser, server or app")
 }
