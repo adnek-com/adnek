@@ -57,19 +57,29 @@ func rolesAbove(role authz.OrgRole) []authz.OrgRole {
 	return out
 }
 
+// CheckMemberChange reports, without writing, whether actor may change a member holding old to m: a valid
+// membership (ErrInvalidInput) that actor may hand out and take away (ErrForbidden). ChangeMember checks the same;
+// a caller that writes something else first (a combined PATCH) checks up front so a refusal changes nothing.
+func CheckMemberChange(actor authz.Principal, orgID uint32, old, m authz.Membership) error {
+	if err := validMembership(m); err != nil {
+		return err
+	}
+	if !mayManage(actor, orgID, old.Role) || !mayManage(actor, orgID, m.Role) {
+		return ErrForbidden
+	}
+	return nil
+}
+
 // ChangeMember sets a member's role and visitor data flag. Only owners change owners or make owners; nobody
 // assigns above their own role; the last owner stays (ErrLastOwner). A demotion revokes the member's open
 // invitations whose role exceeds the new role (§2.2). Returns the previous membership.
 func (s *Service) ChangeMember(ctx context.Context, actor authz.Principal, orgID uint32, userID int64, m authz.Membership) (authz.Membership, error) {
-	if err := validMembership(m); err != nil {
-		return authz.Membership{}, err
-	}
 	old, err := s.store.Membership(ctx, orgID, userID)
 	if err != nil {
 		return authz.Membership{}, err
 	}
-	if !mayManage(actor, orgID, old.Role) || !mayManage(actor, orgID, m.Role) {
-		return old, ErrForbidden
+	if err := CheckMemberChange(actor, orgID, old, m); err != nil {
+		return old, err
 	}
 	if err := s.store.UpdateMembership(ctx, orgID, userID, m); err != nil {
 		return old, err

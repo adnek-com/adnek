@@ -285,7 +285,20 @@ func registerOrgs(api huma.API, h *handlers) {
 		if err != nil {
 			return nil, err
 		}
+		m := old
+		if in.Body.Role != nil {
+			m.Role = authz.OrgRole(*in.Body.Role)
+		}
+		set(&m.VisitorData, in.Body.VisitorData)
+		change := in.Body.Role != nil || in.Body.VisitorData != nil
 		if d := in.Body.Disabled; d != nil {
+			// Disabling commits on its own: refuse the role part first, so a refused PATCH changes nothing.
+			// ponytail: a store failure of the role change still leaves the status changed; one iam transaction if it matters.
+			if change {
+				if err := iam.CheckMemberChange(p, in.OrgID, old, m); err != nil {
+					return nil, iamError(ctx, err)
+				}
+			}
 			agents := h.watchAgents(ctx, in.UserID) // the account counts in all their orgs
 			if err := h.o.IAM.SetMemberDisabled(ctx, p, in.OrgID, in.UserID, *d); err != nil {
 				return nil, iamError(ctx, err)
@@ -299,15 +312,10 @@ func registerOrgs(api huma.API, h *handlers) {
 			if old.Role == authz.RoleOwner {
 				h.notifyOwners(ctx, in.OrgID, ownerChanged(action))
 			}
-			if in.Body.Role == nil && in.Body.VisitorData == nil {
+			if !change {
 				return nil, nil
 			}
 		}
-		m := old
-		if in.Body.Role != nil {
-			m.Role = authz.OrgRole(*in.Body.Role)
-		}
-		set(&m.VisitorData, in.Body.VisitorData)
 		agents := h.watchAgents(ctx, in.UserID)
 		if _, err := h.o.IAM.ChangeMember(ctx, p, in.OrgID, in.UserID, m); err != nil {
 			return nil, iamError(ctx, err)
