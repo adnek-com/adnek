@@ -229,6 +229,11 @@ its batch, then stores and NATS close.
    login guard (`_app` layout). The router plugin regenerates `src/routeTree.gen.ts` on
    `pnpm --filter @adnek/web dev` or `build`.
 2. Put the page component in `web/src/features/<feature>/`, data access through `useStats`
-   (semantic query) or a typed `api.GET/POST` call from `src/lib/api/client.ts`.
+   (semantic query) or a typed `api.GET/POST` call from `src/lib/api/client.ts`, resolved with `unwrap`
+   (or `unwrapEmpty` for 204): both hand 401, `sso_required` and `reauth_required` to the app-wide handler,
+   so imperative calls behave like queries. Shared cache keys come from `src/lib/api/keys.ts` (`keys.me()`,
+   `keys.sites()`, `keys.site(id)`, `keys.query(body)`; `invalidateSite` refreshes list and detail). A route
+   that needs shared data first warms it in a `loader` with `context.queryClient` (see `_app.sites.$siteId.tsx`),
+   so hover preloading fetches data too.
 3. Reuse `src/components/ui`; add shadcn components with `pnpm dlx shadcn add <name>`.
 4. `pnpm --filter @adnek/web typecheck && pnpm --filter @adnek/web test && pnpm exec biome check web`.
