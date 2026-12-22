@@ -16,6 +16,8 @@ adnek/
 │   ├── sites/                 Site model (kind website, app or group; features) + in-memory registry refreshed from Postgres
 │   ├── httpserver/            The HTTP port (/healthz, /readyz, panic recovery, graceful shutdown, host separation hosts.go) + internal port (/metrics, /internal/tls-allowed)
 │   ├── observability/         slog logger factory, HTTP metrics/logging middleware
+│   ├── safe/                  Panic recovery for background work: safe.Call (a panic becomes an error), safe.Every (job loops)
+│   ├── clip/                  UTF-8-safe truncation (clip.Bytes, clip.Runes)
 │   ├── collector/             POST /api/event and a compatible legacy tracking endpoint: validation, opt-out/bot drop (bot hits kept), visitor id, IP anonymisation, publish;
 │   │                          server-side ingestion of access logs and Cloudflare logs (serverside.go, serverlogs.go; token with ingest:write)
 │   ├── bots/                  Bot user-agent classifier: embedded crawler-user-agents list (data/, MIT, `make bots`) + heuristics, one trigram matcher
@@ -85,19 +87,33 @@ Web tests live next to the file they test (`x.test.ts(x)`); there are no barrel 
 ```
 cmd/adnek ──► app ──► everything below (the only place that knows concrete implementations)
 
-collector, ingest, enrich, session, queue,      ──► event, sites, auth, semantic, session (as needed)
-semantic, auth, api, mcpserver                      + small interfaces declared locally
+collector                                       ──► auth, authz, bots, event, fx, iam, privacy, session, sites
+ingest                                          ──► event, fx, session, sites
+enrich, session, queue                          ──► event (+ leaf helpers)
+semantic                                        ──► bots, event, privacy, sites
+querylimit                                      ──► semantic
 auth                                            ──► authz, iam (credential verification)
-api, mcpserver                                  ──► auth, authz, iam, audit, mail (api), notify (api), export (api), semantic, sites
+httpserver                                      ──► auth, observability
+api                                             ──► approval, audit, auth, authz, export, iam, mail, notify, oauth, querylimit,
+                                                    semantic, sites, sso, storenotify
+mcpserver                                       ──► api (the write tools dispatch into the REST handlers: api.Dispatch and
+                                                    the request types; shared helpers such as ExpandGroups, SegmentOwner),
+                                                    approval, audit, auth, authz, chart, fx, iam, notify, querylimit, semantic, sites
 export                                          ──► semantic, sites (+ export.Store, export.Source; app passes the sealer and the egress client)
-notify                                          ──► authz, iam, mail, semantic, sites (+ notify.Store; app passes the egress client)
+notify                                          ──► authz, iam, mail, pdf, semantic, sites (+ notify.Store; app passes the egress client)
 
-iam                                             ──► authz (+ iam.Store, implemented by storage/postgres)
-oauth                                           ──► authz, iam, sites, audit (+ oauth.Store, implemented by storage/postgres)
+iam                                             ──► authz, sites (+ iam.Store, implemented by storage/postgres)
+oauth                                           ──► audit, authz, iam, sites, sso (+ oauth.Store, implemented by storage/postgres)
+sso                                             ──► audit, authz, iam
 authz                                           ──► nothing (pure; auth imports authz, never the reverse)
+leaf helpers, importable by any package         clip, csvsafe, egress, event, i18n, pdf, safe, xlsx
 
-storage/postgres, storage/clickhouse            ──► event, sites (+ iam, authz, oauth, audit, notify, sso, export for the IAM/OAuth/audit/notification/SSO/export row and grant types)
+storage/postgres, storage/clickhouse            ──► event, sites (+ iam, authz, oauth, audit, notify, sso, export, approval for the IAM/OAuth/audit/notification/SSO/export/approval row and grant types)
 ```
+
+`go test ./docs/` (`TestImportBoundaries`) enforces the hard rules below: no package but `internal/app` imports
+`internal/storage/...` or `internal/app`, storage packages import only the listed packages, and `authz` imports nothing.
+The other edges above describe the code as it is; keep them current when you add one.
 
 - Domain packages (collector, ingest, enrich, session, queue, semantic, auth, api, mcpserver)
   **must not** import `internal/storage/...` or `internal/app`. They declare the small
