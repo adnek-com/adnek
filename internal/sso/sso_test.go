@@ -134,6 +134,7 @@ type memStore struct {
 	identities map[string]int64
 	assertions map[string]time.Time // consumed SAML assertion IDs
 	members    map[int64]authz.OrgRole
+	elsewhere  map[int64]uint32 // a membership of the user in another org
 	owners     int
 }
 
@@ -235,6 +236,17 @@ func (m *memStore) ConsumeSAMLAssertion(_ context.Context, _ int64, id string, e
 	return true, nil
 }
 func (m *memStore) BreakGlassOwners(context.Context, uint32) (int, error) { return m.owners, nil }
+func (m *memStore) UserGrants(_ context.Context, uid int64) (authz.Grants, map[uint32]authz.OrgPolicy, error) {
+	g := authz.Grants{Orgs: map[uint32]authz.Membership{}}
+	if r, ok := m.members[uid]; ok {
+		g.Orgs[1] = authz.Membership{Role: r}
+	}
+	if org, ok := m.elsewhere[uid]; ok {
+		g.Orgs[org] = authz.Membership{Role: authz.RoleOwner}
+	}
+	return g, nil, nil
+}
+
 func (m *memStore) Membership(_ context.Context, _ uint32, uid int64) (authz.Membership, error) {
 	r, ok := m.members[uid]
 	if !ok {

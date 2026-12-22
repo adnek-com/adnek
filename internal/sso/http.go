@@ -309,11 +309,13 @@ func (s *Service) signIn(ctx context.Context, w http.ResponseWriter, r *http.Req
 		return fail("domain", nil)
 	default:
 		u, err = s.users.UserByEmail(ctx, id.Email)
+		created := false
 		if errors.Is(err, iam.ErrNotFound) {
 			if !c.JITEnabled {
 				return fail("no_account", nil)
 			}
 			u, err = s.users.CreateUser(ctx, iam.NewUser{Email: id.Email, Name: id.Name, Verified: true})
+			created = err == nil
 			if errors.Is(err, iam.ErrConflict) { // created concurrently
 				u, err = s.users.UserByEmail(ctx, id.Email)
 			}
@@ -331,6 +333,16 @@ func (s *Service) signIn(ctx context.Context, w http.ResponseWriter, r *http.Req
 		// email"), then SSO links.
 		if u.EmailVerifiedAt == nil {
 			return fail("unverified_account", nil)
+		}
+		// IAM-3: an existing account with its own second factor or memberships in other orgs is linked only from a
+		// browser signed in as it. Otherwise this org's IdP (it vouches for the mailbox, not the account) would get an
+		// account-wide session past the user's own MFA and into orgs that never trusted this IdP.
+		if !created {
+			if ok, err := s.mayLinkByEmail(ctx, r, u, c.OrgID); err != nil {
+				return err
+			} else if !ok {
+				return fail("link_required", nil)
+			}
 		}
 	}
 	if u.Status != "active" {
@@ -420,4 +432,26 @@ func (s *Service) auditAgents(ctx context.Context, r *http.Request, actor audit.
 		e.Details = map[string]any{"reason": "member_role_changed", "via": "sso_group_mapping", "supervisor_user_id": c.Agent.SupervisorUserID}
 		s.audit(authz.WithTenant(ctx, c.OrgID), r, e)
 	}
+}
+
+// mayLinkByEmail reports whether an IdP identity may be linked to the existing account u by its email address: when
+// the account has no second factor of its own and belongs to no org but orgID, or when the browser is signed in as u
+// (the user links it themselves).
+func (s *Service) mayLinkByEmail(ctx context.Context, r *http.Request, u iam.User, orgID uint32) (bool, error) {
+	if p, _, ok := s.principal(r); ok && p.UserID == u.ID {
+		return true, nil
+	}
+	if u.HasSecondFactor() {
+		return false, nil
+	}
+	g, _, err := s.store.UserGrants(ctx, u.ID)
+	if err != nil {
+		return false, err
+	}
+	for org := range g.Orgs {
+		if org != orgID {
+			return false, nil
+		}
+	}
+	return true, nil
 }

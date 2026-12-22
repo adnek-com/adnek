@@ -109,6 +109,8 @@ type Store interface {
 	// BreakGlassOwners counts the org's active owners who can sign in without SSO (password or passkey).
 	BreakGlassOwners(ctx context.Context, orgID uint32) (int, error)
 	Membership(ctx context.Context, orgID uint32, userID int64) (authz.Membership, error)
+	// UserGrants are the user's memberships (and site grants) in every org.
+	UserGrants(ctx context.Context, userID int64) (authz.Grants, map[uint32]authz.OrgPolicy, error)
 	UpdateSAMLMetadata(ctx context.Context, connectionID int64, metadata string) error
 	// ConsumeSAMLAssertion records an accepted assertion ID until expiresAt; false = already recorded (replay).
 	ConsumeSAMLAssertion(ctx context.Context, connectionID int64, assertionID string, expiresAt time.Time) (bool, error)

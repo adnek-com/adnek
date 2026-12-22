@@ -1514,6 +1514,8 @@ export const en = {
     'Your email domain isn’t allowed for this organization’s single sign-on.',
   'This account’s email address isn’t confirmed yet. Sign in with your password, confirm the address, then use single sign-on.':
     'This account’s email address isn’t confirmed yet. Sign in with your password, confirm the address, then use single sign-on.',
+  'This account already has its own sign-in. Sign in with your password or passkey first, then use single sign-on to link it.':
+    'This account already has its own sign-in. Sign in with your password or passkey first, then use single sign-on to link it.',
   'Your identity provider didn’t confirm a fresh sign-in. Try again or ask your administrator.':
     'Your identity provider didn’t confirm a fresh sign-in. Try again or ask your administrator.',
   'Your account isn’t a member of this organization. Ask an owner to invite you.':
