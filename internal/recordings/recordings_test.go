@@ -151,3 +151,12 @@ func TestCaps(t *testing.T) {
 		t.Errorf("stored %d chunks", len(store.rows))
 	}
 }
+
+// TestDeleteObjectsNeedsVisits: an empty visit list (an empty erasure result) is an error, never the whole site.
+func TestDeleteObjectsNeedsVisits(t *testing.T) {
+	objects := memObjects{"k": []byte("x")}
+	s := &Service{Store: &memStore{rows: []event.RecordingChunk{{OrgID: 1, SiteID: 2, Bytes: 1}}}, Objects: objects}
+	if err := s.DeleteObjects(t.Context(), 1, 2, nil); err == nil {
+		t.Error("DeleteObjects without visits: no error")
+	}
+}

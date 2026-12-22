@@ -48,7 +48,7 @@ func (e recordingEraser) DeleteVisits(ctx context.Context, orgID, siteID uint32,
 }
 
 func (e recordingEraser) DeleteSiteEvents(ctx context.Context, orgID, siteID uint32) error {
-	if err := e.rec.DeleteObjects(ctx, orgID, siteID, nil); err != nil {
+	if err := e.rec.DeleteSiteObjects(ctx, orgID, siteID); err != nil {
 		return err
 	}
 	return e.DB.DeleteSiteEvents(ctx, orgID, siteID)
