@@ -73,6 +73,8 @@ const DEFAULT: ReportDefinition = { metrics: ['visitors'], dimensions: ['channel
 const split = (v: string | undefined) => (v ? v.split(',').filter(Boolean) : undefined)
 const LIMITS = [10, 25, 50, 100, 500, 1000]
 type Row = Record<string, unknown>
+/** One empty list for every render, so the chart memo does not see a new `prevRows` each time. */
+const NO_ROWS: Row[] = []
 const keyOf = (r: Row, dims: string[]) => dims.map((d) => String(r[d] ?? '')).join('\u0001')
 
 /** The definition the URL describes ("-" = no dimension). */
@@ -365,7 +367,7 @@ export function ExplorerPage({
             chart={chart}
             def={def}
             rows={rows}
-            prevRows={def.interval ? prevRows : []}
+            prevRows={def.interval ? prevRows : NO_ROWS}
             loading={q.isPending}
             siteNames={siteNames}
             // UX-17: the table always follows the chart, so the control picks only the chart
@@ -492,7 +494,7 @@ interface Plot {
   describe: (index: number) => string
 }
 
-function ResultChart({
+export function ResultChart({
   chart,
   def,
   rows,
