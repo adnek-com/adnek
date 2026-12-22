@@ -153,11 +153,15 @@ func Sign(secret []byte, timestamp string, body []byte) string {
 }
 
 // Concurrency of the notifications job: posts per org at once, and in all. A slow endpoint (10 s timeout) holds
-// at most perOrgSends slots, so other orgs keep moving.
+// at most perOrgSends slots, so other orgs keep moving within a batch. deliverBudget bounds the batch: no send
+// starts after it, so one org's slow endpoint cannot hold up the next run's alerts and reports (the rest wait
+// for the next run, still due).
 const (
 	perOrgSends = 2
 	totalSends  = 16
 )
+
+var deliverBudget = 30 * time.Second
 
 // deliverPending sends due outbox rows and records the outcome: sent, retried with backoff, or failed. Rows come
 // round robin across orgs (PendingDeliveries); each org's rows are sent at most perOrgSends at a time.
@@ -166,6 +170,8 @@ func (s *Service) deliverPending(ctx context.Context, now time.Time) (sent, fail
 	if err != nil {
 		return 0, 0, err
 	}
+	start, cancel := context.WithTimeout(ctx, deliverBudget) // only gates starting; a started send runs to its end
+	defer cancel()
 	var (
 		mu    sync.Mutex
 		wg    sync.WaitGroup
@@ -185,7 +191,7 @@ func (s *Service) deliverPending(ctx context.Context, now time.Time) (sent, fail
 			defer func() { <-org }()
 			total <- struct{}{}
 			defer func() { <-total }()
-			if ctx.Err() != nil {
+			if start.Err() != nil {
 				return
 			}
 			ok, ferr := s.finishOne(ctx, d)
