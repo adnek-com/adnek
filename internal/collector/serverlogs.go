@@ -253,7 +253,7 @@ func (lp *logParser) parseW3C(line string) (logRecord, int) {
 		return logRecord{}, recInvalid
 	}
 	get := func(name string) string {
-		if i, ok := lp.fields[name]; ok && cols[i] != "-" {
+		if i, ok := lp.fields[name]; ok && i < len(cols) && cols[i] != "-" { // a name twice in #Fields: i may be past it
 			return cols[i]
 		}
 		return ""
