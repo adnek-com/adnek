@@ -41,9 +41,6 @@ func (db *DB) FinishSiteDeletion(ctx context.Context, s sites.Site, failure stri
 	if failure == "" {
 		err = db.q.FinishSiteDeletion(ctx, pgdb.FinishSiteDeletionParams{OrgID: oid, SiteID: sid})
 	} else {
-		if len(failure) > 500 {
-			failure = failure[:500]
-		}
 		err = db.q.FailSiteDeletion(ctx, pgdb.FailSiteDeletionParams{OrgID: oid, SiteID: sid, LastError: failure})
 	}
 	if err != nil {

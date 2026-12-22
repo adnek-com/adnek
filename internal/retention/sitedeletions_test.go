@@ -1,10 +1,13 @@
 package retention
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/sites"
@@ -60,6 +63,7 @@ func (q *memQueue) QueueOrphanSites(_ context.Context, refs []sites.Site) (int, 
 
 type memCH struct {
 	down    bool
+	downErr string // error text while down (default "clickhouse down")
 	deleted []uint32
 	sweeps  int
 	orphans []sites.Site
@@ -70,7 +74,7 @@ func (c *memCH) DeleteEventsBefore(context.Context, uint32, uint32, time.Time) (
 }
 func (c *memCH) DeleteSiteEvents(_ context.Context, _, siteID uint32) error {
 	if c.down {
-		return errors.New("clickhouse down")
+		return errors.New(cmp.Or(c.downErr, "clickhouse down"))
 	}
 	c.deleted = append(c.deleted, siteID)
 	return nil
@@ -100,6 +104,19 @@ func TestPurgeDeletedSites(t *testing.T) {
 	now = now.Add(24 * time.Hour)
 	if _, err := j.RunOnce(t.Context()); err != nil || ch.sweeps != 2 {
 		t.Fatalf("next day sweeps = %d, %v", ch.sweeps, err)
+	}
+}
+
+// A long purge error is stored cut at 500 bytes on a character boundary: Postgres rejects invalid UTF-8 (ARCH-6).
+func TestPurgeErrorCutOnCharacter(t *testing.T) {
+	q := &memQueue{pending: map[uint32]sites.Site{5: {ID: 5, OrgID: 1}}, failures: map[uint32]string{}}
+	ch := &memCH{down: true, downErr: strings.Repeat("a", 499) + "é and more"}
+	j := &Job{Store: q, Events: ch, Deletions: q, Purger: ch, Now: time.Now}
+	if _, err := j.RunOnce(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := q.failures[5]; got != strings.Repeat("a", 499) {
+		t.Errorf("stored failure of %d bytes (valid UTF-8: %v), want the 499 bytes before the cut character", len(got), utf8.ValidString(got))
 	}
 }
 

@@ -32,6 +32,7 @@ What scales on what: collector → request rate, worker → queue lag, api → u
 ```sh
 cd deploy/compose
 echo "ADNEK_DB_PASSWORD=$(openssl rand -hex 24)" > .env
+echo "ADNEK_DB_READER_PASSWORD=$(openssl rand -hex 24)" >> .env
 docker compose up -d --build
 docker compose exec adnek /adnek bootstrap --admin-email you@example.com --org "My Org" --site "My Site" --domain example.org
 ```
@@ -95,7 +96,7 @@ Pods run as non-root (65532) with a read-only root filesystem, all capabilities 
 seccomp profile. Every component exposes `/healthz` (liveness), `/readyz` (readiness) and, on the separate port 9090 that the
 Ingress never routes to, `/metrics` (Prometheus; `serviceMonitor.enabled=true` with the Prometheus Operator).
 Pods sleep 5s in `preStop` before draining (needs Kubernetes >= 1.30); keep `terminationGracePeriodSeconds`
->= 5s + `ADNEK_SHUTDOWN_TIMEOUT` + 10s (the worker finishes its last ingest batch after the HTTP drain) + 5s.
+>= 5s + max(`ADNEK_SHUTDOWN_TIMEOUT`, 10s) + 5s (the worker finishes its last ingest batch, at most 10s, during the HTTP drain).
 
 Sizing: `mode: all` (one pod, embedded queue) for tier S, `mode: all` with 2 replicas plus NATS and Valkey for a
 small HA install, `mode: split` with HPAs, PDBs, topology spread and an external NATS cluster for M/L; examples in

@@ -142,7 +142,7 @@ func validateApp(site sites.Site, p *payload) error {
 	p.Props = props
 	// ponytail: a longer stack is cut, not rejected (deep recursion still yields a crash report); its top frames,
 	// which the fingerprint reads, come first.
-	p.Stack = cutBytes(scrub(stripURLQueries(stripInvisible(p.Stack, true))), maxStack)
+	p.Stack = clip.Bytes(scrub(stripURLQueries(stripInvisible(p.Stack, true))), maxStack)
 	return nil
 }
 
@@ -227,15 +227,4 @@ func isIPv6(s string, i, j int) bool {
 	}
 	a, err := netip.ParseAddr(m)
 	return err == nil && a.Is6() && groups >= 2 && strings.ContainsAny(m, "0123456789")
-}
-
-// cutBytes cuts s to at most n bytes without splitting a UTF-8 sequence.
-func cutBytes(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	for n > 0 && !utf8.RuneStart(s[n]) {
-		n--
-	}
-	return s[:n]
 }

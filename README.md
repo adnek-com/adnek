@@ -45,6 +45,7 @@ Needs Docker with the compose plugin, `git` and `openssl`:
 git clone https://github.com/adnek-com/adnek.git && cd adnek/deploy/compose
 echo "ADNEK_VERSION=0.0.2" > .env
 echo "ADNEK_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
+echo "ADNEK_DB_READER_PASSWORD=$(openssl rand -hex 24)" >> .env
 echo "ADNEK_SECRET_KEY=$(openssl rand -base64 32)" >> .env
 docker compose pull adnek && docker compose up -d --wait
 docker compose exec adnek /adnek bootstrap --admin-email you@example.com \

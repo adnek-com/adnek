@@ -2,10 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
+	"net/http"
+	"strings"
 	"time"
 
 	"github.com/adnek-com/adnek/internal/config"
@@ -47,8 +51,9 @@ func repairSessions(ctx context.Context, args []string, stdout, stderr io.Writer
 	return err
 }
 
-// deadLetters counts, lists, replays or purges the queue's dead letters (poison messages). Needs ADNEK_NATS_URL: with
-// embedded NATS, a running server owns the store, and it replays the dead letters at every start.
+// deadLetters counts, lists, replays or purges the queue's dead letters (poison messages). With ADNEK_NATS_URL it
+// talks to NATS. With embedded NATS (no port to dial) it asks the running server on the internal port
+// (ADNEK_METRICS_ADDR, loopback only), so run it inside the container; the server replays them at every start.
 func deadLetters(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fs := newFlags("dead-letters", stderr)
 	replay := fs.Bool("replay", false, "move the dead letters back into the event stream")
@@ -64,24 +69,46 @@ func deadLetters(ctx context.Context, args []string, stdout, stderr io.Writer) e
 	if err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
+	var (
+		list     func() ([]queue.DeadLetter, error)
+		purgeAll func() (uint64, error)
+		count    func() (uint64, error)
+	)
 	if cfg.NATSURL == "" {
-		return errors.New("dead letters: ADNEK_NATS_URL is not set; with embedded NATS the server replays them at every start (restart adnek)")
-	}
-	nc, js, err := queue.Connect(cfg.NATSURL, slog.New(slog.NewTextHandler(stderr, nil)))
-	if err != nil {
-		return err
-	}
-	defer nc.Close()
-	if *replay {
-		n, err := queue.ReplayDeadLetters(ctx, js)
+		if *replay {
+			return errors.New("dead letters: with embedded NATS the server replays them at every start (restart adnek)")
+		}
+		_, port, err := net.SplitHostPort(cfg.MetricsAddr)
+		if err != nil || port == "" {
+			return errors.New("dead letters: set ADNEK_NATS_URL, or ADNEK_METRICS_ADDR with embedded NATS")
+		}
+		url := "http://" + net.JoinHostPort("127.0.0.1", port) + "/internal/dead-letters"
+		list = func() (l []queue.DeadLetter, err error) { return l, internalCall(ctx, http.MethodGet, url, &l) }
+		purgeAll = func() (uint64, error) {
+			var res struct{ Purged uint64 }
+			return res.Purged, internalCall(ctx, http.MethodDelete, url, &res)
+		}
+		count = func() (uint64, error) { l, err := list(); return uint64(len(l)), err }
+	} else {
+		nc, js, err := queue.Connect(cfg.NATSURL, slog.New(slog.NewTextHandler(stderr, nil)))
 		if err != nil {
 			return err
 		}
-		_, err = fmt.Fprintf(stdout, "replayed %d dead letter(s)\n", n)
-		return err
+		defer nc.Close()
+		if *replay {
+			n, err := queue.ReplayDeadLetters(ctx, js)
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(stdout, "replayed %d dead letter(s)\n", n)
+			return err
+		}
+		list = func() ([]queue.DeadLetter, error) { return queue.ListDeadLetters(ctx, js) }
+		purgeAll = func() (uint64, error) { return queue.PurgeDeadLetters(ctx, js) }
+		count = func() (uint64, error) { return queue.DeadLetters(ctx, js) }
 	}
 	if *purge {
-		n, err := queue.PurgeDeadLetters(ctx, js)
+		n, err := purgeAll()
 		if err != nil {
 			return err
 		}
@@ -89,20 +116,40 @@ func deadLetters(ctx context.Context, args []string, stdout, stderr io.Writer) e
 		return err
 	}
 	if *show {
-		list, err := queue.ListDeadLetters(ctx, js)
+		l, err := list()
 		if err != nil {
 			return err
 		}
-		for _, d := range list {
+		for _, d := range l {
 			if _, err := fmt.Fprintf(stdout, "%d\t%s\t%s\treplays=%d\t%s\n", d.Seq, d.Time.UTC().Format(time.RFC3339), d.Subject, d.Replays, d.Error); err != nil {
 				return err
 			}
 		}
+		_, err = fmt.Fprintf(stdout, "%d dead letter(s)\n", len(l))
+		return err
 	}
-	n, err := queue.DeadLetters(ctx, js)
+	n, err := count()
 	if err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(stdout, "%d dead letter(s)\n", n)
 	return err
+}
+
+// internalCall sends method to the server's internal dead-letter endpoint and decodes its JSON answer into v.
+func internalCall(ctx context.Context, method, url string, v any) error {
+	req, err := http.NewRequestWithContext(ctx, method, url, nil) //nolint:gosec // G704: its own internal port on 127.0.0.1
+	if err != nil {
+		return err
+	}
+	res, err := http.DefaultClient.Do(req) //nolint:gosec // G704: its own internal port on 127.0.0.1
+	if err != nil {
+		return fmt.Errorf("dead letters: is adnek running here? %w", err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(io.LimitReader(res.Body, 512))
+		return fmt.Errorf("dead letters: %s %s: %d %s", method, url, res.StatusCode, strings.TrimSpace(string(b)))
+	}
+	return json.NewDecoder(res.Body).Decode(v)
 }

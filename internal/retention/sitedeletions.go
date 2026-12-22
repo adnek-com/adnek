@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/adnek-com/adnek/internal/audit"
+	"github.com/adnek-com/adnek/internal/clip"
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
@@ -75,7 +76,7 @@ func (j *Job) purgeDeleted(ctx context.Context, now time.Time) {
 	for _, ref := range pending {
 		failure := ""
 		if err := j.Purger.DeleteSiteEvents(ctx, ref.OrgID, ref.ID); err != nil {
-			failure = err.Error()
+			failure = clip.Bytes(err.Error(), 500) // whole characters: Postgres rejects invalid UTF-8
 			j.log().Error("deleted site purge failed", "org", ref.OrgID, "site", ref.ID, "err", err)
 		} else {
 			j.log().Info("deleted site purged", "org", ref.OrgID, "site", ref.ID)

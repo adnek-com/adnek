@@ -11,6 +11,7 @@ export default async function globalSetup() {
   process.env.E2E_PROJECT ||= `adnek-e2e-${Date.now().toString(36)}`
   process.env.ADNEK_SECRET_KEY ||= randomBytes(32).toString('base64')
   process.env.ADNEK_DB_PASSWORD ||= randomBytes(12).toString('hex')
+  process.env.ADNEK_DB_READER_PASSWORD ||= randomBytes(12).toString('hex')
   console.log(`[e2e] starting compose project ${project()} on ${baseURL} (image ${process.env.E2E_IMAGE || 'adnek:dev'})`)
   // E2E_REUSE=1 (with E2E_PROJECT and E2E_KEEP=1): keep using a stack from an earlier run while writing tests.
   if (process.env.E2E_REUSE !== '1') compose(['down', '-v', '--remove-orphans'])

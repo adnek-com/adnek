@@ -42,18 +42,32 @@ func writeDeadline(next http.Handler) http.Handler {
 
 type deadlineWriter struct {
 	http.ResponseWriter
-	rc *http.ResponseController
+	rc    *http.ResponseController
+	owned bool // the handler set its own write deadline: writes leave it alone
 }
 
 func (d *deadlineWriter) extend() { _ = d.rc.SetWriteDeadline(time.Now().Add(writeIdle)) }
 
+// SetWriteDeadline hands the write deadline to the handler (http.ResponseController finds this method before
+// Unwrap), so a shorter one of its own (/live) is not pushed out by the next write. The zero time hands it back.
+func (d *deadlineWriter) SetWriteDeadline(t time.Time) error {
+	if d.owned = !t.IsZero(); !d.owned {
+		t = time.Now().Add(writeIdle)
+	}
+	return d.rc.SetWriteDeadline(t)
+}
+
 func (d *deadlineWriter) Write(b []byte) (int, error) {
-	d.extend()
+	if !d.owned {
+		d.extend()
+	}
 	return d.ResponseWriter.Write(b)
 }
 
 func (d *deadlineWriter) Flush() {
-	d.extend()
+	if !d.owned {
+		d.extend()
+	}
 	_ = d.rc.Flush()
 }
 

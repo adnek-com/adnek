@@ -314,6 +314,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				return err
 			}
 			backlog = func(ctx context.Context) error { return queue.WatchBacklog(ctx, js, consumerName, 15*time.Second, log) }
+			srv.HandleInternal("/internal/dead-letters", deadLetterHandler(js)) // `adnek dead-letters` with embedded NATS
 		}
 	}
 
@@ -479,20 +480,16 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 	if oauthSrv != nil {
 		g.Go(func() error { oauthSrv.RunCleanup(sys); return nil })
 	}
-	// The consumer keeps running while the HTTP server drains and is stopped right after it.
-	consumeCtx, stopConsumer := context.WithCancel(context.WithoutCancel(gctx))
-	defer stopConsumer()
+	// The consumer stops together with the HTTP drain: events published meanwhile stay in the queue for the next
+	// start, and its in-flight batch gets at most finalSettle (queue.Consume), well inside the drain.
 	if worker != nil {
-		g.Go(func() error { return worker(authz.System(consumeCtx)) })
+		g.Go(func() error { return worker(sys) })
 		g.Go(func() error { return backlog(gctx) })
 	}
 	if geoip != nil {
 		g.Go(func() error { geoip(gctx); return nil })
 	}
-	g.Go(func() error {
-		defer stopConsumer()
-		return srv.Run(gctx, cfg.ShutdownTimeout)
-	})
+	g.Go(func() error { return srv.Run(gctx, cfg.ShutdownTimeout) })
 	log.Info("adnek started", "version", version, "roles", cfg.Roles)
 	return g.Wait()
 }

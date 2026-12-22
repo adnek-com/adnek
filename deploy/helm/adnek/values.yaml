@@ -101,7 +101,7 @@ config:
   ADNEK_RECORDINGS_MAX_MB: "10"
   ADNEK_RECORDINGS_SITE_DAY_MB: "1024"
 
-# Must be >= 5s (preStop sleep) + ADNEK_SHUTDOWN_TIMEOUT + 10s (the worker's last ingest batch) + 5s, or pods are
+# Must be >= 5s (preStop sleep) + max(ADNEK_SHUTDOWN_TIMEOUT, 10s for the worker's last ingest batch) + 5s, or pods are
 # killed mid-drain.
 terminationGracePeriodSeconds: 40
 

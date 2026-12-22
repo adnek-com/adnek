@@ -96,7 +96,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: ADNEK_DB_PASSWORD=ci docker compose -f deploy/compose/docker-compose.yml config -q
+      - run: ADNEK_DB_PASSWORD=ci ADNEK_DB_READER_PASSWORD=ci-reader docker compose -f deploy/compose/docker-compose.yml config -q
       - run: >-
           ADNEK_DB_PASSWORD=ci ADNEK_DB_READER_PASSWORD=ci-reader ADNEK_DOMAIN=ci.example.com ADNEK_SECRET_KEY=ci
           docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.prod.yml config -q

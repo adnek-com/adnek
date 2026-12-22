@@ -34,11 +34,11 @@ Every variable the server reads, grouped by topic. The source is
 | `ADNEK_ROLES` | `all` | Roles of this process: `all`, or a comma list of `collector`, `worker`, `api`, `mcp`, `web`. |
 | `ADNEK_BASE_URL` | `http://localhost:8080` | Required in production. Public URL without a trailing slash. Used for snippets, links in emails, passkey defaults, HSTS (with `https`) and the OAuth issuer. OAuth for MCP clients runs only when it is `https` or loopback `http`. |
 | `ADNEK_HTTP_ADDR` | `:8080` | Listen address of the public port: tracker, UI, REST, MCP, OAuth, health. |
-| `ADNEK_METRICS_ADDR` | `127.0.0.1:9090` | Internal port without authentication: Prometheus `/metrics` and Caddy's on-demand TLS check `/internal/tls-allowed`. Never publish it. The compose files and the Helm chart set `:9090` so Prometheus or Caddy can reach it. Empty turns it off. |
+| `ADNEK_METRICS_ADDR` | `127.0.0.1:9090` | Internal port without authentication: Prometheus `/metrics`, Caddy's on-demand TLS check `/internal/tls-allowed` and, for loopback callers only, `/internal/dead-letters` (`adnek dead-letters` with embedded NATS). Never publish it. The compose files and the Helm chart set `:9090` so Prometheus or Caddy can reach it. Empty turns it off. |
 | `ADNEK_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. |
 | `ADNEK_LOG_FORMAT` | `json` | `json` (one object per line) or `text`. |
 | `ADNEK_MIGRATE_ON_START` | `true` | Run the Postgres and ClickHouse migrations at start. The Helm chart sets `false` and runs them in a Job. |
-| `ADNEK_SHUTDOWN_TIMEOUT` | `20s` | Time to finish open HTTP requests on shutdown; the worker then waits up to 10s more for its last ingest batch (a batch still running is redelivered and deduplicated). Allow both in the stop grace period. |
+| `ADNEK_SHUTDOWN_TIMEOUT` | `20s` | Time to finish open HTTP requests on shutdown. The worker stops at the same time and gets up to 10s for its last ingest batch (a batch still running then is redelivered and deduplicated). Allow the longer of the two in the stop grace period. |
 | `ADNEK_SOURCE_URL` | `https://github.com/adnek-com/adnek` | Where `/source` (Settings › About › Source code) redirects. The AGPL-3.0 (§13) asks you to offer the source of the version you run: if you run a modified adnek, point it at your source, for example your fork's tag. The image also ships `/licenses` and serves `/third-party-licenses.txt`. |
 
 ### Databases
@@ -169,7 +169,7 @@ The compose files read these to build adnek's settings. adnek itself does not re
 | `ADNEK_DOMAIN` | compose (prod), Dokploy | Admin host. `ADNEK_BASE_URL` becomes `https://$ADNEK_DOMAIN`. |
 | `ADNEK_VERSION` | compose, Coolify, Dokploy | Image tag of `ghcr.io/adnek-com/adnek`. Channels: [Upgrading › Release channels](upgrading-and-backup.md#release-channels). |
 | `ADNEK_DB_PASSWORD` | compose, Dokploy | Password of the Postgres and ClickHouse user `adnek`. Hex only: it is part of the connection URLs. |
-| `ADNEK_DB_READER_PASSWORD` | compose, Dokploy | Password of the read-only ClickHouse user `adnek_reader`. Required with the prod override and on Dokploy; the plain `docker-compose.yml` falls back to `ADNEK_DB_PASSWORD`. |
+| `ADNEK_DB_READER_PASSWORD` | compose, Dokploy | Password of the read-only ClickHouse user `adnek_reader`. Required: a leaked read URL then gives no write access. |
 | `ADNEK_SUBNET` | compose (prod) | Docker network of the stack, default `172.30.53.0/24`; also the default of `ADNEK_TRUSTED_PROXIES`. |
 | `ADNEK_PORT` | compose | Loopback port of adnek without the prod override, default `8080`. |
 | `CADDY_HTTP_PORT`, `CADDY_HTTPS_PORT` | compose (prod) | Host ports of Caddy, default `80` and `443`. |
@@ -220,9 +220,8 @@ or run unbounded. `/readyz` checks the read user (`clickhouse-read`). Its [row p
 the organization each query names.
 
 **Docker Compose, Coolify, Dokploy and k3s** set it up: [`deploy/compose/clickhouse-reader.xml`](../deploy/compose/clickhouse-reader.xml)
-is mounted into ClickHouse's `users.d` and creates `adnek_reader` with the password `ADNEK_DB_READER_PASSWORD` (required
-with the prod override and on Dokploy, so a leaked read URL gives no write access; the plain `docker-compose.yml` falls
-back to `ADNEK_DB_PASSWORD`; Coolify generates `SERVICE_HEX_64_READER`; on k3s it is the key `clickhouse-reader-password`
+is mounted into ClickHouse's `users.d` and creates `adnek_reader` with the password `ADNEK_DB_READER_PASSWORD` (required,
+so a leaked read URL gives no write access; Coolify generates `SERVICE_HEX_64_READER`; on k3s it is the key `clickhouse-reader-password`
 of the Secret `adnek-db`, with the file in the ConfigMap `clickhouse-reader`, see [k3s › Secrets](install/k3s.md#4-secrets)). Existing compose installs pick it up with
 `docker compose up -d`; ClickHouse restarts with the new mount. Existing k3s installs add the Secret key and the
 ConfigMap, apply `deps.yaml` again, then add `ADNEK_CLICKHOUSE_READ_URL` and `ADNEK_CLICKHOUSE_REQUIRE_ROW_POLICIES=true`
