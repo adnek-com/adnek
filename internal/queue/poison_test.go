@@ -283,3 +283,108 @@ func TestReplayLimit(t *testing.T) {
 		t.Fatalf("purged %d, %v; want 1", n, err)
 	}
 }
+
+// A poison message at the end of many suspects is isolated by bisecting the failing group: the good suspects are all
+// written in the same fetch with about 2*log2(n) runs, instead of a few alone per fetch while the rest wait (ARCH-1).
+func TestPoisonDeepAmongSuspects(t *testing.T) {
+	oldMax, oldAlone := maxDeliver, aloneTries
+	maxDeliver, aloneTries = 1, 1
+	t.Cleanup(func() { maxDeliver, aloneTries = oldMax, oldAlone })
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	js := startQueue(t, ctx)
+	const n = 64
+	for i := range n {
+		ev := event.Raw{EventID: uuid.New(), SiteID: 1}
+		if i == n-1 {
+			ev.Type = "poison"
+		}
+		if err := NewPublisher(js).Publish(ctx, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var (
+		mu       sync.Mutex
+		runs     int
+		runsGood int // runs until every good event was written
+		seen     = map[uuid.UUID]int{}
+	)
+	h := func(_ context.Context, batch []event.Raw) error {
+		mu.Lock()
+		defer mu.Unlock()
+		runs++
+		for _, r := range batch {
+			if r.Type == "poison" {
+				return errors.New("insert rejected")
+			}
+		}
+		for _, r := range batch {
+			seen[r.EventID]++
+		}
+		if len(seen) == n-1 && runsGood == 0 {
+			runsGood = runs
+		}
+		return nil
+	}
+	before := poisoned()
+	cctx, ccancel := context.WithCancel(ctx)
+	errc := make(chan error, 1)
+	go func() {
+		errc <- Consume(cctx, js, "test", 100, 100*time.Millisecond, oneStep(h), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	}()
+	waitMsgs(ctx, t, js, 0)
+	ccancel()
+	if err := <-errc; err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	for id, c := range seen {
+		if c != 1 {
+			t.Errorf("event %s written %d times, want once", id, c)
+		}
+	}
+	// One failed batch, one probe, then the group and its halves down to the poison: 2*log2(64)+1 runs.
+	if len(seen) != n-1 || runsGood == 0 || runsGood > 2+2*6+1 {
+		t.Errorf("%d of %d good events written after %d runs; want all, within %d runs", len(seen), n-1, runsGood, 2+2*6+1)
+	}
+	if d := poisoned() - before; d != 1 {
+		t.Errorf("poison counter +%v, want +1", d)
+	}
+}
+
+// On shutdown a commit that hangs (a stuck ClickHouse) is cancelled finalSettle after ctx instead of running for
+// handlerTimeout, so the worker stops within the pod's grace period (ARCH-14).
+func TestShutdownCancelsHangingCommit(t *testing.T) {
+	old := finalSettle
+	finalSettle = 200 * time.Millisecond
+	t.Cleanup(func() { finalSettle = old })
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	js := startQueue(t, ctx)
+	if err := NewPublisher(js).Publish(ctx, event.Raw{EventID: uuid.New(), SiteID: 1}); err != nil {
+		t.Fatal(err)
+	}
+	started := make(chan struct{})
+	var once sync.Once
+	h := func(hctx context.Context, _ []event.Raw) error {
+		once.Do(func() { close(started) })
+		<-hctx.Done()
+		return hctx.Err()
+	}
+	cctx, ccancel := context.WithCancel(ctx)
+	errc := make(chan error, 1)
+	go func() {
+		errc <- Consume(cctx, js, "test", 10, 100*time.Millisecond, oneStep(h), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	}()
+	<-started
+	ccancel()
+	select {
+	case err := <-errc:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Consume still running 5s after shutdown; the hanging commit was not cancelled")
+	}
+}

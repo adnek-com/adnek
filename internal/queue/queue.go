@@ -32,10 +32,11 @@ const (
 const (
 	ackWait        = 60 * time.Second
 	handlerTimeout = ackWait - 10*time.Second
-	// finalSettle bounds the wait for the last commit on shutdown; the Helm chart's terminationGracePeriodSeconds
-	// formula includes it.
-	finalSettle = 10 * time.Second
 )
+
+// finalSettle bounds how long a handler or commit runs on after shutdown began; the Helm chart's
+// terminationGracePeriodSeconds formula includes it.
+var finalSettle = 10 * time.Second
 
 // fetchMaxBytes bounds a fetched batch by size as well as by count: session recording parts are large, and a full
 // batch of them (two in flight) would otherwise hold hundreds of MB in the worker. Above any single message size.
@@ -44,8 +45,8 @@ var fetchMaxBytes = 32 << 20
 // maxDeliver is how often a message may fail in batches before it is handled alone (see Consume).
 var maxDeliver uint64 = 5
 
-// aloneMax is how many suspects one fetch handles alone at most; the rest are nak'ed with backoff (see Consume).
-var aloneMax = 10
+// suspectRuns is how many runs one fetch spends on its suspects at most; the rest are nak'ed with backoff (see Consume).
+var suspectRuns = 32
 
 var poisonTotal = promauto.NewCounter(prometheus.CounterOpts{
 	Name: "adnek_queue_poison_total",
@@ -274,14 +275,15 @@ type inflight struct {
 // Consume pulls batches from a durable consumer and passes them to h until ctx is done (then returns nil).
 // A successful batch is acked; a failed one is nak'ed with exponential backoff; undecodable messages are terminated.
 // A message delivered more than maxDeliver times is a suspect. After an outage most suspects are fine, so while
-// commits succeed the suspects of a fetch are first tried together; only a failing group is split, and at most
-// aloneMax suspects per fetch are handled alone (synchronously), so one no longer drags the events batched with it.
-// While commits fail, one suspect is tried and the rest are nak'ed. One that keeps failing alone while the commits
-// around it succeed (more than aloneTries times, minutes apart by the backoff) is a poison message: it moves to the dead-letter stream (deadLetter, adnek_queue_poison_total) and
-// is replayed at the next start of a worker (ReplayDeadLetters), so an event that only met intermittent errors is
+// commits succeed the suspects of a fetch are first tried together; a failing group is bisected (synchronously), so
+// one bad suspect no longer drags the events batched with it. While commits fail, one suspect is tried and the rest
+// are nak'ed. One that keeps failing alone while the commits around it succeed (more than aloneTries times, minutes
+// apart by the backoff) is a poison message: it moves to the dead-letter stream (deadLetter, adnek_queue_poison_total)
+// and is replayed at the next start of a worker (ReplayDeadLetters), so an event that only met intermittent errors is
 // never lost. While commits fail (outage) it is nak'ed like any other.
 // A panic in h or a commit fails its batch like an error (safe.Call), so a poison message cannot crash the worker.
-// The in-flight batch is finished on shutdown (at most finalSettle) so it is not needlessly redelivered.
+// On shutdown a running handler or commit is cancelled finalSettle after ctx; the in-flight batch is finished within
+// that budget so it is not needlessly redelivered.
 // Fetching and handling batch N+1 overlaps the commit of batch N (MaxAckPending holds two batches).
 func Consume(ctx context.Context, js jetstream.JetStream, durable string, batchSize int, maxWait time.Duration, h Handler, log *slog.Logger) error {
 	if batchSize <= 0 || maxWait <= 0 {
@@ -333,8 +335,83 @@ func Consume(ctx context.Context, js jetstream.JetStream, durable string, batchS
 			finish(p, <-p.done)
 		}
 	}
+	// Handlers and commits outlive ctx by at most finalSettle: on shutdown a running one gets that long to finish.
+	work, stopWork := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopWork()
+	defer context.AfterFunc(ctx, func() { time.AfterFunc(finalSettle, stopWork) })()
 	var prev *inflight
-	failedAlone := map[uint64]uint64{} // stream sequence -> times the suspect failed alone (counts are per process)
+	// Stream sequence -> times the suspect failed alone. Counts are per process: with n workers a poison message may
+	// take up to n times as many fetches to reach the dead letters, each costing about 2*log2(suspects) runs.
+	failedAlone := map[uint64]uint64{}
+	// isolate handles the suspects of one fetch (see Consume). While commits succeed they run as one group; a failing
+	// group is halved and each half run as a group, so one poison message among n suspects is isolated in about
+	// 2*log2(n) runs and the others are written in this fetch. After a suspect failed alone, or while commits fail,
+	// the next run is a single suspect; if that fails too it is an outage and the rest are nak'ed. A fetch runs at
+	// most suspectRuns times; what is left is nak'ed with backoff.
+	isolate := func(ms []jetstream.Msg, evs []event.Raw) {
+		type group struct {
+			ms  []jetstream.Msg
+			evs []event.Raw
+		}
+		todo := []group{{ms, evs}}
+		nakRest := func() {
+			for _, g := range todo {
+				for _, m := range g.ms {
+					_ = m.NakWithDelay(retryDelay(m))
+				}
+			}
+		}
+		ok := healthy // ok: a group may run; else the next run is one suspect alone
+		for runs := 0; len(todo) > 0; runs++ {
+			if ctx.Err() != nil || runs >= suspectRuns {
+				nakRest()
+				return
+			}
+			g := todo[0]
+			todo = todo[1:]
+			if !ok && len(g.ms) > 1 {
+				todo = append([]group{{g.ms[1:], g.evs[1:]}}, todo...)
+				g = group{g.ms[:1], g.evs[:1]}
+			}
+			err := run(work, h, g.evs)
+			if err == nil {
+				healthy, ok = true, true
+				for _, m := range g.ms {
+					delete(failedAlone, streamSeq(m))
+					_ = m.Ack()
+				}
+				continue
+			}
+			if n := len(g.ms); n > 1 {
+				todo = append([]group{{g.ms[:n/2], g.evs[:n/2]}, {g.ms[n/2:], g.evs[n/2:]}}, todo...)
+				continue
+			}
+			m, seq := g.ms[0], streamSeq(g.ms[0])
+			if len(failedAlone) >= 10000 { // ponytail: forget all counts rather than track handled messages
+				clear(failedAlone)
+			}
+			failedAlone[seq]++
+			switch {
+			case healthy && failedAlone[seq] > aloneTries:
+				delete(failedAlone, seq)
+				log.Error("moving poison message to the dead letters: it fails alone while other batches succeed",
+					"consumer", durable, "subject", m.Subject(), "event_id", g.evs[0].EventID, "err", err)
+				if derr := deadLetter(ctx, js, m, err); derr != nil {
+					fail(g.ms, fmt.Errorf("%w (dead letter: %w)", err, derr))
+					continue
+				}
+				poisonTotal.Inc()
+				_ = m.Term()
+			case ok:
+				ok = false // poison or the start of an outage: the next run tells
+				fail(g.ms, err)
+			default: // two suspects in a row failed alone: an outage, or two poison messages (healthy stays as it is)
+				fail(g.ms, err)
+				nakRest()
+				return
+			}
+		}
+	}
 	for ctx.Err() == nil {
 		if cons == nil {
 			if cons, err = newConsumer(); err != nil {
@@ -387,55 +464,7 @@ func Consume(ctx context.Context, js jetstream.JetStream, durable string, batchS
 		if len(suspects) > 0 {
 			settle(prev) // the previous commit's result tells an outage from a poison message
 			prev = nil
-			// ok: commits succeed, so more than one suspect may run; split: the group failed, so run them alone.
-			ok, split := healthy, false
-			for tried := 0; len(suspects) > 0; tried++ {
-				if ctx.Err() != nil || tried >= aloneMax || tried > 0 && !ok {
-					for _, m := range suspects {
-						_ = m.NakWithDelay(retryDelay(m))
-					}
-					break
-				}
-				if ok && !split && len(suspects) > 1 {
-					if run(ctx, h, suspectEv) == nil {
-						healthy = true
-						for _, m := range suspects {
-							_ = m.Ack()
-						}
-						break
-					}
-					split = true
-				}
-				m, r := suspects[0], suspectEv[0]
-				suspects, suspectEv = suspects[1:], suspectEv[1:]
-				err := run(ctx, h, []event.Raw{r})
-				seq := streamSeq(m)
-				if err != nil {
-					if len(failedAlone) >= 10000 { // ponytail: forget all counts rather than track handled messages
-						clear(failedAlone)
-					}
-					failedAlone[seq]++
-				}
-				switch {
-				case err == nil:
-					delete(failedAlone, seq)
-					healthy, ok = true, true
-					_ = m.Ack()
-				case healthy && failedAlone[seq] > aloneTries:
-					delete(failedAlone, seq)
-					log.Error("moving poison message to the dead letters: it fails alone while other batches succeed",
-						"consumer", durable, "subject", m.Subject(), "event_id", r.EventID, "err", err)
-					if derr := deadLetter(ctx, js, m, err); derr != nil {
-						fail([]jetstream.Msg{m}, fmt.Errorf("%w (dead letter: %w)", err, derr))
-						continue
-					}
-					poisonTotal.Inc()
-					_ = m.Term()
-				default:
-					ok = false
-					fail([]jetstream.Msg{m}, err)
-				}
-			}
+			isolate(suspects, suspectEv)
 		}
 		if len(evs) == 0 {
 			if prev != nil && len(prev.done) > 0 { // idle: ack a finished commit without waiting for traffic
@@ -446,7 +475,7 @@ func Consume(ctx context.Context, js jetstream.JetStream, durable string, batchS
 		}
 		// Finish well inside the ack wait so a slow but successful batch is not redelivered meanwhile:
 		// one deadline per batch from its fetch, covering the wait for the previous commit and its own.
-		hctx, hcancel := context.WithTimeout(context.WithoutCancel(ctx), handlerTimeout)
+		hctx, hcancel := context.WithTimeout(work, handlerTimeout)
 		var commit func(context.Context) error
 		err = safe.Call(func() (err error) { commit, err = h(hctx, evs); return err })
 		settle(prev) // one commit at a time, in order
@@ -478,7 +507,7 @@ func Consume(ctx context.Context, js jetstream.JetStream, durable string, batchS
 
 // run handles evs as one batch and commits it right away, within handlerTimeout. A panic is returned as an error.
 func run(ctx context.Context, h Handler, evs []event.Raw) error {
-	hctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), handlerTimeout)
+	hctx, cancel := context.WithTimeout(ctx, handlerTimeout)
 	defer cancel()
 	return safe.Call(func() error {
 		commit, err := h(hctx, evs)
