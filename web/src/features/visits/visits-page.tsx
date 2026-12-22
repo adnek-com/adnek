@@ -35,7 +35,7 @@ export function VisitsPage() {
   const { site, period, today } = useSite()
   // §3: "Auto-refresh" is a page action, so it sits in the head row (not in a card header).
   const [live, setLive] = useState(false)
-  const [status, setStatus] = useState('')
+  const [status, setStatus] = useState<LiveState>()
   const canLive = period.to >= today
   return (
     <>
@@ -47,9 +47,7 @@ export function VisitsPage() {
         actions={
           site.visitor_log_enabled && (
             <>
-              <span role="status" className="text-caption text-fg-muted tabular-nums">
-                {status}
-              </span>
+              <LiveStatus state={status} />
               <LiveToggle live={live} canLive={canLive} onToggle={() => setLive((l) => !l)} />
             </>
           )
@@ -87,13 +85,34 @@ function LogOff() {
   )
 }
 
+/** Undefined: not live; a number: polling, last answered then (0 = not yet). */
+type LiveState = 'paused' | number | undefined
+
+/** "Live · updated 3 s ago". Its own component: only this line ticks, not the whole log. */
+function LiveStatus({ state }: { state: LiveState }) {
+  const now = useNow(1000)
+  return (
+    <span role="status" className="text-caption text-fg-muted tabular-nums">
+      {state === undefined
+        ? ''
+        : state === 'paused'
+          ? t('Paused while you read')
+          : state
+            ? t('Live · updated {relativeTime}', {
+                relativeTime: formatRelativeTime(Math.max(0, (now - state) / 1000)),
+              })
+            : t('Live · connecting…')}
+    </span>
+  )
+}
+
 function VisitsLog({
   live,
   onStatus,
 }: {
   live: boolean
-  /** The auto-refresh status for the head row ("Live · updated 3 s ago"). */
-  onStatus: (s: string) => void
+  /** The auto-refresh state for the head row. */
+  onStatus: (s: LiveState) => void
 }) {
   const { site, period, chips, filterError, today } = useSite()
   const navigate = useNavigate()
@@ -112,7 +131,6 @@ function VisitsLog({
   const polling = live && canLive && !hover && !focus && !filterError
   const pages = useVisitPages(scope, !filterError)
   const head = useVisitsHead(scope, polling)
-  const now = useNow(1000)
 
   const paged = useMemo(() => pages.data?.pages.flatMap((p) => p.visits) ?? [], [pages.data])
   const rows = useMemo(
@@ -158,17 +176,7 @@ function VisitsLog({
       resetScroll: false,
     })
 
-  const status = !live
-    ? ''
-    : !canLive
-      ? ''
-      : !polling
-        ? t('Paused while you read')
-        : head.dataUpdatedAt
-          ? t('Live · updated {relativeTime}', {
-              relativeTime: formatRelativeTime(Math.max(0, (now - head.dataUpdatedAt) / 1000)),
-            })
-          : t('Live · connecting…')
+  const status: LiveState = !live || !canLive ? undefined : !polling ? 'paused' : head.dataUpdatedAt
   useEffect(() => onStatus(status), [status, onStatus])
 
   const err = pages.error
@@ -273,10 +281,7 @@ function VisitsLog({
             </Button>
           ) : (
             <p className="text-caption text-fg-muted">
-              {rows.length === 1
-                ? t('The only visit')
-                : t('All {length} visits', { length: rows.length })}{' '}
-              {t('in this period')}
+              {t('All {count} visits in this period', { count: rows.length })}
             </p>
           )}
         </div>

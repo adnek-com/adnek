@@ -53,7 +53,7 @@ export function RealtimePage() {
     s
       ? t('{plural} in the last 5 minutes.{value}', {
           plural: t('{count} visitors', { count: s.visitors_now }),
-          value: latest ? ` Latest: ${describeAction(latest)}.` : '',
+          value: latest ? ` ${t('Latest: {action}.', { action: describeAction(latest) })}` : '',
         })
       : '',
   )

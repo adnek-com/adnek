@@ -49,15 +49,16 @@ export function AreaReport({ area: areaDef }: { area: Area }) {
   const pressed = area.kpis.includes(search.metric ?? '') ? search.metric : kpiDefault
   const defaultSort = pressed && metrics.includes(pressed) ? pressed : (metrics[0] as string)
   const sort = parseSort(search.sort) ?? { id: defaultSort, desc: true }
-  const [limit, setLimit] = useState(PAGE)
   const [text, setText] = useState('')
   const [term, setTerm] = useState('')
   useEffect(() => {
     const item = setTimeout(() => setTerm(text.trim()), 250)
     return () => clearTimeout(item)
   }, [text])
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset paging whenever the query changes.
-  useEffect(() => setLimit(PAGE), [tab, term, f])
+  // "Show more" holds for one query: another tab, search or filter starts at the first page at once.
+  const paging = `${tab}|${term}|${f}`
+  const [more, setMore] = useState({ paging, limit: PAGE })
+  const limit = more.paging === paging ? more.limit : PAGE
 
   const filters = [
     ...(base.filters ?? []),
@@ -209,7 +210,7 @@ export function AreaReport({ area: areaDef }: { area: Area }) {
                 />
                 {all.length > limit && (
                   <div className="flex justify-center border-t p-3">
-                    <Button onClick={() => setLimit((n) => n + PAGE)}>
+                    <Button onClick={() => setMore({ paging, limit: limit + PAGE })}>
                       {t('Load {PAGE} more', { PAGE })}
                     </Button>
                   </div>

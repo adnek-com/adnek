@@ -15,6 +15,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Select } from '@/components/ui/select'
 import { toast } from '@/components/ui/toast'
 import { formatDay, formatDayRange } from '@/lib/format'
+import { escapeHtml } from '@/lib/geo'
 import { t, tr } from '@/lib/i18n'
 import {
   type Dashboard,
@@ -145,7 +146,7 @@ export function ShareDialog({
               >
                 <CodeBlock
                   label={t('Copy embed code')}
-                  code={`<iframe src="${url}" title="${dashboard.name.replace(/"/g, '&quot;')}" width="100%" height="800" style="border:0" loading="lazy" referrerpolicy="no-referrer"></iframe>`}
+                  code={`<iframe src="${url}" title="${escapeHtml(dashboard.name)}" width="100%" height="800" style="border:0" loading="lazy" referrerpolicy="no-referrer"></iframe>`}
                 />
               </Field>
             )}

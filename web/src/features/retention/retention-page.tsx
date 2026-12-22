@@ -1,5 +1,5 @@
 import { useSearch } from '@tanstack/react-router'
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Input, Label } from '@/components/ui/input'
@@ -259,8 +259,9 @@ function EventName({
   onCommit: (v: string) => void
 }) {
   const id = useId()
-  const [text, setText] = useState(value)
-  useEffect(() => setText(value), [value])
+  // Undefined until typed in: the field then shows the committed value.
+  const [draft, setText] = useState<string>()
+  const text = draft ?? value
   const { base, period } = useSite()
   const names = useStats({
     site_ids: base.site_ids,
@@ -270,7 +271,10 @@ function EventName({
     dimensions: ['event_name'],
     limit: 50,
   })
-  const commit = () => text.trim() !== value && onCommit(text.trim())
+  const commit = () => {
+    if (text.trim() !== value) onCommit(text.trim())
+    setText(undefined)
+  }
   return (
     <div className="w-44">
       <Input
