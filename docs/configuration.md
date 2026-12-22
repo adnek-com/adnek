@@ -354,7 +354,10 @@ turns these features on from then on. The Helm chart refuses to create its Secre
 secrets, and the secret access keys of data export buckets. Each sealed value names the key that sealed it (a 4-byte
 key id; values from before 2026-12 have none and still open). Values sealed since this release are also bound to their
 user or organization and column, so a value copied to another row does not open; `adnek secrets rotate` binds older
-values too. The key also keyed the pseudonyms (user ids, audit ids,
+values too. Versions before this one cannot open bound values: while several replicas run both versions, a TOTP
+enrolled, an SSO secret saved or a channel saved on a new replica fails to open on an old one until the rollout
+finishes, and going back to an older version after such writes needs the backup from before the upgrade
+([Upgrades](upgrading-and-backup.md#upgrades)). The key also keyed the pseudonyms (user ids, audit ids,
 visit links). Those move to `ADNEK_PSEUDONYM_KEY` and are never rotated, because ClickHouse stores them.
 
 1. Pin the pseudonyms: `ADNEK_PSEUDONYM_KEY=<current ADNEK_SECRET_KEY>`. Do this once; skip it if already set. adnek refuses to start with
