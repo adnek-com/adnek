@@ -174,6 +174,7 @@ type loginState struct {
 	Request  string `json:"q,omitempty"` // SAML: the AuthnRequest ID the response must answer
 	Return   string `json:"r"`
 	Mode     string `json:"m"`
+	User     int64  `json:"u,omitempty"` // the user the browser was signed in as at the start (0: none)
 	Exp      int64  `json:"e"`
 }
 
@@ -203,13 +204,13 @@ func (s *Service) oauthConfig(ctx context.Context, c Connection) (*oauth2.Config
 }
 
 // begin builds the IdP authorization URL and the sealed state.
-func (s *Service) begin(ctx context.Context, c Connection, mode, returnTo string) (string, string, error) {
+func (s *Service) begin(ctx context.Context, c Connection, mode, returnTo string, user int64) (string, string, error) {
 	cfg, _, err := s.oauthConfig(ctx, c)
 	if err != nil {
 		return "", "", err
 	}
 	st := loginState{Conn: c.ID, State: randomString(), Nonce: randomString(), Verifier: oauth2.GenerateVerifier(),
-		Return: returnTo, Mode: mode, Exp: s.now().Add(stateTTL).Unix()}
+		Return: returnTo, Mode: mode, User: user, Exp: s.now().Add(stateTTL).Unix()}
 	opts := []oauth2.AuthCodeOption{oauth2.S256ChallengeOption(st.Verifier), oidc.Nonce(st.Nonce)}
 	if mode == modeReauth || mode == modeTest {
 		opts = append(opts, oauth2.SetAuthURLParam("prompt", "login"), oauth2.SetAuthURLParam("max_age", "0"))

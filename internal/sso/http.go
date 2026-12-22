@@ -68,7 +68,10 @@ func (s *Service) principal(r *http.Request) (authz.Principal, iam.Session, bool
 		return authz.Principal{}, iam.Session{}, false
 	}
 	p, sess, err := s.users.AuthenticateSession(r.Context(), c.Value)
-	return p, sess, err == nil
+	if err != nil {
+		return authz.Principal{}, iam.Session{}, false
+	}
+	return p, sess, true
 }
 
 func (s *Service) handleStart(w http.ResponseWriter, r *http.Request) {
@@ -80,10 +83,12 @@ func (s *Service) handleStart(w http.ResponseWriter, r *http.Request) {
 		c   Connection
 		err error
 	)
+	// The signed-in user travels in the sealed state: the SAML ACS is a cross-site POST without the SameSite=Lax
+	// session cookie, so the callback cannot read it there (IAM-3 linking, the test's audit actor).
+	p, _, ok := s.principal(r)
 	switch {
 	case q.Get("test") != "":
 		mode = modeTest
-		p, _, ok := s.principal(r)
 		org, perr := strconv.ParseUint(q.Get("org"), 10, 32)
 		// Owners only; a stale sign-in is fine here (nothing changes), so step-up is not demanded.
 		if d := authz.Decide(p, authz.SecurityManage, authz.Org(uint32(org))); !ok || perr != nil ||
@@ -102,7 +107,6 @@ func (s *Service) handleStart(w http.ResponseWriter, r *http.Request) {
 		if q.Get("reauth") != "" {
 			mode = modeReauth
 		}
-		p, _, ok := s.principal(r)
 		if !ok {
 			http.Redirect(w, r, loginError("unavailable"), http.StatusFound)
 			return
@@ -123,7 +127,7 @@ func (s *Service) handleStart(w http.ResponseWriter, r *http.Request) {
 	if c.Type == TypeSAML {
 		begin = s.beginSAML
 	}
-	authURL, state, err := begin(ctx, c, mode, ret)
+	authURL, state, err := begin(ctx, c, mode, ret, p.UserID)
 	if err != nil {
 		s.audit(ctx, r, audit.Event{OrgID: c.OrgID, Action: "sso.login", Outcome: audit.Failure,
 			TargetType: "sso_connection", TargetID: strconv.FormatInt(c.ID, 10), Details: map[string]any{"reason": "config", "error": idpError(err)}})
@@ -183,11 +187,11 @@ func (s *Service) complete(w http.ResponseWriter, r *http.Request, c Connection,
 		err = freshAuth(st.Mode, &id, time.Now())
 	}
 	if st.Mode == modeTest {
-		s.finishTest(w, r, c, id, err)
+		s.finishTest(w, r, c, st.User, id, err)
 		return
 	}
 	if err == nil {
-		err = s.signIn(ctx, w, r, c, id)
+		err = s.signIn(ctx, w, r, c, st.User, id)
 	}
 	if err != nil {
 		code := "config"
@@ -226,12 +230,12 @@ func freshAuth(mode string, id *Identity, now time.Time) error {
 	return nil
 }
 
-func (s *Service) finishTest(w http.ResponseWriter, r *http.Request, c Connection, id Identity, err error) {
+func (s *Service) finishTest(w http.ResponseWriter, r *http.Request, c Connection, tester int64, id Identity, err error) {
 	q := url.Values{}
 	ev := audit.Event{OrgID: c.OrgID, Action: "sso.tested", TargetType: "sso_connection", TargetID: strconv.FormatInt(c.ID, 10),
 		ActorLabel: id.Email}
-	if p, _, ok := s.principal(r); ok {
-		ev.ActorType, ev.ActorID = audit.ActorUser, p.UserID
+	if tester != 0 {
+		ev.ActorType, ev.ActorID = audit.ActorUser, tester
 	}
 	if err != nil {
 		code := "config"
@@ -268,7 +272,7 @@ func (s *Service) finishTest(w http.ResponseWriter, r *http.Request, c Connectio
 // created. A missing membership
 // is added with the mapped or default role when JIT is on. With group mappings the role follows the IdP on every
 // sign-in, except for owners.
-func (s *Service) signIn(ctx context.Context, w http.ResponseWriter, r *http.Request, c Connection, id Identity) error {
+func (s *Service) signIn(ctx context.Context, w http.ResponseWriter, r *http.Request, c Connection, signedIn int64, id Identity) error {
 	domain := emailDomain(id.Email)
 	if len(c.AllowedDomains) > 0 && !slices.Contains(c.AllowedDomains, domain) {
 		return fail("domain", nil)
@@ -332,7 +336,7 @@ func (s *Service) signIn(ctx context.Context, w http.ResponseWriter, r *http.Req
 		// browser signed in as it. Otherwise this org's IdP (it vouches for the mailbox, not the account) would get an
 		// account-wide session past the user's own MFA and into orgs that never trusted this IdP.
 		if !created {
-			if ok, err := s.mayLinkByEmail(ctx, r, u, c.OrgID); err != nil {
+			if ok, err := s.mayLinkByEmail(ctx, u, c.OrgID, signedIn); err != nil {
 				return err
 			} else if !ok {
 				return fail("link_required", nil)
@@ -429,13 +433,13 @@ func (s *Service) auditAgents(ctx context.Context, r *http.Request, actor audit.
 }
 
 // mayLinkByEmail reports whether an IdP identity may be linked to the existing account u by its email address: when
-// the account has no second factor of its own and belongs to no org but orgID, or when the browser is signed in as u
-// (the user links it themselves).
-func (s *Service) mayLinkByEmail(ctx context.Context, r *http.Request, u iam.User, orgID uint32) (bool, error) {
-	if p, _, ok := s.principal(r); ok && p.UserID == u.ID {
+// the sign-in started in a browser signed in as u (signedIn, the user links it themselves), or when the account has
+// no second factor of its own, is no instance administrator and belongs to no org but orgID.
+func (s *Service) mayLinkByEmail(ctx context.Context, u iam.User, orgID uint32, signedIn int64) (bool, error) {
+	if signedIn != 0 && signedIn == u.ID {
 		return true, nil
 	}
-	if u.HasSecondFactor() {
+	if u.HasSecondFactor() || u.IsInstanceAdmin {
 		return false, nil
 	}
 	g, _, err := s.store.UserGrants(ctx, u.ID)
