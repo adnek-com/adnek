@@ -36,7 +36,7 @@ func TestAliases(t *testing.T) {
 	if rec := call(http.MethodGet, "/optout", ""); rec.Body.String() != `{"opted_out":false}` {
 		t.Errorf("GET /optout = %s", rec.Body)
 	}
-	if rec := call(http.MethodPost, "/optin", ""); rec.Code != http.StatusNoContent {
+	if rec := call(http.MethodPost, "/optin?site=1", ""); rec.Code != http.StatusNoContent {
 		t.Errorf("POST /optin = %d", rec.Code)
 	}
 	if rec := call(http.MethodGet, "/a.js", ""); rec.Body.String() != "tracker" {

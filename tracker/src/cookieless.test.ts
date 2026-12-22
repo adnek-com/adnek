@@ -40,7 +40,7 @@ it('data-cookieless reads and stores nothing on the device, whatever the page ca
   for (const spy of access) expect(spy).not.toHaveBeenCalled()
   expect(hints).not.toHaveBeenCalled()
   expect(fetchMock).toHaveBeenCalledWith(
-    new URL('https://analytics.example.com/api/optout'),
+    new URL('https://analytics.example.com/api/optout?site=7'),
     expect.objectContaining({ credentials: 'include' }),
   )
 

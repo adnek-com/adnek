@@ -174,8 +174,8 @@ func (c *Collector) Routes(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("POST /api/rec", c.handleRecording) // recording.go
 	mux.HandleFunc("OPTIONS /api/rec", recPreflight)
-	optOutRoutes(mux) // optout.go
-	aliasRoutes(mux)  // aliases.go
+	c.optOutRoutes(mux) // optout.go
+	aliasRoutes(mux)    // aliases.go
 	c.matomoRoutes(mux)
 }
 
@@ -237,15 +237,9 @@ func (c *Collector) serveEvents(w http.ResponseWriter, r *http.Request, v1 bool)
 	// A token request comes from a backend: its own user agent, cookies and headers say nothing about the visitor
 	// (the bot filter runs per event on a forwarded ua, publish).
 	if tok == nil {
-		if reason := botReason(r.UserAgent()); reason != "" { // bots.go
-			drop(srcAdnek, "bot", 1)
+		if reason := earlyDrop(r, true); reason != "" { // optout.go
+			drop(srcAdnek, dropMetric(reason), 1)
 			c.recordEarly(w, r, reason) // drops.go
-			w.WriteHeader(http.StatusAccepted)
-			return
-		}
-		if optedOut(r) { // optout.go
-			drop(srcAdnek, "optout", 1)
-			c.recordEarly(w, r, "optout") // drops.go
 			w.WriteHeader(http.StatusAccepted)
 			return
 		}
@@ -333,11 +327,7 @@ func (c *Collector) publish(w http.ResponseWriter, r *http.Request, ps []payload
 			reason = excluded(site.PrivacySettings(), p.clientAddr(ip), p.visitorUA(r), dnt || p.DNT)
 		}
 		if reason != "" {
-			metric := reason
-			if strings.HasPrefix(reason, "bot_") {
-				metric = "bot"
-			}
-			drop(src, metric, 1)
+			drop(src, dropMetric(reason), 1)
 			recordDrop(w, r, p.Site, reason, 1)
 			continue
 		}

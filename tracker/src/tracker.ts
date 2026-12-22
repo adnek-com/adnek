@@ -422,10 +422,11 @@ export function init(cfg?: Record<string, string>): void {
         rec()
       } else if (type === 'optout' || type === 'optin') {
         // The tracking host sets (or deletes) its opt-out cookie adnek_ignore; the collector drops every request that
-        // carries it, from any site that sends to this host. Opting out also forgets the consent id.
+        // carries it, from any site that sends to this host. Opting out also forgets the consent id. The site lets the
+        // collector check that an opt-in comes from one of its pages.
         out = type === 'optout'
         if (out && !noId) vid = vs('')
-        fetch(new URL(type, new URL(api, location.href)), {
+        fetch(new URL(`${type}?site=${site}`, new URL(api, location.href)), {
           method: 'POST',
           credentials: 'include',
           keepalive: true,

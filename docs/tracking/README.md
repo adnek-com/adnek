@@ -731,9 +731,12 @@ Blocked storage (sandboxed iframes, some privacy modes) means no consent id: cou
 
 Offer an opt-out in your privacy policy. `adnek('optout')` asks the tracking host (`POST /api/optout`, next to the
 event endpoint) to set its cookie `adnek_ignore=1` (13 months, `HttpOnly`, `Secure`) and deletes the consent id.
-`adnek('optin')` (`POST /api/optin`) deletes the cookie. The browser sends that cookie with every later request to the
-tracking host, and the collector drops those events (`adnek_collector_dropped_total{reason="optout"}`). The page itself
-stores and reads nothing, and the opt-out holds on every website and subdomain that tracks through the same host
+`adnek('optin')` (`POST /api/optin?site=<id>`) deletes the cookie. Opting in works only from a page of the website: the
+request's `Origin` must be one of the hosts of website `site`, otherwise it answers `403` and the cookie stays, so no
+other page can revive tracking against the visitor's objection. The browser sends that cookie with every later request
+to the tracking host, and the collector drops those events, also on the [Matomo-compatible paths](compatibility.md)
+(`adnek_collector_dropped_total{reason="optout"}`). The page itself stores and reads nothing, and the opt-out holds on
+every website and subdomain that tracks through the same host
 ([sibling subdomains](multi-domain.md#sibling-subdomains-one-brand-several-hosts)).
 
 It needs a tracking host on your own domain ([multi-domain tracking](multi-domain.md)) or

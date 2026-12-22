@@ -53,8 +53,8 @@ type recMeta struct {
 // not take recordings from this visitor (the recorder stops), 400/413 for bad uploads.
 func (c *Collector) handleRecording(w http.ResponseWriter, r *http.Request) {
 	setCORS(w.Header())
-	if botReason(r.UserAgent()) != "" || optedOut(r) {
-		drop(srcRecording, "optout", 1)
+	if reason := earlyDrop(r, true); reason != "" { // optout.go
+		drop(srcRecording, dropMetric(reason), 1)
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}

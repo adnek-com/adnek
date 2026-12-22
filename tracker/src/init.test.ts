@@ -160,7 +160,7 @@ describe('tracker', () => {
     adnek('consent', true)
     adnek('optout')
     expect(fetchMock).toHaveBeenLastCalledWith(
-      new URL('https://analytics.example.com/api/optout'),
+      new URL('https://analytics.example.com/api/optout?site=7'),
       expect.objectContaining({ method: 'POST', credentials: 'include' }),
     )
     expect(localStorage.length).toBe(0) // the opt-out lives in the tracking host's cookie; the consent id is gone
@@ -168,7 +168,7 @@ describe('tracker', () => {
     expect(await sent()).toEqual([])
     adnek('optin')
     expect(fetchMock).toHaveBeenLastCalledWith(
-      new URL('https://analytics.example.com/api/optin'),
+      new URL('https://analytics.example.com/api/optin?site=7'),
       expect.anything(),
     )
     adnek('event', 'y')
