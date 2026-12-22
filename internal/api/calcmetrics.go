@@ -10,7 +10,6 @@ import (
 
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -237,14 +236,8 @@ func registerCalcMetrics(api huma.API, h *handlers) {
 		scope := semantic.Scope{OrgID: s.OrgID, SiteIDs: []uint32{s.ID},
 			VisitorLevel: authz.VisitorLevel(p, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled))}
 		keys, err := o.PropKeys(ctx, scope, s.ID, in.Event)
-		switch {
-		case errors.Is(err, semantic.ErrInvalidQuery):
-			return nil, huma.Error400BadRequest(err.Error())
-		case errors.Is(err, querylimit.ErrBusy):
-			return nil, busy(err)
-		case err != nil:
-			slog.ErrorContext(ctx, "event props", "err", err)
-			return nil, huma.Error500InternalServerError("could not list properties")
+		if err != nil {
+			return nil, queryError(ctx, err, "could not list properties")
 		}
 		out := &EventPropsOutput{}
 		out.Body.Keys = keys

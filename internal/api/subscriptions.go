@@ -2,14 +2,11 @@ package api
 
 import (
 	"context"
-	"errors"
-	"log/slog"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/adnek-com/adnek/internal/authz"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 )
 
@@ -55,16 +52,8 @@ func registerSubscriptions(api huma.API, h *handlers) {
 			q.Timezone = s.Timezone
 		}
 		rep, err := h.o.Subscriptions(ctx, s.OrgID, s.ID, q)
-		switch {
-		case errors.Is(err, semantic.ErrInvalidQuery):
-			return nil, huma.Error400BadRequest(err.Error())
-		case errors.Is(err, querylimit.ErrBusy):
-			return nil, busy(err)
-		case errors.Is(err, context.DeadlineExceeded):
-			return nil, huma.NewError(http.StatusGatewayTimeout, "query timed out; narrow the range")
-		case err != nil:
-			slog.ErrorContext(ctx, "subscriptions report", "err", err)
-			return nil, huma.Error500InternalServerError("the subscriptions report failed")
+		if err != nil {
+			return nil, queryError(ctx, err, "the subscriptions report failed")
 		}
 		out := &SubscriptionsOutput{}
 		out.Body.Currency, out.Body.SubscriptionsReport = s.Currency, *rep

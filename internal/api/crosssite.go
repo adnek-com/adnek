@@ -158,7 +158,7 @@ func registerJourneys(api huma.API, h *handlers) {
 		}
 		res, err := h.o.Journeys(ctx, scope.OrgID, scope.SiteIDs, semantic.JourneysQuery{From: in.From, To: in.To, Timezone: tz, WindowDays: in.WindowDays})
 		if err != nil {
-			return nil, queryError(ctx, err)
+			return nil, queryError(ctx, err, "query failed")
 		}
 		out := &JourneysOutput{}
 		out.Body.Journeys = res

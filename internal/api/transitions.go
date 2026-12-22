@@ -2,14 +2,11 @@ package api
 
 import (
 	"context"
-	"errors"
-	"log/slog"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/adnek-com/adnek/internal/authz"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 )
 
@@ -45,16 +42,8 @@ func registerTransitions(api huma.API, h *handlers) {
 			q.Timezone = s.Timezone
 		}
 		res, err := h.o.Transitions(ctx, s.OrgID, s.ID, q)
-		switch {
-		case errors.Is(err, semantic.ErrInvalidQuery):
-			return nil, huma.Error400BadRequest(err.Error())
-		case errors.Is(err, querylimit.ErrBusy):
-			return nil, busy(err)
-		case errors.Is(err, context.DeadlineExceeded):
-			return nil, huma.NewError(http.StatusGatewayTimeout, "query timed out; narrow the range or add filters")
-		case err != nil:
-			slog.ErrorContext(ctx, "transitions", "err", err)
-			return nil, huma.Error500InternalServerError("transitions failed")
+		if err != nil {
+			return nil, queryError(ctx, err, "transitions failed")
 		}
 		return &TransitionsOutput{Body: res}, nil
 	})

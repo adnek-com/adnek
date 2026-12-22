@@ -21,7 +21,6 @@ import (
 	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/mail"
 	"github.com/adnek-com/adnek/internal/notify"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 	"github.com/adnek-com/adnek/internal/sso"
@@ -427,18 +426,8 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 		}
 		in.Body.SiteIDs = scope.SiteIDs // groups expanded to their members (explore.go)
 		res, err := o.Engine.Run(ctx, scope, in.Body)
-		switch {
-		case errors.Is(err, semantic.ErrVisitorLevel):
-			return nil, decisionError(authz.Decision{Outcome: authz.Forbidden, Reason: authz.ReasonVisitorData, Perm: authz.VisitsRead})
-		case errors.Is(err, semantic.ErrInvalidQuery):
-			return nil, huma.Error400BadRequest(err.Error())
-		case errors.Is(err, querylimit.ErrBusy):
-			return nil, busy(err)
-		case errors.Is(err, context.DeadlineExceeded):
-			return nil, huma.NewError(http.StatusGatewayTimeout, "query timed out; narrow the range or add filters")
-		case err != nil:
-			slog.ErrorContext(ctx, "run query", "err", err)
-			return nil, huma.Error500InternalServerError("query failed")
+		if err != nil {
+			return nil, queryError(ctx, err, "query failed")
 		}
 		if o.Catalog.VisitorLevel(in.Body) { // every visitor-data access is audited
 			h.audit(ctx, audit.Event{OrgID: scope.OrgID, Action: "visits.read", TargetType: "query",

@@ -65,7 +65,7 @@ func TestRawEvents(t *testing.T) {
 		"log off":       {"admin", "/api/v1/sites/3/events", http.StatusForbidden},
 		"group":         {"admin", "/api/v1/sites/4/events", http.StatusBadRequest},
 		"foreign site":  {"admin", "/api/v1/sites/2/events", http.StatusNotFound},
-		"bad cursor":    {"admin", "/api/v1/sites/1/events?cursor=bad", http.StatusBadRequest},
+		"bad cursor":    {"admin", "/api/v1/sites/1/events?cursor=bad", http.StatusUnprocessableEntity},
 		"limit too big": {"admin", "/api/v1/sites/1/events?limit=10001", http.StatusUnprocessableEntity},
 	} {
 		if r := api.Get(tc.url, bearer(tc.tok)); r.Code != tc.want {

@@ -45,8 +45,8 @@ func TestExperiments(t *testing.T) {
 		t.Errorf("engine got %+v in %+v", got, scope)
 	}
 	if r := api.Post("/api/v1/sites/1/experiments", bearer("viewer"), map[string]any{"from": "2026-11-01", "to": "2026-11-30",
-		"goal_id": 7, "experiment": "bad name"}); r.Code != http.StatusBadRequest {
-		t.Errorf("invalid query = %d, want 400", r.Code)
+		"goal_id": 7, "experiment": "bad name"}); r.Code != http.StatusUnprocessableEntity {
+		t.Errorf("invalid query = %d, want 422", r.Code)
 	}
 	if r := api.Post("/api/v1/sites/3/experiments", bearer("viewer"), body); r.Code != http.StatusBadRequest {
 		t.Errorf("group = %d, want 400", r.Code)

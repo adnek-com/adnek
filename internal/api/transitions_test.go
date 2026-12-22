@@ -48,7 +48,7 @@ func TestGetTransitions(t *testing.T) {
 		"unknown site":  {Options{Transitions: fn}, 99, "org1", nil, body, http.StatusNotFound},
 		"missing scope": {Options{Transitions: fn}, 1, "ingest", nil, body, http.StatusForbidden},
 		"no token":      {Options{Transitions: fn}, 1, "", nil, body, http.StatusUnauthorized},
-		"invalid":       {Options{Transitions: fn}, 1, "org1", fmt.Errorf("%w: bad range", semantic.ErrInvalidQuery), body, http.StatusBadRequest},
+		"invalid":       {Options{Transitions: fn}, 1, "org1", fmt.Errorf("%w: bad range", semantic.ErrInvalidQuery), body, http.StatusUnprocessableEntity},
 		"busy":          {Options{Transitions: fn}, 1, "org1", querylimit.ErrBusy, body, http.StatusTooManyRequests},
 		"timeout":       {Options{Transitions: fn}, 1, "org1", context.DeadlineExceeded, body, http.StatusGatewayTimeout},
 		"failure":       {Options{Transitions: fn}, 1, "org1", fmt.Errorf("clickhouse down"), body, http.StatusInternalServerError},

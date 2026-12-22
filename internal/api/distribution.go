@@ -19,7 +19,6 @@ import (
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/notify"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 	"github.com/adnek-com/adnek/internal/xlsx"
@@ -141,7 +140,7 @@ func registerDistribution(api huma.API, h *handlers) {
 		q.CompareFrom, q.CompareTo = "", "" // a file holds one period
 		res, err := h.o.Engine.Run(ctx, scope, q)
 		if err != nil {
-			return nil, exportError(ctx, err)
+			return nil, queryError(ctx, err, "query failed")
 		}
 		if h.o.Catalog.VisitorLevel(q) {
 			h.audit(ctx, audit.Event{OrgID: scope.OrgID, Action: "visits.read", TargetType: "query",
@@ -195,22 +194,6 @@ func registerDistribution(api huma.API, h *handlers) {
 	})
 
 	registerEventWebhooks(api, h)
-}
-
-// exportError maps engine errors like runQuery.
-func exportError(ctx context.Context, err error) error {
-	switch {
-	case errors.Is(err, semantic.ErrVisitorLevel):
-		return decisionError(authz.Decision{Outcome: authz.Forbidden, Reason: authz.ReasonVisitorData, Perm: authz.VisitsRead})
-	case errors.Is(err, semantic.ErrInvalidQuery):
-		return huma.Error400BadRequest(err.Error())
-	case errors.Is(err, querylimit.ErrBusy):
-		return busy(err)
-	case errors.Is(err, context.DeadlineExceeded):
-		return huma.NewError(http.StatusGatewayTimeout, "query timed out; narrow the range or add filters")
-	}
-	slog.ErrorContext(ctx, "export query", "err", err)
-	return huma.Error500InternalServerError("query failed")
 }
 
 // columnNames are the display names of result columns: catalog names, goal names, a unit hint for percent and

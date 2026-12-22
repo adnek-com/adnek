@@ -12,7 +12,6 @@ import (
 
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -371,7 +370,7 @@ func registerFunnels(api huma.API, h *handlers) {
 		q.PerSite = h.perSite(ctx, s)
 		heads, err := h.o.RunFunnels(ctx, scope, defs, q)
 		if err != nil {
-			return nil, h.funnelQueryError(ctx, "funnel batch", err)
+			return nil, queryError(ctx, err, "funnel batch failed")
 		}
 		if h.o.Catalog.VisitorLevel(semantic.Query{Filters: q.Filters}) { // every visitor-data access is audited
 			h.audit(ctx, audit.Event{OrgID: scope.OrgID, Action: "visits.read", TargetType: "funnel", Details: map[string]any{"site_ids": scope.SiteIDs}})
@@ -413,7 +412,7 @@ func (h *handlers) runFunnel(ctx context.Context, s sites.Site, def sites.Funnel
 	q.PerSite = h.perSite(ctx, s)
 	res, err := h.o.RunFunnel(ctx, scope, def, q)
 	if err != nil {
-		return nil, h.funnelQueryError(ctx, "funnel", err)
+		return nil, queryError(ctx, err, "funnel failed")
 	}
 	check := semantic.Query{Filters: q.Filters}
 	if q.Breakdown != "" {
@@ -424,22 +423,6 @@ func (h *handlers) runFunnel(ctx context.Context, s sites.Site, def sites.Funnel
 			Details: map[string]any{"site_ids": scope.SiteIDs}})
 	}
 	return &FunnelResultOutput{Body: res}, nil
-}
-
-// funnelQueryError maps funnel engine errors to problem responses.
-func (h *handlers) funnelQueryError(ctx context.Context, what string, err error) error {
-	switch {
-	case errors.Is(err, semantic.ErrVisitorLevel):
-		return decisionError(authz.Decision{Outcome: authz.Forbidden, Reason: authz.ReasonVisitorData, Perm: authz.VisitsRead})
-	case errors.Is(err, semantic.ErrInvalidQuery):
-		return huma.Error400BadRequest(err.Error())
-	case errors.Is(err, querylimit.ErrBusy):
-		return busy(err)
-	case errors.Is(err, context.DeadlineExceeded):
-		return huma.NewError(http.StatusGatewayTimeout, "query timed out; narrow the range or add filters")
-	}
-	slog.ErrorContext(ctx, what, "err", err)
-	return huma.Error500InternalServerError(what + " failed")
 }
 
 // funnelError maps store errors to problem responses.

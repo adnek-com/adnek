@@ -54,7 +54,7 @@ func registerPaths(api huma.API, h *handlers) {
 		}
 		res, err := h.o.Paths(ctx, scope, q)
 		if err != nil {
-			return nil, queryError(ctx, err)
+			return nil, queryError(ctx, err, "query failed")
 		}
 		if h.o.Catalog.VisitorLevel(semantic.Query{Filters: q.Filters}) { // every visitor-data access is audited
 			h.audit(ctx, audit.Event{OrgID: scope.OrgID, Action: "visits.read", TargetType: "paths",

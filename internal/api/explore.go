@@ -493,7 +493,7 @@ func registerExplore(api huma.API, h *handlers) {
 		q.SiteIDs = scope.SiteIDs
 		res, err := o.Catalog.RunInsights(ctx, o.Engine.Run, scope, q)
 		if err != nil {
-			return nil, queryError(ctx, err)
+			return nil, queryError(ctx, err, "query failed")
 		}
 		return &InsightsOutput{Body: res}, nil
 	})
@@ -772,20 +772,22 @@ func (h *handlers) groupOutput(ctx context.Context, p authz.Principal, id uint32
 	return &SiteOutput{Body: Site{Site: list[0], Features: list[0].FeatureList()}}, nil
 }
 
-// queryError maps semantic and query-limit errors to problem responses (as runQuery).
-func queryError(ctx context.Context, err error) error {
+// queryError maps the errors of every analytics query (semantic layer, query limit, timeout) to problem
+// responses, the same on every endpoint: an invalid query is 422 like any other refused request. failed is the
+// detail of the 500 for anything else (logged with the cause).
+func queryError(ctx context.Context, err error, failed string) error {
 	switch {
 	case errors.Is(err, semantic.ErrVisitorLevel):
 		return decisionError(authz.Decision{Outcome: authz.Forbidden, Reason: authz.ReasonVisitorData, Perm: authz.VisitsRead})
 	case errors.Is(err, semantic.ErrInvalidQuery):
-		return huma.Error400BadRequest(err.Error())
+		return huma.Error422UnprocessableEntity(err.Error())
 	case errors.Is(err, querylimit.ErrBusy):
 		return busy(err)
 	case errors.Is(err, context.DeadlineExceeded):
 		return huma.NewError(http.StatusGatewayTimeout, "query timed out; narrow the range or add filters")
 	}
-	slog.ErrorContext(ctx, "run query", "err", err)
-	return huma.Error500InternalServerError("query failed")
+	slog.ErrorContext(ctx, failed, "err", err)
+	return huma.Error500InternalServerError(failed)
 }
 
 // reportError maps store errors to problem responses.

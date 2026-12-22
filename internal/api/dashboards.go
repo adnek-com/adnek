@@ -17,7 +17,6 @@ import (
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
-	"github.com/adnek-com/adnek/internal/querylimit"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -335,7 +334,7 @@ func registerDashboards(api huma.API, h *handlers) {
 		}
 		data, err := h.runWidget(ctx, run, b.Widget)
 		if err != nil {
-			return nil, widgetError(ctx, err)
+			return nil, queryError(ctx, err, "widget failed")
 		}
 		return &WidgetDataOutput{Body: *data}, nil
 	})
@@ -647,22 +646,6 @@ func dashboardError(ctx context.Context, err error) error {
 	}
 	slog.ErrorContext(ctx, "dashboard store", "err", err)
 	return huma.Error500InternalServerError("dashboard operation failed")
-}
-
-// widgetError maps semantic-layer errors of a widget run (as runQuery does).
-func widgetError(ctx context.Context, err error) error {
-	switch {
-	case errors.Is(err, semantic.ErrVisitorLevel):
-		return decisionError(authz.Decision{Outcome: authz.Forbidden, Reason: authz.ReasonVisitorData, Perm: authz.VisitsRead})
-	case errors.Is(err, semantic.ErrInvalidQuery):
-		return huma.Error400BadRequest(err.Error())
-	case errors.Is(err, querylimit.ErrBusy):
-		return busy(err)
-	case errors.Is(err, context.DeadlineExceeded):
-		return huma.NewError(http.StatusGatewayTimeout, "query timed out; narrow the range or add filters")
-	}
-	slog.ErrorContext(ctx, "run widget", "err", err)
-	return huma.Error500InternalServerError("widget failed")
 }
 
 // widgetRun is everything a widget needs besides its spec: the authorized scope, the site, the period, the

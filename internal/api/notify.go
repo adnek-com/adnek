@@ -16,8 +16,6 @@ import (
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/notify"
-	"github.com/adnek-com/adnek/internal/querylimit"
-	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
 
@@ -993,13 +991,6 @@ func notifyError(ctx context.Context, err error) error {
 		return huma.Error422UnprocessableEntity(strings.TrimPrefix(err.Error(), notify.ErrInvalid.Error()+": "))
 	case errors.Is(err, notify.ErrUnavailable):
 		return huma.Error503ServiceUnavailable(err.Error())
-	case errors.Is(err, semantic.ErrInvalidQuery):
-		return huma.Error422UnprocessableEntity(err.Error())
-	case errors.Is(err, querylimit.ErrBusy):
-		return busy(err)
-	case errors.Is(err, context.DeadlineExceeded):
-		return huma.NewError(http.StatusGatewayTimeout, "query timed out")
 	}
-	slog.ErrorContext(ctx, "notifications", "err", err)
-	return huma.Error500InternalServerError("notification operation failed")
+	return queryError(ctx, err, "notification operation failed") // query errors (previews, tests); 500 otherwise
 }

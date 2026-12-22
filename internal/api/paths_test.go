@@ -57,7 +57,7 @@ func TestGetPaths(t *testing.T) {
 	}{
 		"group":         {3, nil, http.StatusBadRequest},
 		"foreign site":  {2, nil, http.StatusNotFound},
-		"invalid":       {1, semantic.ErrInvalidQuery, http.StatusBadRequest},
+		"invalid":       {1, semantic.ErrInvalidQuery, http.StatusUnprocessableEntity},
 		"visitor-level": {1, semantic.ErrVisitorLevel, http.StatusForbidden},
 		"busy":          {1, querylimit.ErrBusy, http.StatusTooManyRequests},
 		"timeout":       {1, context.DeadlineExceeded, http.StatusGatewayTimeout},

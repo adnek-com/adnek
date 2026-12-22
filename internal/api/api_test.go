@@ -252,7 +252,7 @@ func TestRunQuery(t *testing.T) {
 		{"foreign site", "org1", q(2), nil, http.StatusNotFound},
 		{"unknown site", "org1", q(99), nil, http.StatusNotFound},
 		{"missing scope", "ingest", q(1), nil, http.StatusForbidden},
-		{"invalid query", "org1", q(1), fmt.Errorf("%w: unknown metric", semantic.ErrInvalidQuery), http.StatusBadRequest},
+		{"invalid query", "org1", q(1), fmt.Errorf("%w: unknown metric", semantic.ErrInvalidQuery), http.StatusUnprocessableEntity},
 		{"timeout", "org1", q(1), fmt.Errorf("run query: %w", context.DeadlineExceeded), http.StatusGatewayTimeout},
 		{"engine failure", "org1", q(1), errors.New("ch down"), http.StatusInternalServerError},
 		{"visitor-level without visits:read", "org1", q(1), semantic.ErrVisitorLevel, http.StatusForbidden},
@@ -278,8 +278,8 @@ func TestRunQuery(t *testing.T) {
 					t.Errorf("body = %s, want %s", got, want)
 				}
 			}
-			if tt.want == http.StatusBadRequest && !strings.Contains(resp.Body.String(), "unknown metric") {
-				t.Errorf("400 body lacks detail: %s", resp.Body)
+			if tt.err != nil && tt.want == http.StatusUnprocessableEntity && !strings.Contains(resp.Body.String(), "unknown metric") {
+				t.Errorf("422 body lacks detail: %s", resp.Body)
 			}
 			if tt.want == http.StatusInternalServerError && strings.Contains(resp.Body.String(), "ch down") {
 				t.Errorf("500 body leaks internal error: %s", resp.Body)

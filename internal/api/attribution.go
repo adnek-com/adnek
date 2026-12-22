@@ -87,7 +87,7 @@ func registerAttribution(api huma.API, h *handlers) {
 		}
 		res, err := o.Attribution(ctx, scope.OrgID, scope.SiteIDs, q)
 		if err != nil {
-			return nil, queryError(ctx, err)
+			return nil, queryError(ctx, err, "query failed")
 		}
 		return &AttributionOutput{Body: res}, nil
 	})

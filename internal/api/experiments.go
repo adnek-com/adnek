@@ -54,7 +54,7 @@ func registerExperiments(api huma.API, h *handlers) {
 		}
 		res, err := h.o.Experiments(ctx, scope, q)
 		if err != nil {
-			return nil, h.funnelQueryError(ctx, "experiments", err)
+			return nil, queryError(ctx, err, "experiments failed")
 		}
 		if h.o.Catalog.VisitorLevel(semantic.Query{Filters: q.Filters}) { // every visitor-data access is audited
 			h.audit(ctx, audit.Event{OrgID: scope.OrgID, Action: "visits.read", TargetType: "experiments",

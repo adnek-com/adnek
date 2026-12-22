@@ -49,7 +49,7 @@ func TestListOrders(t *testing.T) {
 		"no range":          {Options{Orders: fn}, "/api/v1/sites/1/orders", "org1", nil, http.StatusBadRequest},
 		"foreign, no range": {Options{Orders: fn}, "/api/v1/sites/2/orders", "org1", nil, http.StatusNotFound},
 		"limit too big":     {Options{Orders: fn}, fmt.Sprintf(path, 1) + "&limit=501", "org1", nil, http.StatusUnprocessableEntity},
-		"invalid":           {Options{Orders: fn}, fmt.Sprintf(path, 1), "org1", fmt.Errorf("%w: bad range", semantic.ErrInvalidQuery), http.StatusBadRequest},
+		"invalid":           {Options{Orders: fn}, fmt.Sprintf(path, 1), "org1", fmt.Errorf("%w: bad range", semantic.ErrInvalidQuery), http.StatusUnprocessableEntity},
 		"busy":              {Options{Orders: fn}, fmt.Sprintf(path, 1), "org1", querylimit.ErrBusy, http.StatusTooManyRequests},
 		"failure":           {Options{Orders: fn}, fmt.Sprintf(path, 1), "org1", fmt.Errorf("clickhouse down"), http.StatusInternalServerError},
 		"unavailable":       {Options{}, fmt.Sprintf(path, 1), "org1", nil, http.StatusServiceUnavailable},
