@@ -47,7 +47,8 @@ type Service struct {
 	Log         *slog.Logger
 	Now         func() time.Time
 
-	lastErrorScan time.Time // the job's last error_group webhook scan (errors.go)
+	lastErrorScan time.Time              // the job's last error_group webhook scan (errors.go)
+	errorDropped  map[EventKey]time.Time // error_group deliveries the hourly cap dropped, when (errors.go)
 }
 
 func (s *Service) now() time.Time {

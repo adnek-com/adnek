@@ -111,12 +111,23 @@ func (g groupLine) text(lang string) string {
 }
 
 // errorGroupEvents queues error_group webhook deliveries for the new and regressed error groups of the last
-// errorScanWindow, at most every errorScanEvery (the job calls it on every run).
+// errorScanWindow, at most every errorScanEvery (the job calls it on every run). A delivery the hourly cap dropped is
+// not offered again (s.errorDropped): later scans would drop and count it once more, or post it late after its drop
+// was counted.
+// ponytail: errorDropped lives in the process; after a restart a group still in the window is offered once more.
 func (s *Service) errorGroupEvents(ctx context.Context, now time.Time) error {
 	if s.Events == nil || s.ErrorGroups == nil || now.Sub(s.lastErrorScan) < errorScanEvery {
 		return nil
 	}
 	s.lastErrorScan = now
+	if s.errorDropped == nil {
+		s.errorDropped = map[EventKey]time.Time{}
+	}
+	for k, at := range s.errorDropped { // a key is out of every later scan's window by then
+		if now.Sub(at) > errorScanWindow {
+			delete(s.errorDropped, k)
+		}
+	}
 	ws, err := s.Events.ActiveEventWebhooks(ctx)
 	if err != nil {
 		return err
@@ -177,7 +188,7 @@ func (s *Service) errorGroupEvents(ctx context.Context, now time.Time) error {
 		for _, o := range occ {
 			fresh := false
 			for _, w := range hooks {
-				if !queued[EventKey{w.ID, o.Key}] {
+				if k := (EventKey{w.ID, o.Key}); !queued[k] && s.errorDropped[k].IsZero() {
 					o.lang, fresh = w.ChannelLang, true
 					ds = append(ds, o.delivery(w, w.ChannelKind, w.ChannelName, EventErrorGroup, now))
 				}
@@ -189,5 +200,20 @@ func (s *Service) errorGroupEvents(ctx context.Context, now time.Time) error {
 			}
 		}
 	}
-	return queueEvents(ctx, s.Events, s.WebhookMaxPerHour, ds, now)
+	kept, err := queueEvents(ctx, s.Events, s.WebhookMaxPerHour, ds, now)
+	if err != nil {
+		return err
+	}
+	if len(kept) < len(ds) {
+		in := map[EventKey]bool{}
+		for _, d := range kept {
+			in[EventKey{*d.WebhookID, d.IdempotencyKey}] = true
+		}
+		for _, d := range ds {
+			if k := (EventKey{*d.WebhookID, d.IdempotencyKey}); !in[k] {
+				s.errorDropped[k] = now
+			}
+		}
+	}
+	return nil
 }
