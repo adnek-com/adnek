@@ -444,6 +444,7 @@ type OauthToken struct {
 	ExpiresAt time.Time
 	CreatedAt time.Time
 	UsedAt    *time.Time
+	Scopes    []string
 }
 
 type Org struct {

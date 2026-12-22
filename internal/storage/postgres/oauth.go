@@ -110,8 +110,12 @@ func (db *DB) OAuthCode(ctx context.Context, hash []byte) (oauth.Code, error) {
 
 func insertTokens(ctx context.Context, q *pgdb.Queries, grantID int64, ts ...oauth.Token) error {
 	for _, t := range ts {
+		var sc []string // NULL: the grant's scopes
+		if t.Scopes != nil {
+			sc = strs(t.Scopes)
+		}
 		if err := q.InsertOAuthToken(ctx, pgdb.InsertOAuthTokenParams{
-			TokenHash: t.Hash, GrantID: grantID, Kind: t.Kind, ExpiresAt: t.ExpiresAt,
+			TokenHash: t.Hash, GrantID: grantID, Kind: t.Kind, ExpiresAt: t.ExpiresAt, Scopes: sc,
 		}); err != nil {
 			return iamErr("insert oauth token", err)
 		}

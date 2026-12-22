@@ -134,6 +134,9 @@ type Token struct {
 	Kind      string
 	ExpiresAt time.Time
 	UsedAt    *time.Time
+	// Scopes narrow an access token issued by a refresh that asked for fewer (nil = the grant's). Reading a token
+	// returns them as its Grant's Scopes.
+	Scopes []authz.Permission
 }
 
 // UserGrant is an active grant as listed under Account → Connected apps (§10). *postgres.DB lists and revokes

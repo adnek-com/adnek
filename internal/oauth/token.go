@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -119,6 +120,10 @@ func (s *Server) exchangeCode(w http.ResponseWriter, r *http.Request, cl Client)
 	// The code's org (the store found it by the code hash, migration 00047): redeeming, or revoking on reuse, runs
 	// scoped to it under the row-level security of oauth_codes and oauth_grants.
 	ctx = authz.WithTenant(ctx, code.OrgID)
+	if code.ClientID != cl.ID { // before the replay check: another client's code never revokes its grant
+		tokenError(w, "invalid_grant", "authorization code was issued to another client")
+		return
+	}
 	if code.UsedAt != nil {
 		s.replay(ctx, r, code.GrantID, code.UserID, code.OrgID, cl.ID, "oauth.code_reuse")
 		tokenError(w, "invalid_grant", "authorization code was already used; the grant has been revoked")
@@ -127,9 +132,6 @@ func (s *Server) exchangeCode(w http.ResponseWriter, r *http.Request, cl Client)
 	switch {
 	case !s.now().Before(code.ExpiresAt):
 		tokenError(w, "invalid_grant", "authorization code expired")
-		return
-	case code.ClientID != cl.ID:
-		tokenError(w, "invalid_grant", "authorization code was issued to another client")
 		return
 	case f.Has("redirect_uri") && f.Get("redirect_uri") != code.RedirectURI:
 		tokenError(w, "invalid_grant", "redirect_uri does not match the authorization request")
@@ -196,15 +198,23 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request, cl Client) {
 		tokenError(w, "invalid_target", "resource does not match the grant")
 		return
 	}
-	if sc := f.Get("scope"); sc != "" { // may narrow the request, never widen the grant (§7.5)
-		for p := range strings.FieldsSeq(sc) {
-			if p != "offline_access" && !authz.Covers(g.Scopes, authz.Permission(p)) {
-				tokenError(w, "invalid_scope", "scope "+p+" exceeds the grant")
-				return
-			}
+	// A scope may narrow the new access token, never widen the grant (RFC 6749 §6, §7.5); the refresh token keeps the
+	// grant's scopes.
+	var narrowed []authz.Permission
+	for p := range strings.FieldsSeq(f.Get("scope")) {
+		if p == "offline_access" {
+			continue
+		}
+		if !authz.Covers(g.Scopes, authz.Permission(p)) {
+			tokenError(w, "invalid_scope", "scope "+p+" exceeds the grant")
+			return
+		}
+		if !slices.Contains(narrowed, authz.Permission(p)) {
+			narrowed = append(narrowed, authz.Permission(p))
 		}
 	}
 	at, rt, access, refresh := s.newPair(now, g)
+	access.Scopes = narrowed
 	err = s.d.Store.RotateOAuthRefresh(ctx, t.Hash, access, refresh)
 	if errors.Is(err, ErrUsed) {
 		s.replay(ctx, r, g.ID, g.UserID, g.OrgID, cl.ID, "oauth.refresh_reuse")
@@ -214,6 +224,9 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request, cl Client) {
 	if err != nil {
 		s.serverError(w, r, err)
 		return
+	}
+	if narrowed != nil {
+		g.Scopes = narrowed // the scope the response reports is the access token's
 	}
 	s.issue(w, at, rt, g)
 }

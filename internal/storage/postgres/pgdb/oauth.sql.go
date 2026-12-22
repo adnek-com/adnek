@@ -163,7 +163,7 @@ func (q *Queries) DeleteUnusedDCRClients(ctx context.Context, lastUsedAt *time.T
 }
 
 const insertOAuthToken = `-- name: InsertOAuthToken :exec
-INSERT INTO oauth_tokens (token_hash, grant_id, kind, expires_at) VALUES ($1, $2, $3, $4)
+INSERT INTO oauth_tokens (token_hash, grant_id, kind, expires_at, scopes) VALUES ($1, $2, $3, $4, $5::text[])
 `
 
 type InsertOAuthTokenParams struct {
@@ -171,6 +171,7 @@ type InsertOAuthTokenParams struct {
 	GrantID   int64
 	Kind      string
 	ExpiresAt time.Time
+	Scopes    []string
 }
 
 func (q *Queries) InsertOAuthToken(ctx context.Context, arg InsertOAuthTokenParams) error {
@@ -179,6 +180,7 @@ func (q *Queries) InsertOAuthToken(ctx context.Context, arg InsertOAuthTokenPara
 		arg.GrantID,
 		arg.Kind,
 		arg.ExpiresAt,
+		arg.Scopes,
 	)
 	return err
 }
@@ -461,7 +463,7 @@ func (q *Queries) OAuthOrgs(ctx context.Context, ids []int32) ([]OAuthOrgsRow, e
 
 const oAuthTokenByHash = `-- name: OAuthTokenByHash :one
 SELECT t.token_hash, t.grant_id, t.kind, t.expires_at, t.used_at,
-       g.org_id, g.user_id, g.client_id, g.resource, g.scopes, g.site_ids, g.refresh_days, g.created_at, g.last_used_at,
+       g.org_id, g.user_id, g.client_id, g.resource, COALESCE(t.scopes, g.scopes)::text[] AS scopes, g.site_ids, g.refresh_days, g.created_at, g.last_used_at,
        g.expires_at AS grant_expires_at, g.revoked_at, g.restrictions, g.aal_from_idp
 FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id
 WHERE t.token_hash = $1
@@ -488,6 +490,7 @@ type OAuthTokenByHashRow struct {
 	AalFromIdp     bool
 }
 
+// scopes: the token's own (an access token narrowed on refresh), else the grant's.
 func (q *Queries) OAuthTokenByHash(ctx context.Context, tokenHash []byte) (OAuthTokenByHashRow, error) {
 	row := q.db.QueryRow(ctx, oAuthTokenByHash, tokenHash)
 	var i OAuthTokenByHashRow
