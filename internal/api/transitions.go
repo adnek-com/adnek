@@ -28,7 +28,9 @@ func registerTransitions(api huma.API, h *handlers) {
 		Summary: "Transitions of a page",
 		Description: "Where the pageviews of one page came from (previous page, site search, or the visit's entrance by channel) " +
 			"and where they went next (page, site search, outlink, download or exit). Each side adds up to the page's pageviews; " +
-			"custom events are skipped.",
+			"custom events are skipped. A group reports the aggregate of its members (stats:read on each). Filters on visitor-level " +
+			"dimensions (such as user_id) need visits:read on the site and are refused with 403 otherwise, and always for a group; " +
+			"an invalid query is 422.",
 		Tags: []string{"query"},
 	}, string(authz.StatsRead), false), func(ctx context.Context, in *TransitionsInput) (*TransitionsOutput, error) {
 		_, s, err := h.site(ctx, authz.StatsRead, in.ID)

@@ -21,9 +21,9 @@ type TransitionsInput struct {
 
 const transitionsDescription = `How visitors move through one page: where its pageviews came from and where they went next, for a date range.
 
-- site_id: from list_sites. page: a path such as "/pricing" (values of the page dimension in query).
+- site_id: from list_sites; a group reports the aggregate of its members. page: a path such as "/pricing" (values of the page dimension in query).
 - from / to: inclusive dates YYYY-MM-DD (max 366 days); timezone: IANA, default the site's.
-- filters: optional, as in query; they select visits (event-level filters keep visits with a matching action and never remove single actions).
+- filters: optional, as in query; they select visits (event-level filters keep visits with a matching action and never remove single actions). Visitor-level dimensions (such as user_id) need visits:read on the site and are refused on a group.
 - limit: items per group (default 10, max 20).
 
 Returns {page, pageviews, previous:[group], next:[group]}; group = {kind, channel?, count, share, items:[{value,count,share}], others, others_count}.
