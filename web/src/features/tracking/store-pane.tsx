@@ -244,9 +244,7 @@ function StoreDialog({
   // Google requires the service account: any Google token for the URL would pass without it.
   const askAccount = google && opened.mode !== 'new-url'
   const trimmed = account.trim()
-  const badAccount =
-    askAccount &&
-    (trimmed === '' ? tried : !/^[^\s@]+@[^\s@]+$/.test(trimmed))
+  const badAccount = askAccount && (trimmed === '' ? tried : !/^[^\s@]+@[^\s@]+$/.test(trimmed))
 
   function submit(e: FormEvent) {
     e.preventDefault()
