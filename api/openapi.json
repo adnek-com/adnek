@@ -9443,7 +9443,7 @@
         "additionalProperties": false,
         "properties": {
           "email": {
-            "description": "Masked (a***@example.com) unless the caller holds members:read.",
+            "description": "Masked (a***@example.com) unless the caller holds members:read or alerts:write on the organization.",
             "type": "string"
           },
           "name": {
@@ -18810,7 +18810,7 @@
     },
     "/api/v1/orgs/{id}/notification-recipients": {
       "get": {
-        "description": "Org members (active accounts) to choose as alert or report recipients. With site_id: members who can read that site (needs alerts:write on it); without: every member (needs alerts:write on the organization). Addresses are masked (a***@example.com) unless the caller holds members:read. Free-form addresses are not accepted (no spam relay).",
+        "description": "Org members (active accounts) to choose as alert or report recipients. With site_id: members who can read that site (needs alerts:write on it); without: every member (needs alerts:write on the organization). Addresses are masked (a***@example.com) unless the caller holds members:read or alerts:write on the organization. Free-form addresses are not accepted (no spam relay).",
         "operationId": "listNotificationRecipients",
         "parameters": [
           {
