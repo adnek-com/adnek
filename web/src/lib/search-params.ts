@@ -23,6 +23,15 @@ export interface SiteSearch {
   geo?: string
 }
 
+/** Search carried to another site page: range, comparison and filters stay; per-page state goes. */
+export const carrySiteSearch = (s: SiteSearch) => ({
+  ...s,
+  tab: undefined,
+  sort: undefined,
+  metric: undefined,
+  page: undefined,
+})
+
 export const DEFAULT_RANGE = '30d'
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 const str = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined)

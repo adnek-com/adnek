@@ -29,7 +29,7 @@ import {
 import { formatDayRange, formatRelativeTime } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { useIndexFigures } from '@/lib/index-figures'
-import { type SiteSearch, validateSiteSearch } from '@/lib/search-params'
+import { carrySiteSearch, type SiteSearch, validateSiteSearch } from '@/lib/search-params'
 import { cn } from '@/lib/utils'
 import { SiteSwitcher } from './site-switcher'
 
@@ -45,15 +45,6 @@ export function ledgerMode(pathname: string, hasSite: boolean): 'settings' | 're
   return hasSite && /^\/sites\/\d+(\/|$)/.test(pathname) ? 'reports' : 'sites'
 }
 const LAST_REPORT = 'adnek_last_report'
-
-/** Keeps range, comparison and filters when moving between areas; drops per-page state. */
-const carry = (s: Record<string, unknown>) => ({
-  ...s,
-  tab: undefined,
-  sort: undefined,
-  metric: undefined,
-  page: undefined,
-})
 
 /**
  * navigation.md §3–§6 + Refinement v2 (V2.2): the ledger column (≥ 768). The aside stretches the
@@ -213,7 +204,7 @@ export function ReportIndex({
               <Link
                 to="/sites/$siteId"
                 params={{ siteId }}
-                search={carry as never}
+                search={carrySiteSearch}
                 activeOptions={{ exact: true }}
                 {...p}
               />
@@ -248,7 +239,7 @@ export function ReportIndex({
                 <Link
                   to="/sites/$siteId/$area"
                   params={{ siteId, area: a.id }}
-                  search={carry as never}
+                  search={carrySiteSearch}
                   {...p}
                 />
               )}

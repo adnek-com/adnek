@@ -8,11 +8,12 @@ import { toast } from '@/components/ui/toast'
 import { useCan, useCurrentOrg } from '@/features/iam/api'
 import { canGroup, NewGroupDialog, siteCaption } from '@/features/sites/group'
 import { api, type Site, toRecords, unwrap, useSites } from '@/lib/api/client'
+import { keys } from '@/lib/api/keys'
 import { ymd } from '@/lib/dates'
 import { kindIcon, scopeLabel, trackedSites } from '@/lib/features'
 import { formatCount, formatDayRange } from '@/lib/format'
 import { t } from '@/lib/i18n'
-import { resolvePeriod, validateSiteSearch } from '@/lib/search-params'
+import { resolvePeriod, type SiteSearch, validateSiteSearch } from '@/lib/search-params'
 import { cn } from '@/lib/utils'
 
 /**
@@ -57,7 +58,12 @@ export function SiteSwitcher({
     current?.first_event_at ? ymd(new Date(current.first_event_at), tz) : undefined,
   )
   const perSite = useQuery({
-    queryKey: ['query', 'site-menu', sites.map((s) => s.id), period, tz],
+    queryKey: keys.query(
+      'site-menu',
+      sites.map((s) => s.id),
+      period,
+      tz,
+    ),
     queryFn: () =>
       unwrap(
         api.POST('/api/v1/query', {
@@ -84,15 +90,12 @@ export function SiteSwitcher({
     setOpen(false)
     if (site.id === current?.id) return
     const area = location.pathname.match(/^\/sites\/\d+\/([^/]+)/)?.[1]
-    const search = { ...(location.search as Record<string, unknown>) }
-    const hadFilters = Boolean(search.f)
-    delete search.f
+    const { f, ...search }: SiteSearch = location.search
+    const hadFilters = Boolean(f)
     const back = location.href
-    navigate({
-      to: area ? '/sites/$siteId/$area' : '/sites/$siteId',
-      params: { siteId: String(site.id), area: area ?? '' } as never,
-      search: search as never,
-    })
+    const siteId = String(site.id)
+    if (area) navigate({ to: '/sites/$siteId/$area', params: { siteId, area }, search })
+    else navigate({ to: '/sites/$siteId', params: { siteId }, search })
     if (hadFilters) {
       toast({
         title: t('Switched to {name}', { name: site.name }),

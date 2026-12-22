@@ -57,6 +57,7 @@ import { copyText } from '@/lib/clipboard'
 import { type FeatureId, hasFeature, kindIcon, scopeLabel, screenLabel } from '@/lib/features'
 import { t } from '@/lib/i18n'
 import { recentSites } from '@/lib/last-site'
+import { carrySiteSearch, type SiteSearch } from '@/lib/search-params'
 import {
   clickShortcutTarget,
   SHORTCUTS,
@@ -92,21 +93,15 @@ export function AppPalette({
   const location = useRouterState({ select: (s) => s.location })
   const onSitePage = location.pathname.startsWith('/sites/') && site
   const siteId = site ? String(site.id) : undefined
-  const keep = (s: Record<string, unknown>) => ({
-    ...s,
-    tab: undefined,
-    sort: undefined,
-    metric: undefined,
-  })
   const range = (key: string) => () =>
     navigate({
       to: '.',
-      search: ((s: Record<string, unknown>) => ({
+      search: (s: SiteSearch) => ({
         ...s,
         range: key === '30d' ? undefined : key,
         from: undefined,
         to: undefined,
-      })) as never,
+      }),
     })
 
   const scopeName: Record<string, string> = {
@@ -127,7 +122,7 @@ export function AppPalette({
             icon: LayoutDashboard,
             keywords: ['Dashboard', 'Visitors overview'],
             onSelect: () =>
-              navigate({ to: '/sites/$siteId', params: { siteId }, search: keep as never }),
+              navigate({ to: '/sites/$siteId', params: { siteId }, search: carrySiteSearch }),
           },
           {
             id: 'realtime',
@@ -147,7 +142,7 @@ export function AppPalette({
               navigate({
                 to: '/sites/$siteId/dashboards',
                 params: { siteId },
-                search: keep as never,
+                search: carrySiteSearch,
               }),
           },
           {
@@ -157,7 +152,7 @@ export function AppPalette({
             icon: Target,
             keywords: ['Conversions', 'Objectives'],
             onSelect: () =>
-              navigate({ to: '/sites/$siteId/goals', params: { siteId }, search: keep as never }),
+              navigate({ to: '/sites/$siteId/goals', params: { siteId }, search: carrySiteSearch }),
           },
           ...(site?.visitor_log_enabled
             ? [
@@ -171,7 +166,7 @@ export function AppPalette({
                     navigate({
                       to: '/sites/$siteId/visits',
                       params: { siteId },
-                      search: keep as never,
+                      search: carrySiteSearch,
                     }),
                 },
               ]
@@ -188,7 +183,7 @@ export function AppPalette({
                     navigate({
                       to: '/sites/$siteId/recordings',
                       params: { siteId },
-                      search: keep as never,
+                      search: carrySiteSearch,
                     }),
                 },
               ]
@@ -203,10 +198,10 @@ export function AppPalette({
               navigate({
                 to: '/sites/$siteId/transitions',
                 params: { siteId },
-                search: ((s: Record<string, unknown>) => ({
-                  ...keep(s),
+                search: (s: SiteSearch) => ({
+                  ...carrySiteSearch(s),
                   page: undefined,
-                })) as never,
+                }),
               }),
           },
           {
@@ -219,7 +214,7 @@ export function AppPalette({
               navigate({
                 to: '/sites/$siteId/paths',
                 params: { siteId },
-                search: keep as never,
+                search: carrySiteSearch,
               }),
           },
           {
@@ -229,7 +224,11 @@ export function AppPalette({
             icon: Filter,
             keywords: ['Conversion funnel', 'Drop-off', 'Steps', 'Checkout path'],
             onSelect: () =>
-              navigate({ to: '/sites/$siteId/funnels', params: { siteId }, search: keep as never }),
+              navigate({
+                to: '/sites/$siteId/funnels',
+                params: { siteId },
+                search: carrySiteSearch,
+              }),
           },
           {
             id: 'new-funnel',
@@ -241,10 +240,10 @@ export function AppPalette({
               navigate({
                 to: '/sites/$siteId/funnels',
                 params: { siteId },
-                search: ((s: Record<string, unknown>) => ({
-                  ...keep(s),
+                search: (s: SiteSearch) => ({
+                  ...carrySiteSearch(s),
                   action: 'new',
-                })) as never,
+                }),
               }),
           },
           {
@@ -257,7 +256,7 @@ export function AppPalette({
               navigate({
                 to: '/sites/$siteId/subscriptions',
                 params: { siteId },
-                search: keep as never,
+                search: carrySiteSearch,
               }),
           },
           // Feature modules that are off stay findable with a hint.
@@ -271,7 +270,7 @@ export function AppPalette({
               navigate({
                 to: '/sites/$siteId/engagement',
                 params: { siteId },
-                search: keep as never,
+                search: carrySiteSearch,
               }),
           },
           {
@@ -284,7 +283,7 @@ export function AppPalette({
               navigate({
                 to: '/sites/$siteId/retention',
                 params: { siteId },
-                search: keep as never,
+                search: carrySiteSearch,
               }),
           },
           // Bots & AI: core, websites only.
@@ -300,7 +299,7 @@ export function AppPalette({
                     navigate({
                       to: '/sites/$siteId/ai-traffic',
                       params: { siteId },
-                      search: keep as never,
+                      search: carrySiteSearch,
                     }),
                 },
                 {
@@ -313,7 +312,7 @@ export function AppPalette({
                     navigate({
                       to: '/sites/$siteId/bots',
                       params: { siteId },
-                      search: keep as never,
+                      search: carrySiteSearch,
                     }),
                 },
               ]
@@ -328,7 +327,7 @@ export function AppPalette({
               navigate({
                 to: '/sites/$siteId/performance',
                 params: { siteId },
-                search: keep as never,
+                search: carrySiteSearch,
               }),
           },
           {
@@ -341,7 +340,7 @@ export function AppPalette({
               navigate({
                 to: '/sites/$siteId/errors',
                 params: { siteId },
-                search: keep as never,
+                search: carrySiteSearch,
               }),
           },
           {
@@ -354,7 +353,7 @@ export function AppPalette({
               navigate({
                 to: '/sites/$siteId/heatmaps',
                 params: { siteId },
-                search: keep as never,
+                search: carrySiteSearch,
               }),
           },
           {
@@ -364,7 +363,7 @@ export function AppPalette({
             icon: ClipboardList,
             keywords: ['Form analytics', 'Form abandonment', 'Fields', 'Drop-off', 'Conversion'],
             onSelect: () =>
-              navigate({ to: '/sites/$siteId/forms', params: { siteId }, search: keep as never }),
+              navigate({ to: '/sites/$siteId/forms', params: { siteId }, search: carrySiteSearch }),
           },
           {
             id: 'media',
@@ -373,7 +372,7 @@ export function AppPalette({
             icon: Play,
             keywords: ['Video', 'Audio', 'YouTube', 'Vimeo', 'Plays', 'Completion'],
             onSelect: () =>
-              navigate({ to: '/sites/$siteId/media', params: { siteId }, search: keep as never }),
+              navigate({ to: '/sites/$siteId/media', params: { siteId }, search: carrySiteSearch }),
           },
           {
             id: 'insights',
@@ -385,7 +384,7 @@ export function AppPalette({
               navigate({
                 to: '/sites/$siteId/insights',
                 params: { siteId },
-                search: keep as never,
+                search: carrySiteSearch,
               }),
           },
           // the app module (off: listed with the hint).
@@ -396,7 +395,7 @@ export function AppPalette({
             icon: Smartphone,
             keywords: ['App', 'Versions', 'Installs', 'Updates', 'Adoption', 'Platforms'],
             onSelect: () =>
-              navigate({ to: '/sites/$siteId/app', params: { siteId }, search: keep as never }),
+              navigate({ to: '/sites/$siteId/app', params: { siteId }, search: carrySiteSearch }),
           },
           {
             id: 'app-installs',
@@ -408,7 +407,7 @@ export function AppPalette({
               navigate({
                 to: '/sites/$siteId/app/installs',
                 params: { siteId },
-                search: keep as never,
+                search: carrySiteSearch,
               }),
           },
           {
@@ -421,7 +420,7 @@ export function AppPalette({
               navigate({
                 to: '/sites/$siteId/app/crashes',
                 params: { siteId },
-                search: keep as never,
+                search: carrySiteSearch,
               }),
           },
           // the ecommerce module (off: listed with the hint).
@@ -437,7 +436,7 @@ export function AppPalette({
                     navigate({
                       to: '/sites/$siteId/ecommerce',
                       params: { siteId },
-                      search: keep as never,
+                      search: carrySiteSearch,
                     }),
                 },
                 ...(Object.keys(ECOMMERCE_VIEWS) as EcommerceView[]).map((v) => ({
@@ -450,7 +449,7 @@ export function AppPalette({
                     navigate({
                       to: '/sites/$siteId/ecommerce/$view',
                       params: { siteId, view: v },
-                      search: keep as never,
+                      search: carrySiteSearch,
                     }),
                 })),
               ]
@@ -465,7 +464,7 @@ export function AppPalette({
               navigate({
                 to: '/sites/$siteId/$area',
                 params: { siteId, area: a.id },
-                search: keep as never,
+                search: carrySiteSearch,
               }),
           })),
         ]
@@ -603,7 +602,7 @@ export function AppPalette({
             onSelect: () =>
               navigate({
                 to: '.',
-                search: ((s: Record<string, unknown>) => ({ ...s, compare: 'year' })) as never,
+                search: (s: SiteSearch) => ({ ...s, compare: 'year' as const }),
               }),
           },
           {
