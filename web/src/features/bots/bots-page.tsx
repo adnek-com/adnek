@@ -8,8 +8,9 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { KpiItem, KpiStrip } from '@/components/ui/kpi-strip'
 import { useSite } from '@/features/report/site-context'
 import { SiteToolbar } from '@/features/report/site-toolbar'
+import { useComparability } from '@/features/report/use-comparability'
 import { tokensFor } from '@/lib/chart-theme'
-import { type Comparability, computeDelta, includesToday } from '@/lib/compare'
+import { computeDelta, includesToday } from '@/lib/compare'
 import { eachDay, ymd } from '@/lib/dates'
 import { formatCount, formatDay, formatDayRange, MISSING } from '@/lib/format'
 import { t } from '@/lib/i18n'
@@ -33,11 +34,8 @@ export function BotsPage() {
   const before = useBots(site.id, comparison, timezone)
   const r = now.data
   const comparisonLabel = comparison ? formatDayRange(comparison.from, comparison.to) : ''
-  const comparability: Comparability | undefined = comparison && {
-    previousFrom: comparison.from,
-    previousTo: comparison.to,
-    firstEventDay: site.first_event_at ? ymd(new Date(site.first_event_at), timezone) : undefined,
-  }
+  // Coverage by the site's visits: these figures ignore the filter chips.
+  const comparability = useComparability(['visits'], [])
   const delta = (current: number | undefined, previous: number | undefined) =>
     comparability && before.isSuccess
       ? computeDelta({

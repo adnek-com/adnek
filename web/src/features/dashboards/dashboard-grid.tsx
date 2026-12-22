@@ -1,9 +1,9 @@
 import { GripVertical, MoveDiagonal2 } from 'lucide-react'
 import type * as React from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { CardHeader, CardTitle } from '@/components/ui/card'
 import { t } from '@/lib/i18n'
-import { useMediaQuery } from '@/lib/media'
+import { useMinWidth } from '@/lib/media'
 import { cn } from '@/lib/utils'
 import type { Widget } from './dashboards-api'
 import { type Box, clampBox, keyStep, readingOrder, settle } from './grid'
@@ -35,6 +35,12 @@ const describe = (title: string, b: Box) =>
  * below. In edit mode each widget has a move handle (pointer drag; arrows move, Shift+arrows
  * resize) and a resize corner; collisions settle (grid.ts). DOM order = reading order.
  */
+const sameLayout = (a: Widget[], b: Widget[]) =>
+  a.every((x) => {
+    const y = b.find((i) => i.id === x.id)
+    return y !== undefined && x.x === y.x && x.y === y.y && x.w === y.w && x.h === y.h
+  })
+
 export function DashboardGrid({
   widgets,
   editing,
@@ -55,7 +61,8 @@ export function DashboardGrid({
   onConfigure?: (w: Widget) => void
   onRemove?: (w: Widget) => void
 }) {
-  const wide = useMediaQuery('(min-width: 768px)')
+  // Container rule: the 12-column grid needs the room, not the viewport.
+  const [measure, wide] = useMinWidth<HTMLDivElement>(48)
   const gridRef = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<Drag>()
   const [said, setSaid] = useState('')
@@ -70,6 +77,13 @@ export function DashboardGrid({
     refocus.current = undefined
   })
 
+  const setGrid = useCallback(
+    (el: HTMLDivElement | null) => {
+      gridRef.current = el
+      measure(el)
+    },
+    [measure],
+  )
   const announce = (s: string) => setSaid(s)
 
   function onKey(e: React.KeyboardEvent, w: Widget, resizeOnly = false) {
@@ -117,7 +131,8 @@ export function DashboardGrid({
       widgets.map((x) => (x.id === drag.id ? { ...x, ...box } : x)),
       { id: drag.id, dir: drag.mode === 'move' && dy > 0 ? 'down' : 'up' },
     )
-    setDrag({ ...drag, layout })
+    // Most moves stay in the same cell: nothing to re-render then.
+    if (!sameLayout(layout, drag.layout)) setDrag({ ...drag, layout })
   }
 
   function endDrag(commit: boolean) {
@@ -176,7 +191,7 @@ export function DashboardGrid({
         )}
       </p>
       <div
-        ref={gridRef}
+        ref={setGrid}
         className={cn(
           wide ? 'grid grid-cols-12 gap-4' : 'flex flex-col gap-4',
           drag && 'cursor-grabbing select-none',

@@ -63,7 +63,7 @@ export function TransitionsPage() {
     if (!page && first)
       navigate({
         to: '.',
-        search: ((s: object) => ({ ...s, page: first })) as never,
+        search: (s: object) => ({ ...s, page: first }),
         replace: true,
       })
   }, [page, topPages, navigate])
@@ -97,7 +97,7 @@ export function TransitionsPage() {
   const focusPage = (p: string, from: Side | null = null) => {
     if (p === page) return
     direction.current = from
-    setSearch({ page: p } as never)
+    setSearch({ page: p })
   }
 
   const sides = useMemo(

@@ -1,18 +1,16 @@
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import {
-  type KeyboardEvent,
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from 'react'
-import { EditorFooter, EditorSheetContent, useEditorRefs } from '@/components/settings/editor-sheet'
+  EditorFooter,
+  EditorSheet,
+  type EditorShell,
+  useEditorRefs,
+} from '@/components/settings/editor-sheet'
 import { Banner } from '@/components/ui/banner'
 import { Button } from '@/components/ui/button'
-import { DialogDescription, DialogHeader, DialogTitle, Sheet } from '@/components/ui/dialog'
+import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, Input } from '@/components/ui/input'
+import { PreviewBox } from '@/components/ui/preview-box'
 import { Select } from '@/components/ui/select'
 import { honestLabel, useOrgDetail } from '@/features/privacy/cross-site-api'
 import { ApiError, type Site, toRecords, useSites, useStats } from '@/lib/api/client'
@@ -53,51 +51,10 @@ export type BuilderTarget =
 type Row = FunnelStep & { uid: number }
 let uid = 0
 /** A fresh key for a step row (stable across moves). */
-export const nextUid = () => ++uid
+const nextUid = () => ++uid
 const rows = (steps: FunnelStep[]): Row[] =>
   steps.map((s) => ({ ...s, label: s.label ?? '', uid: nextUid() }))
 const blank = (): FunnelStep => ({ type: 'path_equals', value: '', label: '' })
-
-/** What a builder inside EditorSheet gets: the dirty and submit refs and the inline discard question. */
-export type EditorShell = {
-  dirtyRef: RefObject<boolean>
-  submitRef: RefObject<() => void>
-  confirm: boolean
-  onKeep: () => void
-  onCancel: () => void
-  onDiscard: () => void
-}
-
-/**
- * The sheet of the funnel builders: Ctrl/⌘ S submits, a dirty close asks inline (the footer's
- * "Discard changes?").
- */
-export function EditorSheet({
-  onClose,
-  children,
-}: {
-  onClose: () => void
-  children: (shell: EditorShell) => ReactNode
-}) {
-  const dirty = useRef(false)
-  const submit = useRef<() => void>(() => {})
-  const [confirm, setConfirm] = useState(false)
-  const close = () => (dirty.current ? setConfirm(true) : onClose())
-  return (
-    <Sheet open onOpenChange={(o) => !o && close()}>
-      <EditorSheetContent submitRef={submit}>
-        {children({
-          dirtyRef: dirty,
-          submitRef: submit,
-          confirm,
-          onKeep: () => setConfirm(false),
-          onCancel: close,
-          onDiscard: onClose,
-        })}
-      </EditorSheetContent>
-    </Sheet>
-  )
-}
 
 /**
  * The funnel sheet: name, ordered steps (add, remove, reorder with
@@ -135,7 +92,7 @@ export function FunnelSheet({
  * The ordered step cards of a builder: number badge, `head` (the step's main select), ↑ ↓ ✕, then `body`; Alt+↑/↓
  * moves a step, every move and removal is announced and focus follows the row. Add step appends `newStep(last)`.
  */
-export function StepRows<T extends { uid: number }>({
+function StepRows<T extends { uid: number }>({
   steps,
   onChange,
   newStep,
@@ -705,7 +662,7 @@ function StepConditions({
 
 /** Top pages and custom events of the last 30 days for the value autocomplete (native datalist). */
 
-export function useValueOptions(site: Site) {
+function useValueOptions(site: Site) {
   const tz = site.timezone || 'UTC'
   const period = periods(30, ymd(new Date(), tz)).current
   const base = { site_ids: [site.id], timezone: tz, ...period, limit: 50 }
@@ -742,31 +699,27 @@ function Preview({ site, def }: { site: Site; def: Definition }) {
   const entered = r?.steps[0]?.count ?? 0
   const done = r?.steps[r.steps.length - 1]?.count ?? 0
   return (
-    <section aria-label={t('Preview')} className="flex flex-col gap-2 rounded-md bg-subtle p-3">
-      <p className="text-callout text-fg-muted">{t('Would have converted in the last 30 days')}</p>
-      <p aria-live="polite" className="text-body text-fg tabular-nums">
-        {q.isError ? (
-          <span className="text-danger">{q.error.message}</span>
-        ) : !r || q.isFetching ? (
-          <span className="text-fg-muted">{t('Counting…')}</span>
-        ) : (
-          <>
-            {tr('{span} of {entered} {unit} who entered', {
-              span: <span className="text-title2">{formatCount(done)}</span>,
-              entered: formatCount(entered),
-              unit: unitWord(unit),
-            })}
-            {entered > 0 && (
-              <span className="text-callout text-fg-muted"> · {formatPercent(done / entered)}</span>
-            )}
-          </>
-        )}
-      </p>
-      {r && !q.isError && (
-        <div className="refetching" aria-busy={q.isFetching || undefined}>
-          <FunnelBars result={r} unit={unit} siteName={siteName} compact />
-        </div>
+    <PreviewBox
+      title={t('Would have converted in the last 30 days')}
+      counting={!r || q.isFetching}
+      error={q.isError}
+      onRetry={() => void q.refetch()}
+      below={
+        r && (
+          <div className="refetching" aria-busy={q.isFetching || undefined}>
+            <FunnelBars result={r} unit={unit} siteName={siteName} compact />
+          </div>
+        )
+      }
+    >
+      {tr('{span} of {entered} {unit} who entered', {
+        span: <span className="text-title2">{formatCount(done)}</span>,
+        entered: formatCount(entered),
+        unit: unitWord(unit),
+      })}
+      {entered > 0 && (
+        <span className="text-callout text-fg-muted"> · {formatPercent(done / entered)}</span>
       )}
-    </section>
+    </PreviewBox>
   )
 }

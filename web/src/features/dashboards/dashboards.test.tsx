@@ -7,16 +7,11 @@ import type { Widget } from './dashboards-api'
 import { Markdown } from './markdown'
 import { overviewTemplate, widgetTitle } from './widget-types'
 
+// The grid switches by its own width (container rule).
 const wide = (matches: boolean) =>
-  vi.stubGlobal(
-    'matchMedia',
-    (q: string) =>
-      ({
-        matches: q.includes('min-width: 768px') ? matches : false,
-        addEventListener: () => {},
-        removeEventListener: () => {},
-      }) as unknown as MediaQueryList,
-  )
+  vi
+    .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+    .mockReturnValue({ width: matches ? 1000 : 375 } as DOMRect)
 
 function Harness({ initial, onRemove }: { initial: Widget[]; onRemove?: (w: Widget) => void }) {
   const [widgets, setWidgets] = useState(initial)
@@ -49,7 +44,7 @@ const W = (id: string, x: number, y: number, w: number, h: number): Widget => ({
 
 describe('dashboard grid (keyboard only)', () => {
   beforeEach(() => wide(true))
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => vi.restoreAllMocks())
 
   it('moves with arrows, resizes with Shift+arrows, announces and keeps focus', async () => {
     const user = userEvent.setup()

@@ -7,7 +7,7 @@ import type { TransitionsQuery } from './transitions-model'
  * One API call per focus change (§8), keyed by site, page, period, timezone and filters. While a
  * new focus loads, the previous result stays (dimmed by the view).
  */
-export function useTransitions(page: string | undefined) {
+export function useTransitions(page: string | undefined, limit = 10) {
   const { site, base, period, filterError } = useSite()
   const body: TransitionsQuery | undefined = page
     ? {
@@ -15,7 +15,7 @@ export function useTransitions(page: string | undefined) {
         ...period,
         timezone: base.timezone,
         ...(base.filters?.length ? { filters: base.filters } : {}),
-        limit: 10,
+        limit,
       }
     : undefined
   return useQuery({

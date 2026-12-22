@@ -95,7 +95,7 @@ function FormsList() {
             onRetry={() => q.refetch()}
             columns={columns}
             chevron
-            onRowActivate={(r) => setSearch({ form: r.form } as never)}
+            onRowActivate={(r) => setSearch({ form: r.form })}
             empty={
               <EmptyState title={t('No forms in this period')}>
                 {t(

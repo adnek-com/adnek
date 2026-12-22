@@ -1,4 +1,4 @@
-import { queryOptions, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query'
 import createClient from 'openapi-fetch'
 import { DIMENSION_NAMES, METRICS } from '@/lib/areas'
 import { getToken } from '@/lib/auth'
@@ -104,13 +104,20 @@ export function toRecords(r: QueryResult): Record<string, unknown>[] {
 }
 
 /** Runs a semantic query; the query object itself is the cache key. */
-export function useStats(q: Query | undefined) {
+export function useStats(q: Query | undefined, opts?: { keepPrevious?: boolean }) {
   return useQuery({
+    ...statsQuery(q),
+    ...(opts?.keepPrevious ? { placeholderData: keepPreviousData } : {}),
+  })
+}
+
+/** The one query options of /api/v1/query (also for useQueries); disabled without a query. */
+export const statsQuery = (q: Query | undefined) =>
+  queryOptions({
     queryKey: keys.query(q),
     queryFn: () => unwrap(api.POST('/api/v1/query', { body: q as Query })),
     enabled: q !== undefined,
   })
-}
 
 /** All websites and apps (the automatic group, `all`) is named by the UI, in its language. */
 const localizeSite = <S extends { all?: boolean; name: string }>(s: S): S =>

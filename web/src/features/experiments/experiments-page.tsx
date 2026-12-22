@@ -138,7 +138,7 @@ export function ExperimentsPage() {
               id={id}
               value={String(goalId)}
               onValueChange={(v) =>
-                setSearch({ goal: Number(v) === active[0]?.id ? undefined : Number(v) } as never)
+                setSearch({ goal: Number(v) === active[0]?.id ? undefined : Number(v) })
               }
               options={active.map((g) => ({ value: String(g.id), label: g.name }))}
             />

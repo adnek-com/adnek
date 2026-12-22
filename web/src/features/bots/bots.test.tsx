@@ -23,7 +23,9 @@ vi.mock('@/features/report/site-context', () => ({
     comparison: undefined,
     timezone: 'UTC',
     today: '2026-04-15',
+    base: { site_ids: [1] },
   }),
+  usePublishCompareNote: () => {},
 }))
 // ECharts needs a canvas: the chart card renders its title and the chart's summary only.
 vi.mock('@/components/ui/chart', () => ({

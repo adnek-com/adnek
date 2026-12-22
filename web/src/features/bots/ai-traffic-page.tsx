@@ -8,9 +8,10 @@ import { KpiItem, KpiStrip } from '@/components/ui/kpi-strip'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useSite } from '@/features/report/site-context'
 import { SiteToolbar } from '@/features/report/site-toolbar'
+import { useComparability } from '@/features/report/use-comparability'
 import { showLineSymbols, tokensFor } from '@/lib/chart-theme'
-import { type Comparability, computeDelta, includesToday } from '@/lib/compare'
-import { eachDay, ymd } from '@/lib/dates'
+import { computeDelta, includesToday } from '@/lib/compare'
+import { eachDay } from '@/lib/dates'
 import { formatCount, formatDay, formatDayRange } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { useMoreContrast } from '@/lib/media'
@@ -72,11 +73,8 @@ export function AITrafficPage() {
   const now = useAITraffic(site.id, period, timezone)
   const before = useAITraffic(site.id, comparison, timezone)
   const comparisonLabel = comparison ? formatDayRange(comparison.from, comparison.to) : ''
-  const comparability: Comparability | undefined = comparison && {
-    previousFrom: comparison.from,
-    previousTo: comparison.to,
-    firstEventDay: site.first_event_at ? ymd(new Date(site.first_event_at), timezone) : undefined,
-  }
+  // Coverage by the site's visits: these figures ignore the filter chips.
+  const comparability = useComparability(['visits'], [])
   const loading = now.isPending || (Boolean(comparison) && before.isPending)
   const total = (r: AITrafficReport | undefined, k: AIKind) => r?.[k].total
   return (

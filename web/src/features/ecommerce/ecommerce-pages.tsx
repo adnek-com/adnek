@@ -192,7 +192,7 @@ function TopProducts() {
         <Link
           to="/sites/$siteId/ecommerce/$view"
           params={{ siteId: String(site.id), view: 'products' }}
-          search={((s: Record<string, unknown>) => ({ ...s, sort: undefined })) as never}
+          search={(s: Record<string, unknown>) => ({ ...s, sort: undefined })}
           className={link}
         >
           <ShowAll>{t('Show all products')}</ShowAll>

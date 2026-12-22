@@ -43,14 +43,40 @@ export function PathsSankey({
       rate: formatPercent(n.visits ? n.dropOff / n.visits : 0),
     })
   const on = (x: PlacedLink) => hl !== undefined && (x.from === hl || x.to === hl)
+
+  // One tab stop for the chart; arrows move within a step (up, down) and across steps (left, right).
+  const refs = useRef(new Map<string, SVGGElement>())
+  const [active, setActive] = useState<string>()
+  const tabStop = l.nodes.some((n) => n.key === active) ? active : l.nodes[0]?.key
+  const columns = [...new Set(l.nodes.map((n) => n.x))]
+    .sort((a, b) => a - b)
+    .map((x) => l.nodes.filter((n) => n.x === x).sort((a, b) => a.y - b.y))
+  function onKey(e: React.KeyboardEvent, n: PlacedNode) {
+    const c = columns.findIndex((col) => col.includes(n))
+    const row = columns[c]?.indexOf(n) ?? 0
+    const move: Record<string, [number, number]> = {
+      ArrowUp: [c, row - 1],
+      ArrowDown: [c, row + 1],
+      ArrowLeft: [c - 1, row],
+      ArrowRight: [c + 1, row],
+    }
+    const to = move[e.key]
+    if (!to) return
+    e.preventDefault()
+    const col = columns[to[0]]
+    const next = col?.[Math.max(0, Math.min(to[1], col.length - 1))]
+    if (next) refs.current.get(next.key)?.focus()
+  }
   return (
     <figure className="flex flex-col gap-2">
       <div ref={box} className="overflow-x-auto">
+        {/* biome-ignore lint/a11y/useSemanticElements: an SVG group; <fieldset> cannot wrap svg content. */}
         <svg
           width={l.width}
           height={l.height + 8}
           viewBox={`0 0 ${l.width} ${l.height + 8}`}
           className="block overflow-visible"
+          role="group"
           aria-label={t('Paths chart; the table view lists every page per step')}
           onMouseLeave={() => setHl(undefined)}
         >
@@ -84,14 +110,22 @@ export function PathsSankey({
           {l.nodes.map((n) => {
             const ty = n.y + Math.max(0, (n.h - 28) / 2)
             return (
-              // biome-ignore lint/a11y/useSemanticElements: an SVG node; a <button> can't live in <svg>.
+              // biome-ignore lint/a11y/noInteractiveElementToNoninteractiveRole: a figure to read, focusable for its ribbons.
               <g
                 key={n.key}
-                role="button"
-                tabIndex={0}
+                ref={(el) => {
+                  if (el) refs.current.set(n.key, el)
+                  else refs.current.delete(n.key)
+                }}
+                role="img"
+                tabIndex={n.key === tabStop ? 0 : -1}
                 aria-label={describe(n)}
+                onKeyDown={(e) => onKey(e, n)}
                 onMouseEnter={() => setHl(n.key)}
-                onFocus={() => setHl(n.key)}
+                onFocus={() => {
+                  setActive(n.key)
+                  setHl(n.key)
+                }}
                 onBlur={() => setHl(undefined)}
                 className="cursor-default outline-none [&:focus-visible>rect]:stroke-(--focus-ring) [&:focus-visible>rect]:[stroke-width:3]"
               >

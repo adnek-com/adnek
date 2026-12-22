@@ -1,26 +1,15 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { NavGroupHeader, NavItem } from '@/components/ui/nav-item'
-import { api, type Query, type Site, toRecords, unwrap } from '@/lib/api/client'
-import { keys } from '@/lib/api/keys'
+import { useNavTotal } from '@/features/report/use-nav-total'
+import type { Site } from '@/lib/api/client'
 import type { Period } from '@/lib/dates'
 import { hasFeature, useNavGroup } from '@/lib/features'
-import { toApiFilters } from '@/lib/filters'
 import { formatMoney, formatWholePercent } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { isNotable } from '@/lib/index-figures'
-import { chipsOf, type SiteSearch } from '@/lib/search-params'
+import { carrySiteSearch, type SiteSearch } from '@/lib/search-params'
 import { ECOMMERCE_ALIASES, ECOMMERCE_VIEWS, type EcommerceView } from './ecommerce-api'
-
-/** Same carry rule as the ledger: keep range, comparison and filters; drop per-page state. */
-const carry = (s: Record<string, unknown>) => ({
-  ...s,
-  tab: undefined,
-  sort: undefined,
-  metric: undefined,
-  page: undefined,
-})
 
 /**
  * the Ecommerce group (only when the site's ecommerce reports are
@@ -56,35 +45,17 @@ export function EcommerceGroup({
     site,
     page || Boolean(filter) || current !== undefined,
   )
-  let filters: Query['filters'] = []
-  try {
-    filters = toApiFilters(chipsOf(search).chips)
-  } catch {
-    // Unsupported operator: the page shows the error; the ledger uses no filters.
-  }
-  const body = (p: Period): Query => ({
-    site_ids: [site.id],
-    timezone: site.timezone || 'UTC',
-    ...p,
-    ...(filters?.length ? { filters } : {}),
-    metrics: ['revenue'],
-  })
-  const total = (p?: Period) => ({
-    queryKey: keys.query(p ? body(p) : null),
-    queryFn: () => unwrap(api.POST('/api/v1/query', { body: body(p as Period) })),
-    enabled: enabled && p !== undefined,
-    staleTime: 60_000,
-    placeholderData: keepPreviousData,
-  })
-  const now = useQuery(total(period))
-  const before = useQuery(total(comparison))
-  const cur = now.data ? Number(toRecords(now.data)[0]?.revenue ?? 0) : undefined
-  const prev = before.data ? Number(toRecords(before.data)[0]?.revenue ?? 0) : undefined
+  const { now, cur, prev, change } = useNavTotal(
+    site,
+    search,
+    'revenue',
+    enabled ? period : undefined,
+    enabled ? comparison : undefined,
+  )
   const notable =
     cur !== undefined &&
     prev !== undefined &&
     isNotable({ kind: 'count', current: cur, previous: prev }, comparable)
-  const change = prev ? ((cur ?? 0) - prev) / prev : 0
   const visible = !filter || ECOMMERCE_ALIASES.some((x) => x.includes(filter))
   useEffect(() => onDelta(enabled && notable && groupOpen), [enabled, notable, groupOpen, onDelta])
   if (!enabled || !visible) return null
@@ -139,7 +110,7 @@ export function EcommerceGroup({
             <Link
               to="/sites/$siteId/ecommerce"
               params={{ siteId }}
-              search={carry as never}
+              search={carrySiteSearch}
               activeOptions={{ exact: true }}
               {...p}
             />
@@ -155,7 +126,7 @@ export function EcommerceGroup({
               <Link
                 to="/sites/$siteId/ecommerce/$view"
                 params={{ siteId, view: v }}
-                search={carry as never}
+                search={carrySiteSearch}
                 {...p}
               />
             )}

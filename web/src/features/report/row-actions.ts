@@ -59,7 +59,7 @@ export function useRowGestures(dimension: string) {
                   sort: undefined,
                   metric: undefined,
                   page: raw(r),
-                } as never,
+                },
               }),
           },
         ]
@@ -81,7 +81,7 @@ export function useRowGestures(dimension: string) {
                   sort: undefined,
                   metric: undefined,
                   user: raw(r),
-                } as never,
+                },
               }),
           },
         ]

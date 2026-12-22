@@ -1,7 +1,7 @@
 import type * as React from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { DialogFooter, SheetContent } from '@/components/ui/dialog'
+import { DialogFooter, Sheet, SheetContent } from '@/components/ui/dialog'
 import { t } from '@/lib/i18n'
 
 /* The create/edit sheet next to a list (settings.md §5.2): one item open at a time, ⌘/Ctrl S
@@ -178,5 +178,48 @@ export function EditorFooter({
         </>
       )}
     </DialogFooter>
+  )
+}
+
+/** What an editor inside `EditorSheet` gets: the dirty and submit refs and the inline discard question. */
+export type EditorShell = {
+  dirtyRef: React.RefObject<boolean>
+  submitRef: React.RefObject<() => void>
+  confirm: boolean
+  onKeep: () => void
+  onCancel: () => void
+  onDiscard: () => void
+}
+
+/**
+ * A stand-alone editor sheet (no list next to it): ⌘/Ctrl S submits, a dirty close asks inline
+ * (the footer's "Discard changes?").
+ */
+export function EditorSheet({
+  onClose,
+  onCloseAutoFocus,
+  children,
+}: {
+  onClose: () => void
+  onCloseAutoFocus?: React.ComponentProps<typeof SheetContent>['onCloseAutoFocus']
+  children: (shell: EditorShell) => React.ReactNode
+}) {
+  const dirty = useRef(false)
+  const submit = useRef<() => void>(() => {})
+  const [confirm, setConfirm] = useState(false)
+  const close = () => (dirty.current ? setConfirm(true) : onClose())
+  return (
+    <Sheet open onOpenChange={(o) => !o && close()}>
+      <EditorSheetContent submitRef={submit} onCloseAutoFocus={onCloseAutoFocus}>
+        {children({
+          dirtyRef: dirty,
+          submitRef: submit,
+          confirm,
+          onKeep: () => setConfirm(false),
+          onCancel: close,
+          onDiscard: onClose,
+        })}
+      </EditorSheetContent>
+    </Sheet>
   )
 }

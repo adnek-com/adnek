@@ -3002,9 +3002,6 @@ export const en = {
   "Visits couldn't load": "Visits couldn't load",
   'Widen the date range or remove filters.': 'Widen the date range or remove filters.',
   'Load {PAGE_SIZE} more': 'Load {PAGE_SIZE} more',
-  'The only visit': 'The only visit',
-  'All {length} visits': 'All {length} visits',
-  'in this period': 'in this period',
   'Visitor-level data, pseudonymous. Every view is recorded in the audit log.':
     'Visitor-level data, pseudonymous. Every view is recorded in the audit log.',
   'Auto-refresh': 'Auto-refresh',
@@ -4919,4 +4916,11 @@ export const en = {
     one: '{count} error in the last 30 days — turn it on?',
     other: '{count} errors in the last 30 days — turn it on?',
   },
+  'The preview couldn’t load.': 'The preview couldn’t load.',
+  'The next pages couldn’t load.': 'The next pages couldn’t load.',
+  'All {count} visits in this period': {
+    one: 'The only visit in this period',
+    other: 'All {count} visits in this period',
+  },
+  'Latest: {action}.': 'Latest: {action}.',
 } satisfies Record<string, Message>

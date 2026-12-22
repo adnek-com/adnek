@@ -8843,6 +8843,13 @@
             "format": "date-time",
             "type": "string"
           },
+          "metrics": {
+            "description": "Catalog entries of the metrics the widgets use (goal metrics: their base metric).",
+            "items": {
+              "$ref": "#/components/schemas/Metric"
+            },
+            "type": "array"
+          },
           "name": {
             "type": "string"
           },
@@ -8876,6 +8883,7 @@
           "comparison",
           "filter",
           "widgets",
+          "metrics",
           "data",
           "generated_at"
         ],

@@ -31,7 +31,9 @@ vi.mock('@/features/report/site-context', () => ({
     comparison: ctx.comparison,
     timezone: 'UTC',
     today: '2026-04-15',
+    base: { site_ids: [1] },
   }),
+  usePublishCompareNote: () => {},
 }))
 
 const figures = (f: Partial<SubscriptionsReport['totals']>): SubscriptionsReport['totals'] => ({
@@ -79,6 +81,17 @@ const report: SubscriptionsReport = {
 const ok = (data: unknown) =>
   Promise.resolve({ data, response: new Response(null, { status: 200 }) })
 
+/** The coverage query: visits on the first `n` days of the comparison period (2026-01-29 …). */
+const coverage = (n: number) =>
+  vi.spyOn(api, 'POST').mockImplementation((() =>
+    ok({
+      columns: [{ id: 'date' }, { id: 'visits' }],
+      rows: Array.from({ length: n }, (_, i) => [
+        new Date(Date.UTC(2026, 0, 29 + i)).toISOString().slice(0, 10),
+        5,
+      ]),
+    })) as never)
+
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
@@ -110,8 +123,21 @@ describe('subscriptions', () => {
     expect(isEmptyReport(undefined)).toBe(false)
   })
 
+  it('shows no change against a previous period with an outage', async () => {
+    ctx.comparison = { from: '2026-01-29', to: '2026-02-28' }
+    const post = coverage(10)
+    vi.spyOn(api, 'GET').mockImplementation((() => ok(report)) as never)
+    renderPage()
+    const strip = await screen.findByRole('group', { name: 'Subscriptions' })
+    expect(await within(strip).findByText('12')).toBeInTheDocument()
+    await vi.waitFor(() => expect(post).toHaveBeenCalled())
+    await vi.waitFor(() => expect(within(strip).getAllByText('–').length).toBeGreaterThan(0))
+    expect(within(strip).queryByText('0%')).not.toBeInTheDocument()
+  })
+
   it('leads with the four figures and their change, then the plans', async () => {
     ctx.comparison = { from: '2026-01-29', to: '2026-02-28' }
+    coverage(31)
     const get = vi.spyOn(api, 'GET').mockImplementation(((
       _: string,
       o: { params: { query: { from: string } } },
@@ -133,7 +159,7 @@ describe('subscriptions', () => {
     renderPage()
     const strip = await screen.findByRole('group', { name: 'Subscriptions' })
     expect(await within(strip).findByText('12')).toBeInTheDocument()
-    expect(within(strip).getByText('+100%')).toBeInTheDocument() // 6 → 12 new subscriptions
+    expect(await within(strip).findByText('+100%')).toBeInTheDocument() // 6 → 12 new subscriptions
     expect(within(strip).getByText('25%')).toBeInTheDocument()
     expect(within(strip).getByText('€1,235')).toBeInTheDocument() // KPI amounts from 1,000 have no cents
     expect(get).toHaveBeenCalledWith('/api/v1/sites/{id}/subscriptions', {

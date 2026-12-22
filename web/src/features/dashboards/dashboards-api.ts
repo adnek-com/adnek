@@ -53,6 +53,8 @@ export function useCreateDashboard(siteId: number) {
 export function useUpdateDashboard(_siteId: number) {
   const qc = useQueryClient()
   return useMutation({
+    // One update at a time, in order: a slow older PATCH must not overwrite a newer layout.
+    scope: { id: 'dashboard-update' },
     mutationFn: ({
       id,
       ...body
@@ -152,7 +154,7 @@ export function useWidgetData(scope: WidgetScope, widget: Widget) {
       unwrap(
         api.POST('/api/v1/sites/{id}/widget-data', {
           params: { path: { id: scope.siteId } },
-          body: body as never,
+          body: body,
         }),
       ),
     enabled: widget.type !== 'text',

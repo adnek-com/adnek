@@ -1,20 +1,21 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { Card } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
 import { KpiItem, KpiStrip } from '@/components/ui/kpi-strip'
 import { type Query, toRecords, useStats } from '@/lib/api/client'
-import { type Comparability, checkComparability, computeDelta, includesToday } from '@/lib/compare'
-import { dayKey, eachDay, ymd } from '@/lib/dates'
+import { checkComparability, computeDelta, includesToday } from '@/lib/compare'
+import { dayKey, eachDay } from '@/lib/dates'
 import { errorMetricLabel, isAppSite, screenLabel } from '@/lib/features'
 import { formatDayRange, formatMetric, formatPercent } from '@/lib/format'
 import { t } from '@/lib/i18n'
-import { useMediaQuery } from '@/lib/media'
+import { useMinWidth } from '@/lib/media'
 import { toFraction, useMetricInfo } from '@/lib/metrics'
 import { AnnotationsButton } from '../explore/annotations'
 import { useAnnotations } from '../explore/explore-api'
 import { useWithGoalKpis } from '../goals/goal-kpis'
-import { usePublishCompareNote, useSite } from './site-context'
+import { useSite } from './site-context'
 import { TrendChart } from './trend-chart'
+import { useComparability } from './use-comparability'
 
 /**
  * KPI strip (metric selector) + trend chart of the selected metric with the comparison period
@@ -58,8 +59,17 @@ export function MetricsPanel({
   const dailyPrevious = useStats(
     comparison ? { ...q, ...comparison, metrics, interval: 'day' } : undefined,
   )
-  const narrow = !useMediaQuery('(min-width: 768px)')
-  const wide = useMediaQuery('(min-width: 1280px)')
+  // Container rule: shorter figures in a narrow column, sparklines only where the strip has room.
+  const [fits, roomy] = useMinWidth<HTMLDivElement>(48)
+  const [spacious, wide] = useMinWidth<HTMLDivElement>(64)
+  const narrow = !roomy
+  const measure = useCallback(
+    (el: HTMLDivElement | null) => {
+      fits(el)
+      spacious(el)
+    },
+    [fits, spacious],
+  )
   const initial = defaultMetric && metrics.includes(defaultMetric) ? defaultMetric : metrics[0]
   const selected = metrics.includes(search.metric ?? '') ? (search.metric as string) : initial
   const defs = metrics.map(info)
@@ -70,30 +80,8 @@ export function MetricsPanel({
     r ? toFraction(info(id).unit, r[id]) : undefined
   const comparisonLabel = comparison ? formatDayRange(comparison.from, comparison.to) : ''
 
-  // T2a: the site's first event (B3) decides whether a previous period exists at all; T2b/c: daily
-  // coverage still catches outages inside it.
-  const firstEventDay = site.first_event_at
-    ? ymd(new Date(site.first_event_at), timezone)
-    : undefined
-  const comparability = useMemo<Comparability | undefined>(() => {
-    if (!comparison || !dailyPrevious.data) return undefined
-    const withData = new Set(
-      toRecords(dailyPrevious.data)
-        .filter((r) => metrics.some((m) => Number(r[m] ?? 0) > 0))
-        .map((r) => dayKey(r.date, timezone)),
-    )
-    const days = eachDay(comparison)
-    return {
-      previousFrom: comparison.from,
-      previousTo: comparison.to,
-      firstEventDay,
-      previousDaysWithData: days.filter((d) => withData.has(d)).length,
-      missingDays: days.filter((d) => !withData.has(d)),
-    }
-  }, [dailyPrevious.data, comparison, timezone, metrics, firstEventDay])
+  const comparability = useComparability(metrics, filters)
   const check = comparability ? checkComparability(comparability) : undefined
-  // D7: the compare control names the reason; no banner. Cleared when the page unmounts.
-  usePublishCompareNote(check && !check.ok ? check.message : undefined)
 
   const sparks = useMemo(() => {
     if (!daily.data) return {} as Record<string, number[]>
@@ -133,7 +121,7 @@ export function MetricsPanel({
   if (!sel) return null
 
   return (
-    <div className="flex flex-col gap-4">
+    <div ref={measure} className="flex flex-col gap-4">
       {now.isError ? (
         <Card>
           <EmptyState

@@ -14,7 +14,7 @@ export function usePaneAction(ready: boolean, run: (action: string) => void) {
     runRef.current(action)
     void navigate({
       to: '.',
-      search: ((s: Record<string, unknown>) => ({ ...s, action: undefined })) as never,
+      search: (s: Record<string, unknown>) => ({ ...s, action: undefined }),
       replace: true,
     })
   }, [ready, action, navigate])

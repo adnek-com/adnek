@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { notesOn } from './annotations'
 import { definitionQuery } from './explore-api'
-import { chartOf, definitionOf, validateExploreSearch, widgetFor } from './explorer-page'
+import { chartOf, definitionOf, validateExploreSearch } from './explorer-page'
+import { widgetFor } from './report-actions'
 
 describe('explorer URL state', () => {
   it('defaults, explicit no dimension and validation', () => {

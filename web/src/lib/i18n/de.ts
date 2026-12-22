@@ -3033,9 +3033,6 @@ export const de: Catalog = {
   "Visits couldn't load": 'Besuche konnten nicht geladen werden',
   'Widen the date range or remove filters.': 'Zeitraum erweitern oder Filter entfernen.',
   'Load {PAGE_SIZE} more': '{PAGE_SIZE} weitere laden',
-  'The only visit': 'Der einzige Besuch',
-  'All {length} visits': 'Alle {length} Besuche',
-  'in this period': 'in diesem Zeitraum',
   'Visitor-level data, pseudonymous. Every view is recorded in the audit log.':
     'Daten einzelner Besucher, pseudonym. Jede Ansicht wird im Audit-Log festgehalten.',
   'Auto-refresh': 'Automatisch aktualisieren',
@@ -4947,4 +4944,11 @@ export const de: Catalog = {
     one: '{count} Fehler in den letzten 30 Tagen – einschalten?',
     other: '{count} Fehler in den letzten 30 Tagen – einschalten?',
   },
+  'The preview couldn’t load.': 'Die Vorschau konnte nicht geladen werden.',
+  'The next pages couldn’t load.': 'Die nächsten Seiten konnten nicht geladen werden.',
+  'All {count} visits in this period': {
+    one: 'Nur {count} Besuch in diesem Zeitraum',
+    other: 'Alle {count} Besuche in diesem Zeitraum',
+  },
+  'Latest: {action}.': 'Zuletzt: {action}.',
 }

@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { ChevronDown, ChevronRight, Pencil, Plus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -17,13 +16,13 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from '@/components/ui/toast'
-import { usePublishCompareNote, useSite } from '@/features/report/site-context'
+import { useSite } from '@/features/report/site-context'
 import { SiteToolbar } from '@/features/report/site-toolbar'
+import { useComparability } from '@/features/report/use-comparability'
 import { useMayManage } from '@/features/sites/site-general-pane'
-import { ApiError, api, type Site, toRecords, unwrap, useStats } from '@/lib/api/client'
+import { ApiError, type Site } from '@/lib/api/client'
 import { dimensionName } from '@/lib/areas'
-import { type Comparability, checkComparability, computeDelta } from '@/lib/compare'
-import { dayKey, eachDay, ymd } from '@/lib/dates'
+import { checkComparability, computeDelta } from '@/lib/compare'
 import {
   dimensionValueLabel,
   formatCount,
@@ -34,8 +33,10 @@ import {
   middleTruncate,
 } from '@/lib/format'
 import { lower, t } from '@/lib/i18n'
+import { carrySiteSearch } from '@/lib/search-params'
 import { useGoals } from '../goals/goals-api'
 import { NoDataEmpty } from '../report/breakdown'
+import { useTransitions } from '../transitions/use-transitions'
 import { FunnelBars } from './funnel-bars'
 import { type BuilderTarget, FunnelSheet } from './funnel-builder'
 import {
@@ -58,14 +59,6 @@ import {
 
 const BREAKDOWNS = ['channel', 'device_type', 'country', 'entry_page'] as const
 
-/** Carry rule of the ledger: keep range, comparison and filters; drop per-page state. */
-const carry = (s: Record<string, unknown>) => ({
-  ...s,
-  tab: undefined,
-  sort: undefined,
-  metric: undefined,
-})
-
 /** The run body of the page: period, timezone and filter chips (+ breakdown, comparison). */
 function useRunBody(
   extra?: Pick<FunnelRun, 'breakdown'>,
@@ -82,37 +75,6 @@ function useRunBody(
   }
 }
 
-/**
- * T2/T2a (design-system §4.7), as the KPI strip: no deltas against days before the site's first event, and no
- * deltas ("Not enough data") when under 90 % of the comparison days have visits; a partial note below 100 %.
- */
-function useComparability(): Comparability | undefined {
-  const { site, base, comparison, timezone } = useSite()
-  const daily = useStats(
-    comparison ? { ...base, ...comparison, metrics: ['visits'], interval: 'day' } : undefined,
-  )
-  if (!comparison) return undefined
-  const firstEventDay = site.first_event_at
-    ? ymd(new Date(site.first_event_at), timezone)
-    : undefined
-  const c: Comparability = {
-    previousFrom: comparison.from,
-    previousTo: comparison.to,
-    firstEventDay,
-  }
-  if (!daily.data) return c
-  const withData = new Set(
-    toRecords(daily.data)
-      .filter((r) => Number(r.visits ?? 0) > 0)
-      .map((r) => dayKey(r.date, timezone)),
-  )
-  const days = eachDay(comparison)
-  return {
-    ...c,
-    previousDaysWithData: days.filter((d) => withData.has(d)).length,
-    missingDays: days.filter((d) => !withData.has(d)),
-  }
-}
 /** Goal id → name, for goal steps (a group's goals are its members'). */
 function useGoalName(site: Site) {
   const group = site.kind === 'group'
@@ -139,7 +101,7 @@ export function FunnelsPage() {
     navigate({
       to: '/sites/$siteId/funnels/$funnelId',
       params: { siteId: String(site.id), funnelId: String(f.id) },
-      search: carry as never,
+      search: carrySiteSearch,
     })
   function saved(f: Funnel, created: boolean) {
     setTarget(null)
@@ -367,7 +329,7 @@ export function FunnelDetail({ funnelId }: { funnelId: number }) {
   const setUrl = (p: { breakdown?: string; view?: string }) =>
     navigate({
       to: '.',
-      search: ((s: Record<string, unknown>) => ({ ...s, ...p })) as never,
+      search: (s: Record<string, unknown>) => ({ ...s, ...p }),
       replace: true,
     })
   const [editing, setEditing] = useState(false)
@@ -376,8 +338,7 @@ export function FunnelDetail({ funnelId }: { funnelId: number }) {
   const body = useRunBody(breakdown ? { breakdown } : undefined, true)
   const run = useFunnelRun(site.id, funnel?.id, body)
   const comparability = useComparability()
-  const check = comparability ? checkComparability(comparability) : undefined
-  usePublishCompareNote(check && !check.ok ? check.message : undefined)
+  const check = comparability && checkComparability(comparability)
   // Bars grow in on the first result only (design-system §3.8), never on refetch or a Chart/Table switch.
   const animated = useRef(false)
   useEffect(() => {
@@ -444,7 +405,7 @@ export function FunnelDetail({ funnelId }: { funnelId: number }) {
                 navigate({
                   to: '/sites/$siteId/funnels',
                   params: { siteId: String(site.id) },
-                  search: carry as never,
+                  search: carrySiteSearch,
                 })
               }}
               onSaved={(f) => {
@@ -513,7 +474,7 @@ export function FunnelDetail({ funnelId }: { funnelId: number }) {
                   : undefined
               }
               delta={
-                prevEntered !== undefined
+                comparability && prevEntered !== undefined
                   ? computeDelta({
                       current: entered,
                       previous: prevEntered,
@@ -536,7 +497,7 @@ export function FunnelDetail({ funnelId }: { funnelId: number }) {
                   : undefined
               }
               delta={
-                prevDone !== undefined
+                comparability && prevDone !== undefined
                   ? computeDelta({
                       current: done,
                       previous: prevDone,
@@ -552,7 +513,7 @@ export function FunnelDetail({ funnelId }: { funnelId: number }) {
               label={t('Conversion')}
               value={r ? formatPercent(entered ? done / entered : 0) : undefined}
               delta={
-                prevEntered
+                comparability && prevEntered
                   ? computeDelta({
                       current: entered ? done / entered : 0,
                       previous: (prevDone ?? 0) / prevEntered,
@@ -795,27 +756,10 @@ function DropOff({
   step: Funnel['steps'][number]
   goalName: (id: number) => string | undefined
 }) {
-  const { site, base, period, search } = useSite()
+  const { site, search } = useSite()
   const siteName = useSiteName(site)
   const page = step.type === 'path_equals' ? step.value : undefined
-  const q = useQuery({
-    queryKey: ['transitions', site.id, page, period, base.filters, 5],
-    queryFn: () =>
-      unwrap(
-        api.POST('/api/v1/sites/{id}/transitions', {
-          params: { path: { id: site.id } },
-          body: {
-            page: page as string,
-            ...period,
-            timezone: base.timezone,
-            ...(base.filters?.length ? { filters: base.filters } : {}),
-            limit: 5,
-          },
-        }),
-      ),
-    enabled: page !== undefined,
-    staleTime: 60_000,
-  })
+  const q = useTransitions(page, 5)
   const linkClass = 'link hit-area inline-flex items-center gap-1 text-callout text-fg'
   const links = (
     <span className="flex flex-wrap gap-x-4 gap-y-1">
@@ -823,7 +767,7 @@ function DropOff({
         <Link
           to="/sites/$siteId/transitions"
           params={{ siteId: String(site.id) }}
-          search={{ ...carry({ ...search }), page } as never}
+          search={{ ...carrySiteSearch(search), page }}
           className={linkClass}
         >
           {t('Open Transitions for {middleTruncate}', { middleTruncate: middleTruncate(page, 40) })}
@@ -833,7 +777,7 @@ function DropOff({
       <Link
         to="/sites/$siteId/$area"
         params={{ siteId: String(site.id), area: 'pages' }}
-        search={{ ...carry({ ...search }), tab: 'exit_page' } as never}
+        search={{ ...carrySiteSearch(search), tab: 'exit_page' }}
         className={linkClass}
       >
         {t('Exit pages')}
@@ -864,7 +808,7 @@ function DropOff({
       {q.isPending ? (
         <Skeleton className="h-16 rounded-md" />
       ) : q.isError ? (
-        <p className="text-callout text-danger">{q.error.message}</p>
+        <p className="text-callout text-danger">{t('The next pages couldn’t load.')}</p>
       ) : (
         <ul className="flex flex-col gap-1 text-callout">
           {exits && (

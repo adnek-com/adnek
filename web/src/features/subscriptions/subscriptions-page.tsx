@@ -5,9 +5,9 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { KpiItem, KpiStrip } from '@/components/ui/kpi-strip'
 import { useSite } from '@/features/report/site-context'
 import { SiteToolbar } from '@/features/report/site-toolbar'
+import { useComparability } from '@/features/report/use-comparability'
 import { SetupTrackingLink } from '@/features/settings/setup-tracking-link'
-import { type Comparability, computeDelta, includesToday } from '@/lib/compare'
-import { ymd } from '@/lib/dates'
+import { computeDelta, includesToday } from '@/lib/compare'
 import { formatCount, formatDayRange, formatMoney, formatPercent, MISSING } from '@/lib/format'
 import { t, tr } from '@/lib/i18n'
 import {
@@ -28,11 +28,8 @@ export function SubscriptionsPage() {
   const money = (v: number | undefined, context: 'kpi' | 'table' = 'table') =>
     formatMoney(v, currency, context)
   const comparisonLabel = comparison ? formatDayRange(comparison.from, comparison.to) : ''
-  const comparability: Comparability | undefined = comparison && {
-    previousFrom: comparison.from,
-    previousTo: comparison.to,
-    firstEventDay: site.first_event_at ? ymd(new Date(site.first_event_at), timezone) : undefined,
-  }
+  // Coverage by the site's visits: these figures ignore the filter chips.
+  const comparability = useComparability(['visits'], [])
   const delta = (
     current: number | undefined,
     previous: number | undefined,

@@ -130,6 +130,13 @@ func parseGoalMetric(id string) (goalID int64, kind string, ok bool) {
 	return n, kind, true
 }
 
+// GoalMetricKind returns the catalog metric a per-goal metric id stands for (goal:<id>:conversions is conversions);
+// ok is false for any other id.
+func GoalMetricKind(id string) (kind string, ok bool) {
+	_, kind, ok = parseGoalMetric(id)
+	return kind, ok
+}
+
 // resolveGoalMetric returns the metric for a goal metric id, using the goals of the queried sites.
 // ok is false if id is not a goal metric; err (ErrInvalidQuery) for an unknown or foreign goal. scope: see goalCondition.
 func (c *Catalog) resolveGoalMetric(id string, siteIDs []uint32, goals []sites.Goal, scope string, scopeArgs []any) (m Metric, ok bool, err error) {

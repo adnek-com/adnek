@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -54,6 +55,7 @@ type PublicDashboard struct {
 	Comparison  *sites.Range          `json:"comparison" doc:"null when comparison is off."`
 	Filter      string                `json:"filter" doc:"The frozen filter (Matomo segment syntax); empty = none."`
 	Widgets     []sites.Widget        `json:"widgets" nullable:"false"`
+	Metrics     []semantic.Metric     `json:"metrics" nullable:"false" doc:"Catalog entries of the metrics the widgets use (goal metrics: their base metric)."`
 	Data        map[string]WidgetData `json:"data" nullable:"false" doc:"Widget id to its data (text widgets have none)."`
 	GeneratedAt time.Time             `json:"generated_at"`
 }
@@ -236,7 +238,8 @@ func (pd *publicDashboards) build(ctx context.Context, hash string, now time.Tim
 	run := widgetRun{scope: semantic.Scope{OrgID: s.OrgID, SiteIDs: shown}, site: s, period: cur, previous: prev, filters: filters,
 		engine: o.PublicEngine}
 	body := &PublicDashboard{Name: d.Name, SiteName: s.Name, Timezone: tz, Currency: s.Currency, PeriodKey: sh.Period,
-		Period: cur, Comparison: prev, Filter: sh.Filter, Widgets: d.Widgets, Data: map[string]WidgetData{}, GeneratedAt: now}
+		Period: cur, Comparison: prev, Filter: sh.Filter, Widgets: d.Widgets, Metrics: widgetMetrics(o.Catalog, d.Widgets),
+		Data: map[string]WidgetData{}, GeneratedAt: now}
 	complete := true
 	for _, w := range d.Widgets {
 		if w.Type == sites.WidgetText {
@@ -278,6 +281,21 @@ func (h *handlers) publishable(ctx context.Context, p authz.Principal, s sites.S
 		ids[i] = m.ID
 	}
 	return ids, nil
+}
+
+// widgetMetrics lists the catalog entries the widgets show (goal:<id>:<kind> by its kind): the anonymous page has no
+// catalog, and names, units and good directions come from it.
+func widgetMetrics(c *semantic.Catalog, ws []sites.Widget) []semantic.Metric {
+	used := map[string]bool{}
+	for _, w := range ws {
+		for _, id := range w.Metrics {
+			if kind, ok := semantic.GoalMetricKind(id); ok {
+				id = kind
+			}
+			used[id] = true
+		}
+	}
+	return slices.DeleteFunc(c.Metrics(), func(m semantic.Metric) bool { return !used[m.ID] })
 }
 
 func validShareToken(t string) bool {
