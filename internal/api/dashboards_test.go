@@ -459,3 +459,15 @@ func TestDashboardShareRechecks(t *testing.T) {
 		t.Errorf("link of a removed creator = %d, want 404", r.Code)
 	}
 }
+
+// An item whose site belongs to another org is a 404 even for a reader of that site (visibleOwned, shared by
+// dashboards, segments, saved reports and annotations).
+func TestOwnedItemOfForeignSite(t *testing.T) {
+	store := &fakeDashboards{}
+	api := humatest.Wrap(t, Register(http.NewServeMux(), Options{Sites: testSites, Auth: segmentUsers(), Version: "test", Dashboards: store}))
+	d, _ := store.CreateDashboard(t.Context(), sites.Dashboard{OrgID: 1, SiteID: new(uint32(2)), Name: "B", Visibility: sites.SegmentOrg,
+		Owner: sites.Owner{UserID: 1}})
+	if r := api.Get(fmt.Sprintf("/api/v1/dashboards/%d", d.ID), bearer("eve")); r.Code != http.StatusNotFound {
+		t.Errorf("org 1 dashboard on org 2's site, read by org 2 = %d, want 404", r.Code)
+	}
+}

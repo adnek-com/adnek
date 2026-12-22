@@ -612,25 +612,20 @@ func (h *handlers) checkOwned(ctx context.Context, p authz.Principal, visibility
 
 func reportView(p authz.Principal, r sites.CustomReport, s sites.Site) CustomReport {
 	mine := r.OwnedBy(SegmentOwner(p))
-	editable := mine && r.Visibility == sites.SegmentPrivate
-	if r.Visibility == sites.SegmentOrg {
-		editable = authz.Decide(p, authz.DashboardsWrite, siteResource(s)).Allowed()
-	}
-	return CustomReport{CustomReport: r, Mine: mine, Editable: editable}
+	return CustomReport{CustomReport: r, Mine: mine, Editable: ownedEditable(p, mine, r.Visibility, authz.DashboardsWrite, siteResource(s))}
 }
 
 func annotationView(p authz.Principal, a sites.Annotation, s sites.Site) Annotation {
 	mine := a.OwnedBy(SegmentOwner(p))
-	editable := mine && a.Visibility == sites.SegmentPrivate
-	if a.Visibility == sites.SegmentOrg { // on a group, a member's note is checked on the member
-		editable = authz.Decide(p, authz.AnnotationsWrite, authz.Site(s.OrgID, a.SiteID, s.VisitorLogEnabled)).Allowed()
-	}
-	return Annotation{Annotation: a, Mine: mine, Editable: editable}
+	// On a group, a member's note is checked on the member.
+	r := authz.Site(s.OrgID, a.SiteID, s.VisitorLogEnabled)
+	return Annotation{Annotation: a, Mine: mine, Editable: ownedEditable(p, mine, a.Visibility, authz.AnnotationsWrite, r)}
 }
 
-// visibleItem authorizes reading an item of siteID with visibility and owner: other users' private items, unknown
-// sites and sites the caller cannot read are the same 404 (a 403 would confirm the item exists).
-func (h *handlers) visibleItem(ctx context.Context, what string, orgID, siteID uint32, visibility string, owner sites.Owner) (authz.Principal, sites.Site, error) {
+// visibleOwned authorizes reading an owned item (dashboard, segment, saved report, annotation) of orgID on siteID
+// (nil: every site of the org): other users' private items, unknown sites, sites of another org and sites the
+// caller cannot read are the same 404 (a 403 would confirm the item exists). Every owned item type goes through it.
+func (h *handlers) visibleOwned(ctx context.Context, what string, orgID uint32, siteID *uint32, visibility string, owner sites.Owner) (authz.Principal, sites.Site, error) {
 	p, err := principal(ctx)
 	if err != nil {
 		return p, sites.Site{}, err
@@ -639,16 +634,21 @@ func (h *handlers) visibleItem(ctx context.Context, what string, orgID, siteID u
 	if visibility == sites.SegmentPrivate && !(sites.CustomReport{Owner: owner}).OwnedBy(SegmentOwner(p)) {
 		return p, sites.Site{}, notFound
 	}
-	list, err := h.o.Sites.SitesByIDs(ctx, []uint32{siteID})
-	if err != nil {
-		slog.ErrorContext(ctx, "load site", "err", err)
-		return p, sites.Site{}, huma.Error500InternalServerError("could not check site access")
+	var s sites.Site
+	perm, r := authz.OrgRead, authz.Org(orgID)
+	if siteID != nil {
+		list, err := h.o.Sites.SitesByIDs(ctx, []uint32{*siteID})
+		if err != nil {
+			slog.ErrorContext(ctx, "load site", "err", err)
+			return p, s, huma.Error500InternalServerError("could not check site access")
+		}
+		if len(list) == 0 || list[0].OrgID != orgID {
+			return p, s, notFound
+		}
+		s = list[0]
+		perm, r = authz.StatsRead, siteResource(s)
 	}
-	if len(list) == 0 || list[0].OrgID != orgID {
-		return p, sites.Site{}, notFound
-	}
-	s := list[0]
-	switch d := authz.Decide(p, authz.StatsRead, siteResource(s)); d.Outcome {
+	switch d := authz.Decide(p, perm, r); d.Outcome {
 	case authz.Allow:
 	case authz.NotFound, authz.Forbidden:
 		return p, s, notFound
@@ -657,6 +657,25 @@ func (h *handlers) visibleItem(ctx context.Context, what string, orgID, siteID u
 	}
 	h.touchOrg(ctx, p, orgID)
 	return p, s, nil
+}
+
+// ownedEditable reports whether p may change an owned item: its own private item, or a shared one with perm on r
+// (an all-sites item, r on the org, never with a credential restricted to some sites).
+func ownedEditable(p authz.Principal, mine bool, visibility string, perm authz.Permission, r authz.Resource) bool {
+	if visibility != sites.SegmentOrg {
+		return mine && visibility == sites.SegmentPrivate
+	}
+	return authz.Decide(p, perm, r).Allowed() && (r.SiteID != 0 || p.Cred.SiteIDs == nil)
+}
+
+// requireOwnedShared authorizes perm on r to change a shared item (or its visibility). restricted is the refusal for
+// an all-sites item and a credential restricted to some sites.
+func (h *handlers) requireOwnedShared(ctx context.Context, p authz.Principal, perm authz.Permission, r authz.Resource, restricted string) error {
+	if r.SiteID == 0 && p.Cred.SiteIDs != nil {
+		return problem(http.StatusForbidden, authz.ReasonRole, restricted)
+	}
+	_, err := h.require(ctx, perm, r)
+	return err
 }
 
 // editableReport loads a saved report the caller may change (shared ones need dashboards:write: 403).
@@ -671,7 +690,7 @@ func (h *handlers) editableReport(ctx context.Context, id int64) (authz.Principa
 		}
 		return authz.Principal{}, r, sites.Site{}, reportError(ctx, err)
 	}
-	p, s, err := h.visibleItem(ctx, "report", r.OrgID, r.SiteID, r.Visibility, r.Owner)
+	p, s, err := h.visibleOwned(ctx, "report", r.OrgID, &r.SiteID, r.Visibility, r.Owner)
 	if err == nil && r.Visibility == sites.SegmentOrg {
 		_, err = h.require(ctx, authz.DashboardsWrite, siteResource(s))
 	}
@@ -690,7 +709,7 @@ func (h *handlers) editableAnnotation(ctx context.Context, id int64) (authz.Prin
 		}
 		return authz.Principal{}, a, sites.Site{}, reportError(ctx, err)
 	}
-	p, s, err := h.visibleItem(ctx, "annotation", a.OrgID, a.SiteID, a.Visibility, a.Owner)
+	p, s, err := h.visibleOwned(ctx, "annotation", a.OrgID, &a.SiteID, a.Visibility, a.Owner)
 	if err == nil && a.Visibility == sites.SegmentOrg {
 		_, err = h.require(ctx, authz.AnnotationsWrite, siteResource(s))
 	}

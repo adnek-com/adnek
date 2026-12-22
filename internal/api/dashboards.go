@@ -571,23 +571,13 @@ func dashboardResource(d sites.Dashboard, s sites.Site) authz.Resource {
 
 func dashboardView(p authz.Principal, d sites.Dashboard, s sites.Site) Dashboard {
 	mine := d.OwnedBy(SegmentOwner(p))
-	editable := mine && d.Visibility == sites.SegmentPrivate
-	if d.Visibility == sites.SegmentOrg {
-		r := dashboardResource(d, s)
-		editable = authz.Decide(p, authz.DashboardsWrite, r).Allowed() && (r.SiteID != 0 || p.Cred.SiteIDs == nil)
-	}
-	return Dashboard{Dashboard: d, Mine: mine, Editable: editable}
+	return Dashboard{Dashboard: d, Mine: mine, Editable: ownedEditable(p, mine, d.Visibility, authz.DashboardsWrite, dashboardResource(d, s))}
 }
 
 // requireSharedDashboard authorizes dashboards:write for a shared dashboard (or a visibility change). All-sites
 // dashboards need it on the org, so credentials restricted to some sites cannot change them.
 func (h *handlers) requireSharedDashboard(ctx context.Context, p authz.Principal, d sites.Dashboard, s sites.Site) error {
-	r := dashboardResource(d, s)
-	if r.SiteID == 0 && p.Cred.SiteIDs != nil {
-		return problem(http.StatusForbidden, authz.ReasonRole, "a credential restricted to some sites cannot change all-sites shared dashboards")
-	}
-	_, err := h.require(ctx, authz.DashboardsWrite, r)
-	return err
+	return h.requireOwnedShared(ctx, p, authz.DashboardsWrite, dashboardResource(d, s), "a credential restricted to some sites cannot change all-sites shared dashboards")
 }
 
 // visibleDashboard loads a dashboard the caller may see. Unknown dashboards, other orgs' dashboards, other users'
@@ -608,34 +598,8 @@ func (h *handlers) visibleDashboard(ctx context.Context, id int64) (authz.Princi
 		}
 		return p, d, sites.Site{}, dashboardError(ctx, err)
 	}
-	if d.Visibility == sites.SegmentPrivate && !d.OwnedBy(SegmentOwner(p)) {
-		return p, d, sites.Site{}, notFound
-	}
-	var s sites.Site
-	var dec authz.Decision
-	if d.SiteID == nil {
-		dec = authz.Decide(p, authz.OrgRead, authz.Org(d.OrgID))
-	} else {
-		list, err := h.o.Sites.SitesByIDs(ctx, []uint32{*d.SiteID})
-		if err != nil {
-			slog.ErrorContext(ctx, "load site", "err", err)
-			return p, d, s, huma.Error500InternalServerError("could not check site access")
-		}
-		if len(list) == 0 {
-			return p, d, s, notFound
-		}
-		s = list[0]
-		dec = authz.Decide(p, authz.StatsRead, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled))
-	}
-	switch dec.Outcome {
-	case authz.Allow:
-	case authz.NotFound, authz.Forbidden: // a 403 here would confirm the dashboard exists
-		return p, d, s, notFound
-	default:
-		return p, d, s, decisionError(dec)
-	}
-	h.touchOrg(ctx, p, d.OrgID)
-	return p, d, s, nil
+	p, s, err := h.visibleOwned(ctx, "dashboard", d.OrgID, d.SiteID, d.Visibility, d.Owner)
+	return p, d, s, err
 }
 
 // editableDashboard is visibleDashboard plus dashboards:write for shared dashboards (403 when visible but not allowed).

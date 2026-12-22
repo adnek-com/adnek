@@ -229,23 +229,13 @@ func segmentResource(seg sites.Segment, s sites.Site) authz.Resource {
 
 func (h *handlers) segmentView(p authz.Principal, seg sites.Segment, s sites.Site) Segment {
 	mine := seg.OwnedBy(SegmentOwner(p))
-	editable := mine && seg.Visibility == sites.SegmentPrivate
-	if seg.Visibility == sites.SegmentOrg {
-		r := segmentResource(seg, s)
-		editable = authz.Decide(p, authz.SegmentsWrite, r).Allowed() && (r.SiteID != 0 || p.Cred.SiteIDs == nil)
-	}
-	return Segment{Segment: seg, Mine: mine, Editable: editable}
+	return Segment{Segment: seg, Mine: mine, Editable: ownedEditable(p, mine, seg.Visibility, authz.SegmentsWrite, segmentResource(seg, s))}
 }
 
 // requireShared authorizes segments:write for a shared segment (or a visibility change). All-sites segments
 // need it on the org, so credentials restricted to some sites cannot change them.
 func (h *handlers) requireShared(ctx context.Context, p authz.Principal, seg sites.Segment, s sites.Site) error {
-	r := segmentResource(seg, s)
-	if r.SiteID == 0 && p.Cred.SiteIDs != nil {
-		return problem(http.StatusForbidden, authz.ReasonRole, "a credential restricted to some sites cannot change all-sites shared segments")
-	}
-	_, err := h.require(ctx, authz.SegmentsWrite, r)
-	return err
+	return h.requireOwnedShared(ctx, p, authz.SegmentsWrite, segmentResource(seg, s), "a credential restricted to some sites cannot change all-sites shared segments")
 }
 
 // editableSegment loads a segment the caller may change. Unknown segments, other orgs' segments, other users'
@@ -267,31 +257,9 @@ func (h *handlers) editableSegment(ctx context.Context, id int64) (authz.Princip
 		}
 		return p, seg, sites.Site{}, segmentError(ctx, err)
 	}
-	if seg.Visibility == sites.SegmentPrivate && !seg.OwnedBy(SegmentOwner(p)) {
-		return p, seg, sites.Site{}, notFound
-	}
-	var s sites.Site
-	var d authz.Decision
-	if seg.SiteID == nil {
-		d = authz.Decide(p, authz.OrgRead, authz.Org(seg.OrgID))
-	} else {
-		list, err := h.o.Sites.SitesByIDs(ctx, []uint32{*seg.SiteID})
-		if err != nil {
-			slog.ErrorContext(ctx, "load site", "err", err)
-			return p, seg, s, huma.Error500InternalServerError("could not check site access")
-		}
-		if len(list) == 0 {
-			return p, seg, s, notFound
-		}
-		s = list[0]
-		d = authz.Decide(p, authz.StatsRead, authz.Site(s.OrgID, s.ID, s.VisitorLogEnabled))
-	}
-	switch d.Outcome {
-	case authz.Allow:
-	case authz.NotFound, authz.Forbidden: // a 403 here would confirm the segment exists
-		return p, seg, s, notFound
-	default:
-		return p, seg, s, decisionError(d)
+	p, s, err := h.visibleOwned(ctx, "segment", seg.OrgID, seg.SiteID, seg.Visibility, seg.Owner)
+	if err != nil {
+		return p, seg, s, err
 	}
 	if seg.Visibility == sites.SegmentOrg {
 		if err := h.requireShared(ctx, p, seg, s); err != nil {
