@@ -80,6 +80,8 @@ form. That takes about a second, at most a few seconds on a phone; the difficult
 capped. No third-party CAPTCHA is involved. A successful sign-in resets the count.
 
 - Passkeys, single sign-on and API tokens (CLI, REST, MCP) are not affected.
+- It also works when adnek is served over plain http (without HTTPS the browser lacks its built-in SHA-256, so the work
+  takes a few times longer). Passkeys need HTTPS, so serve adnek over HTTPS in production anyway.
 - API clients that sign in with a password solve the same challenge: send the string as `pow` with the repeated request
   ([API](api.md)).
 - With several api replicas, set `ADNEK_SECRET_KEY` (challenges are signed with a key derived from it; without it each
