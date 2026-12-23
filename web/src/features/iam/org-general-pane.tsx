@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { AlertCircle } from 'lucide-react'
 import { useId, useState } from 'react'
@@ -18,31 +18,18 @@ import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/toast'
-import { api, unwrap, unwrapEmpty, useSites } from '@/lib/api/client'
-import { invalidateSite, keys } from '@/lib/api/keys'
+import { api, unwrap, useSites } from '@/lib/api/client'
+import { keys } from '@/lib/api/keys'
 import { kindLabel } from '@/lib/features'
 import { formatDate } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { errorText, holds, type MeOrg, roleLabel, setCurrentOrg, useCurrentOrg, useMe } from './api'
 import { MAX_ORG_NAME, orgNameError } from './create-org-dialog'
-import { withReauth } from './reauth'
+import { useDeleteOrg, usePurgeSite, useRenameOrg, useRestoreSite } from './mutations'
 
 // Organization › General (settings.md §7, T2): the name as an edit-in-place group, the danger zone
 // (owner: delete with typed confirmation and step-up), and the aside "About this organization".
-
-const renameOrg = (org: number, name: string) =>
-  unwrap(api.PATCH('/api/v1/orgs/{org_id}', { params: { path: { org_id: org } }, body: { name } }))
-
-const deleteOrg = (org: number, confirmName: string) =>
-  withReauth(() =>
-    unwrapEmpty(
-      api.DELETE('/api/v1/orgs/{org_id}', {
-        params: { path: { org_id: org } },
-        body: { confirm_name: confirmName },
-      }),
-    ),
-  )
 
 const useTrash = (org: number) =>
   useQuery({
@@ -51,24 +38,6 @@ const useTrash = (org: number) =>
       unwrap(api.GET('/api/v1/orgs/{org_id}/trash', { params: { path: { org_id: org } } })),
     select: (d) => d.sites,
   })
-
-const restoreSite = (org: number, id: number) =>
-  unwrapEmpty(
-    api.POST('/api/v1/orgs/{org_id}/trash/{id}/restore', {
-      params: { path: { org_id: org, id } },
-    }),
-  )
-
-// Delete permanently (from the trash): Sensitive on the server, so a sign-in older than 10 minutes asks again.
-const deleteSite = (id: number, confirmName: string) =>
-  withReauth(() =>
-    unwrapEmpty(
-      api.DELETE('/api/v1/sites/{id}', {
-        params: { path: { id } },
-        body: { confirm_name: confirmName },
-      }),
-    ),
-  )
 
 type TrashedSite = { id: number; name: string; domain: string }
 
@@ -86,17 +55,12 @@ export function OrgGeneralPane() {
 }
 
 function OrgEditor({ org }: { org: MeOrg }) {
-  const qc = useQueryClient()
   const canManage = holds(org.permissions, 'org:manage')
   const canDelete = holds(org.permissions, 'org:delete')
   const [name, setName] = useState(org.name)
-  const save = useMutation({
-    mutationFn: (n: string) => renameOrg(org.id, n),
-    onSuccess: (o) => {
-      setName(o.name)
-      void qc.invalidateQueries({ queryKey: keys.me() })
-      toast({ title: t('Changes saved'), tone: 'success' })
-    },
+  const save = useRenameOrg(org.id, (o) => {
+    setName(o.name)
+    toast({ title: t('Changes saved'), tone: 'success' })
   })
   const error = orgNameError(name)
   const edited = name !== org.name
@@ -174,17 +138,11 @@ function AboutOrg({ org }: { org: MeOrg }) {
 
 /** Deleted websites and apps (owners and admins, sites:delete); only shown when there are any. */
 function Trash({ org }: { org: MeOrg }) {
-  const qc = useQueryClient()
   const trash = useTrash(org.id)
   const [purging, setPurging] = useState<TrashedSite>()
-  const restore = useMutation({
-    mutationFn: (s: { id: number; name: string }) => restoreSite(org.id, s.id),
-    onSuccess: (_, s) => {
-      toast({ title: t('{name} restored', { name: s.name }), tone: 'success' })
-      void qc.invalidateQueries({ queryKey: keys.org(org.id, 'trash') })
-      invalidateSite(qc)
-    },
-    onError: (e) => toast({ title: errorText(e), tone: 'error' }),
+  const restore = useRestoreSite(org.id, {
+    done: (s) => toast({ title: t('{name} restored', { name: s.name }), tone: 'success' }),
+    failed: (e) => toast({ title: errorText(e), tone: 'error' }),
   })
   if (!trash.data?.length) return null
   return (
@@ -239,18 +197,13 @@ function DeleteForGoodDialog({
   site: TrashedSite
   onClose: () => void
 }) {
-  const qc = useQueryClient()
-  const remove = useMutation({
-    mutationFn: (typed: string) => deleteSite(site.id, typed),
-    onSuccess: () => {
-      toast({
-        title: t('{name} deleted permanently', { name: site.name }),
-        description: t('Its data is being removed.'),
-        tone: 'success',
-      })
-      void qc.invalidateQueries({ queryKey: keys.org(org.id, 'trash') })
-      onClose()
-    },
+  const remove = usePurgeSite(org.id, site.id, () => {
+    toast({
+      title: t('{name} deleted permanently', { name: site.name }),
+      description: t('Its data is being removed.'),
+      tone: 'success',
+    })
+    onClose()
   })
   return (
     <ConfirmDialog
@@ -287,23 +240,17 @@ function Danger({ org }: { org: MeOrg }) {
 }
 
 function DeleteOrgDialog({ org, onClose }: { org: MeOrg; onClose: () => void }) {
-  const qc = useQueryClient()
   const navigate = useNavigate()
   const me = useMe()
-  const remove = useMutation({
-    mutationFn: (typed: string) => deleteOrg(org.id, typed),
-    onSuccess: () => {
-      const next = me.data?.orgs.find((o) => o.id !== org.id)
-      if (next) setCurrentOrg(next.id)
-      toast({
-        title: t('{name} deleted', { name: org.name }),
-        description: t('The data of its websites and apps is being removed.'),
-        tone: 'success',
-      })
-      void qc.invalidateQueries({ queryKey: keys.me() })
-      void qc.invalidateQueries({ queryKey: keys.sites() })
-      navigate({ to: '/' })
-    },
+  const remove = useDeleteOrg(org.id, () => {
+    const next = me.data?.orgs.find((o) => o.id !== org.id)
+    if (next) setCurrentOrg(next.id)
+    toast({
+      title: t('{name} deleted', { name: org.name }),
+      description: t('The data of its websites and apps is being removed.'),
+      tone: 'success',
+    })
+    navigate({ to: '/' })
   })
   return (
     <ConfirmDialog

@@ -1,4 +1,3 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { Banner } from '@/components/ui/banner'
@@ -13,10 +12,9 @@ import {
 } from '@/components/ui/dialog'
 import { Field, Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/toast'
-import { api, unwrap } from '@/lib/api/client'
-import { keys } from '@/lib/api/keys'
 import { t } from '@/lib/i18n'
 import { errorText, setCurrentOrg } from './api'
+import { useCreateOrg } from './mutations'
 
 // Its own module: the account menu (in the shell) opens it, the org-general pane is a lazy chunk.
 
@@ -25,23 +23,16 @@ export const MAX_ORG_NAME = 200
 export const orgNameError = (name: string) =>
   name.trim() ? undefined : t('Enter a name for the organization.')
 
-const createOrg = (name: string) => unwrap(api.POST('/api/v1/orgs', { body: { name } }))
-
 /** "Create organization…" (account menu): name it, become its owner, switch to it. */
 export function CreateOrgDialog({ onClose }: { onClose: () => void }) {
-  const qc = useQueryClient()
   const navigate = useNavigate()
   const [name, setName] = useState('')
   const [tried, setTried] = useState(false)
-  const create = useMutation({
-    mutationFn: () => createOrg(name.trim()),
-    onSuccess: async (o) => {
-      await qc.invalidateQueries({ queryKey: keys.me() })
-      setCurrentOrg(o.id)
-      toast({ title: t('{name} created', { name: o.name }), tone: 'success' })
-      onClose()
-      navigate({ to: '/settings/$pane', params: { pane: 'org-general' } })
-    },
+  const create = useCreateOrg((o) => {
+    setCurrentOrg(o.id)
+    toast({ title: t('{name} created', { name: o.name }), tone: 'success' })
+    onClose()
+    navigate({ to: '/settings/$pane', params: { pane: 'org-general' } })
   })
   const error = tried ? orgNameError(name) : undefined
   useEffect(() => create.reset, [create.reset])
@@ -53,7 +44,7 @@ export function CreateOrgDialog({ onClose }: { onClose: () => void }) {
           onSubmit={(e) => {
             e.preventDefault()
             setTried(true)
-            if (!orgNameError(name) && !create.isPending) create.mutate()
+            if (!orgNameError(name) && !create.isPending) create.mutate(name.trim())
           }}
           className="flex flex-col gap-4"
         >

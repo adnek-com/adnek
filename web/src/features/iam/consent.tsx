@@ -9,14 +9,9 @@ import { CheckRow } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { ApiError, useSites } from '@/lib/api/client'
 import { lower, t, tr } from '@/lib/i18n'
-import {
-  type ConsentDetails,
-  decideConsent,
-  errorText,
-  getConsentDetails,
-  PERMISSION_LABELS,
-} from './api'
+import { type ConsentDetails, errorText, getConsentDetails, PERMISSION_LABELS } from './api'
 import { AuthLayout } from './auth-layout'
+import { useDecideConsent } from './mutations'
 import { toolsetLabels } from './tokens'
 
 const SCOPE_TEXT: Record<string, { label: string; description: string }> = {
@@ -104,6 +99,8 @@ export function ConsentForm({ query, d }: { query: string; d: ConsentDetails }) 
   const [error, setError] = useState<string>()
   const orgSites = (sites.data ?? []).filter((s) => s.org_id === orgId)
   const c = d.client
+
+  const decideConsent = useDecideConsent()
 
   async function decide(approve: boolean) {
     if (approve && chosen.length === 0) {

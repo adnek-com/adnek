@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { Check, X } from 'lucide-react'
 import { type FormEvent, useId, useRef, useState } from 'react'
 import { ShowOnce } from '@/components/settings/show-once'
@@ -18,10 +17,10 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { SwitchRow } from '@/components/ui/switch'
 import { siteCaption } from '@/features/sites/group'
 import { useSites } from '@/lib/api/client'
-import { keys } from '@/lib/api/keys'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-import { createInvitation, errorText, type MeOrg, type OrgRole, useRoles } from './api'
+import { type MeOrg, type OrgRole, useRoles } from './api'
+import { useCreateInvitations } from './mutations'
 import { VISITOR_DATA_ROLES } from './org-common'
 import { RoleSelect } from './role-picker'
 
@@ -71,7 +70,7 @@ export function InviteDialog({
   onClose: (sent: number, firstId?: number) => void
   onCloseAutoFocus?: (e: Event) => void
 }) {
-  const qc = useQueryClient()
+  const createInvitations = useCreateInvitations()
   const roles = useRoles()
   const sites = useSites()
   const orgSites = (sites.data ?? []).filter((s) => s.org_id === org.id && !s.all)
@@ -117,28 +116,22 @@ export function InviteDialog({
     }
     if (sitesError) return
     setBusy(true)
-    const out: InviteResult[] = []
-    for (const email of list) {
-      try {
-        const res = await createInvitation(org.id, {
-          email,
-          role: (limit ? 'member' : role) as OrgRole,
-          visitor_data: !limit && VISITOR_DATA_ROLES.includes(role) ? visitorData : undefined,
-          site_grants: limit
-            ? siteIds.map((s) => ({
-                site_id: s,
-                role: SITE_GRANT_ROLE[role] ?? 'viewer',
-                visitor_data: role !== 'admin' && visitorData,
-              }))
-            : undefined,
-        })
-        out.push({ email, id: res.invitation.id, url: res.invite_url })
-      } catch (err) {
-        out.push({ email, error: errorText(err) })
-      }
-    }
+    const out = await createInvitations({
+      org: org.id,
+      invites: list.map((email) => ({
+        email,
+        role: (limit ? 'member' : role) as OrgRole,
+        visitor_data: !limit && VISITOR_DATA_ROLES.includes(role) ? visitorData : undefined,
+        site_grants: limit
+          ? siteIds.map((s) => ({
+              site_id: s,
+              role: SITE_GRANT_ROLE[role] ?? 'viewer',
+              visitor_data: role !== 'admin' && visitorData,
+            }))
+          : undefined,
+      })),
+    })
     setBusy(false)
-    await qc.invalidateQueries({ queryKey: keys.org(org.id, 'invitations') })
     setResults(out)
   }
 

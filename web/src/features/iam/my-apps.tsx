@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { CollectionPage, FormPage, NoAccess, SkeletonRows } from '@/components/settings/page'
 import { useRowFocus } from '@/components/settings/row-focus'
@@ -7,9 +6,9 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { EmptyState } from '@/components/ui/empty-state'
 import { RelTime } from '@/components/ui/rel-time'
-import { keys } from '@/lib/api/keys'
 import { t } from '@/lib/i18n'
-import { errorText, type Me, type OAuthGrant, revokeMyOAuthGrant, useMyOAuthGrants } from './api'
+import { errorText, type Me, type OAuthGrant, useMyOAuthGrants } from './api'
+import { useRevokeMyOAuthGrant } from './mutations'
 import { scopeSummary } from './tokens'
 import {
   Expiry,
@@ -45,10 +44,10 @@ export function AppsPane() {
 const access = (g: OAuthGrant) => (/\/mcp\/?$/.test(g.resource) ? 'MCP' : 'REST API')
 
 function Apps({ me }: { me: Me }) {
-  const qc = useQueryClient()
   const grants = useMyOAuthGrants()
   const siteText = useSiteText()
   const rows = useRowFocus()
+  const revokeMyOAuthGrant = useRevokeMyOAuthGrant(rows.gone)
   const sort = useSort('app')
   const [target, setTarget] = useState<OAuthGrant>()
   const multiOrg = me.orgs.length > 1
@@ -172,8 +171,6 @@ function Apps({ me }: { me: Me }) {
         onConfirm={async () => {
           if (!target) return
           await revokeMyOAuthGrant(target.id)
-          rows.gone()
-          await qc.invalidateQueries({ queryKey: keys.me('oauth-grants') })
         }}
       />
     </CollectionPage>

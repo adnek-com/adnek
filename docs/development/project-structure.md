@@ -248,7 +248,9 @@ its batch, then stores and NATS close.
    (semantic query) or a typed `api.GET/POST` call from `src/lib/api/client.ts`, resolved with `unwrap`
    (or `unwrapEmpty` for 204): both hand 401, `sso_required` and `reauth_required` to the app-wide handler,
    so imperative calls behave like queries. Shared cache keys come from `src/lib/api/keys.ts` (`keys.me()`,
-   `keys.sites()`, `keys.site(id)`, `keys.query(body)`; `invalidateSite` refreshes list and detail). A route
+   `keys.sites()`, `keys.org(id, …)`, `keys.site(id)`, `keys.query(body)`; `invalidateSite` refreshes list and
+   detail). Writes are `useMutation` hooks next to the feature's API calls (`<x>-api.ts`, `iam/mutations.ts`)
+   that invalidate what they changed, so components never do. A route
    that needs shared data first warms it in a `loader` with `context.queryClient` (see `_app.sites.$siteId.tsx`),
    so hover preloading fetches data too.
 3. Reuse `src/components/ui`; add shadcn components with `pnpm dlx shadcn add <name>`.

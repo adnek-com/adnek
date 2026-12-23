@@ -528,6 +528,17 @@ describe('design rules in the source', { timeout: 30_000 }, () => {
     expect(bad).toEqual([])
   })
 
+  // Org-scoped caches are invalidated by prefix; a hand-written ['org', id, …] drifts from the key
+  // the query uses. Build them with keys.org() (lib/api/keys).
+  it('writes no org query key by hand', () => {
+    const bad = sources().filter(
+      (p) =>
+        !/lib[\\/]api[\\/]keys\.ts$/.test(p) &&
+        /\[\s*['"`]org['"`]\s*[,\]]/.test(readFileSync(p, 'utf8')),
+    )
+    expect(bad).toEqual([])
+  })
+
   // The shell loads with every page: anything it reaches through static imports, directly or via an
   // *-api.ts or hook, pulls a page module (and ECharts) into the first load. Nav items live in their
   // own *-nav-item files; pages load lazily through their routes (WEBB-1).

@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { UserPlus } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { CollectionPage, TwoStep } from '@/components/settings/page'
@@ -31,7 +30,6 @@ import { toast } from '@/components/ui/toast'
 import { Tooltip } from '@/components/ui/tooltip'
 import { siteCaption } from '@/features/sites/group'
 import { useSites } from '@/lib/api/client'
-import { keys } from '@/lib/api/keys'
 import { t } from '@/lib/i18n'
 import { useMediaQuery } from '@/lib/media'
 import { canSupervise } from './agent-wizard'
@@ -44,22 +42,24 @@ import {
   type MeOrg,
   ORG_ROLES,
   type OrgRole,
-  removeMember,
-  removeSiteGrant,
-  resendInvitation,
-  revokeInvitation,
   roleLabel,
   SITE_ROLES,
   type SiteGrant,
-  setSiteGrant,
-  updateMember,
-  updateServiceAccount,
   useInvitations,
   useMembers,
   useRoles,
   useServiceAccounts,
 } from './api'
 import { InviteDialog } from './invite-dialog'
+import {
+  type SiteAccessChange,
+  useRemoveMember,
+  useResendInvitation,
+  useRevokeInvitation,
+  useSaveSiteAccess,
+  useSetMemberDisabled,
+  useSetMemberRole,
+} from './mutations'
 import {
   article,
   DAY,
@@ -89,7 +89,6 @@ const isStatus = (s?: string): s is Status => s === 'all' || s === 'active' || s
 
 export function MembersPane() {
   const { org, perms, me, session } = useOrg()
-  const qc = useQueryClient()
   const canRead = holds(perms, 'members:read')
   const canManage = holds(perms, 'members:manage')
   const members = useMembers(canRead ? org?.id : undefined)
@@ -114,6 +113,15 @@ export function MembersPane() {
     if (a !== 'invite') return
     focus.clear()
     setDialog({ kind: 'invite' })
+  })
+
+  const setMemberRole = useSetMemberRole()
+  const setMemberDisabled = useSetMemberDisabled()
+  const resendInvitation = useResendInvitation()
+  const revokeInvitation = useRevokeInvitation(() => {
+    if (dialog?.kind !== 'revoke') return
+    focus.gone()
+    setLive(t('Invitation for {email} revoked', { email: dialog.inv.email }))
   })
 
   if (me && (!org || !canRead)) return <NoOrgAccess pane={t('Members')} session={session} />
@@ -164,21 +172,9 @@ export function MembersPane() {
     if (!org) return
     const who = m.name || m.email
     const prev = m.role
-    const key = keys.org(org.id, 'members')
-    const patch = (r: string) =>
-      qc.setQueryData<{ members: Member[] }>(
-        key,
-        (d) =>
-          d && {
-            ...d,
-            members: d.members.map((x) => (x.user_id === m.user_id ? { ...x, role: r } : x)),
-          },
-      )
-    patch(role)
     try {
-      await updateMember(org.id, m.user_id, { role: role as OrgRole })
+      await setMemberRole({ org: org.id, user: m.user_id, role: role as OrgRole, prev })
     } catch (e) {
-      patch(prev)
       setLive(t('Couldn’t change the role of {who}.', { who }))
       toast({
         title: t('Couldn’t change the role of {who}', { who }),
@@ -187,7 +183,6 @@ export function MembersPane() {
       })
       return
     }
-    void qc.invalidateQueries({ queryKey: key })
     const label = roleLabel(role)
     const msg = undo
       ? t('{who} is {article} {label} again', { who, article: article(label), label })
@@ -208,7 +203,7 @@ export function MembersPane() {
     if (!org) return
     const who = m.name || m.email
     try {
-      await updateMember(org.id, m.user_id, { disabled })
+      await setMemberDisabled(org.id, m.user_id, disabled)
     } catch (e) {
       setLive(
         disabled ? t('Couldn’t disable {who}.', { who }) : t('Couldn’t enable {who}.', { who }),
@@ -222,7 +217,6 @@ export function MembersPane() {
       })
       return
     }
-    void qc.invalidateQueries({ queryKey: keys.org(org.id, 'members') })
     const msg = disabled
       ? t('{who} is disabled', { who })
       : undo
@@ -255,7 +249,6 @@ export function MembersPane() {
     focus.focus(`i-${inv.id}`)
     try {
       const res = await resendInvitation(org.id, inv, delivery)
-      await qc.invalidateQueries({ queryKey: keys.org(org.id, 'invitations') })
       if (res.invite_url) setDialog({ kind: 'link', inv, url: res.invite_url })
       else {
         const msg = t('Invitation sent again to {email}', { email: inv.email })
@@ -576,9 +569,6 @@ export function MembersPane() {
           confirm={t('Revoke invitation')}
           onConfirm={async () => {
             await revokeInvitation(org.id, dialog.inv.id)
-            focus.gone()
-            setLive(t('Invitation for {email} revoked', { email: dialog.inv.email }))
-            await qc.invalidateQueries({ queryKey: keys.org(org.id, 'invitations') })
           }}
         />
       )}
@@ -633,7 +623,7 @@ function SiteAccessDialog({
   onClose: () => void
   onCloseAutoFocus: (e: Event) => void
 }) {
-  const qc = useQueryClient()
+  const saveSiteAccess = useSaveSiteAccess()
   const sites = useSites()
   // All websites and apps is no grant target: it is readable exactly when every member is.
   const orgSites = (sites.data ?? []).filter((s) => s.org_id === org.id && !s.all)
@@ -658,19 +648,19 @@ function SiteAccessDialog({
     setBusy(true)
     setError(undefined)
     try {
-      if (orgVisitorData && visitorData !== member.visitor_data)
-        await updateMember(org.id, member.user_id, { visitor_data: visitorData })
+      const change: SiteAccessChange = { removed: [], set: [] }
+      if (orgVisitorData && visitorData !== member.visitor_data) change.visitorData = visitorData
       for (const s of orgSites) {
         const before = initial.get(s.id)
         const after = grants.get(s.id)
-        if (!after && before) await removeSiteGrant(org.id, member.user_id, s.id)
+        if (!after && before) change.removed.push(s.id)
         else if (
           after &&
           (after.role !== before?.role || !!after.visitor_data !== !!before?.visitor_data)
         )
-          await setSiteGrant(org.id, member.user_id, s.id, after.role, !!after.visitor_data)
+          change.set.push({ ...after, site_id: s.id })
       }
-      await qc.invalidateQueries({ queryKey: keys.org(org.id, 'members') })
+      await saveSiteAccess(org.id, member.user_id, change)
       toast({ title: t('Access of {who} saved', { who }), tone: 'success' })
       onClose()
     } catch (e) {
@@ -785,7 +775,6 @@ function RemoveMemberDialog({
   onClose: () => void
   onCloseAutoFocus: (e: Event) => void
 }) {
-  const qc = useQueryClient()
   const canSa = holds(org.permissions, 'service_accounts:manage')
   const sas = useServiceAccounts(org.id, canSa)
   const theirs = (sas.data ?? []).filter((s) => s.created_by === member.user_id && !s.disabled)
@@ -807,6 +796,31 @@ function RemoveMemberDialog({
   const who = member.name || member.email
   const owners = members.filter((m) => m.role === 'owner').length
   const lastOwner = member.role === 'owner' && owners <= 1
+  const to = members.find((m) => String(m.user_id) === successor)
+  const removeMember = useRemoveMember(self, (res) => {
+    const parts = [
+      res.tokens_revoked && t('{count} tokens revoked', { count: res.tokens_revoked }),
+      res.invitations_revoked &&
+        t('{count} invitations revoked', { count: res.invitations_revoked }),
+      res.service_accounts.length &&
+        (res.service_accounts_action === 'reassigned'
+          ? t('{count} service accounts reassigned', { count: res.service_accounts.length })
+          : t('{count} service accounts disabled', { count: res.service_accounts.length })),
+      to &&
+        supervised.length &&
+        t('{count} agents handed to {name}', {
+          count: supervised.length,
+          name: to.name || to.email,
+        }),
+      res.unsupervised_agents.length &&
+        t('{count} agents suspended – no supervisor', {
+          count: res.unsupervised_agents.length,
+        }),
+    ].filter(Boolean)
+    const title = self ? t('You left {name}', { name: org.name }) : t('{who} was removed', { who })
+    onRemoved(title)
+    toast({ title, description: parts.join(', ') || undefined, tone: 'success' })
+  })
   return (
     <ConfirmDialog
       open
@@ -828,41 +842,13 @@ function RemoveMemberDialog({
           : undefined
       }
       onConfirm={async () => {
-        const to = members.find((m) => String(m.user_id) === successor)
-        if (to)
-          for (const a of supervised)
-            await updateServiceAccount(org.id, a.id, { supervisor_user_id: to.user_id })
-        const res = await removeMember(
+        await removeMember(
           org.id,
           member.user_id,
+          supervised.map((a) => a.id),
+          to?.user_id,
           heir === 'disable' ? undefined : Number(heir),
         )
-        const parts = [
-          res.tokens_revoked && t('{count} tokens revoked', { count: res.tokens_revoked }),
-          res.invitations_revoked &&
-            t('{count} invitations revoked', { count: res.invitations_revoked }),
-          res.service_accounts.length &&
-            (res.service_accounts_action === 'reassigned'
-              ? t('{count} service accounts reassigned', { count: res.service_accounts.length })
-              : t('{count} service accounts disabled', { count: res.service_accounts.length })),
-          to &&
-            supervised.length &&
-            t('{count} agents handed to {name}', {
-              count: supervised.length,
-              name: to.name || to.email,
-            }),
-          res.unsupervised_agents.length &&
-            t('{count} agents suspended – no supervisor', {
-              count: res.unsupervised_agents.length,
-            }),
-        ].filter(Boolean)
-        const title = self
-          ? t('You left {name}', { name: org.name })
-          : t('{who} was removed', { who })
-        onRemoved(title)
-        toast({ title, description: parts.join(', ') || undefined, tone: 'success' })
-        await qc.invalidateQueries({ queryKey: keys.org(org.id) })
-        if (self) await qc.invalidateQueries({ queryKey: keys.me() })
       }}
     >
       {theirs.length > 0 && (

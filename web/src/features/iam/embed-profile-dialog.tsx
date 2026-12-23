@@ -13,13 +13,8 @@ import { CheckRow, Field, Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useSites } from '@/lib/api/client'
 import { t } from '@/lib/i18n'
-import {
-  createEmbedProfile,
-  type EmbedProfile,
-  errorText,
-  type MeOrg,
-  updateEmbedProfile,
-} from './api'
+import { type EmbedProfile, errorText, type MeOrg } from './api'
+import { useCreateEmbedProfile, useUpdateEmbedProfile } from './mutations'
 import { ReauthGate } from './reauth-dialog'
 
 // Embed profiles (MCP concept §6.6): what the short-lived embed tokens an app's backend mints may read. Every query
@@ -100,6 +95,8 @@ export function EmbedProfileDialog({
   const toggle = <T,>(list: T[], v: T, on: boolean) =>
     on ? [...list, v] : list.filter((x) => x !== v)
 
+  const createEmbedProfile = useCreateEmbedProfile()
+  const updateEmbedProfile = useUpdateEmbedProfile({ wait: false })
   async function save(e: FormEvent) {
     e.preventDefault()
     setTried(true)

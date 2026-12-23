@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { Building2, KeyRound } from 'lucide-react'
 import type * as React from 'react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
@@ -14,9 +13,9 @@ import {
 } from '@/components/ui/dialog'
 import { Field, Input } from '@/components/ui/input'
 import { ApiError } from '@/lib/api/client'
-import { keys } from '@/lib/api/keys'
 import { t } from '@/lib/i18n'
 import { errorText, reauthWithPasskey, reauthWithPassword, useMe } from './api'
+import { useReauth } from './mutations'
 import { registerReauth } from './reauth'
 import { startSSO } from './sso-start'
 import { isPasskeyCancel, passkeysSupported } from './webauthn'
@@ -111,7 +110,7 @@ export function ReauthHost() {
  * Renders header, body and footer for the surrounding dialog or sheet. Esc goes back (cancels).
  */
 export function ReauthStep({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
-  const qc = useQueryClient()
+  const reauth = useReauth()
   const user = useMe().data?.user
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
@@ -124,8 +123,7 @@ export function ReauthStep({ onDone, onCancel }: { onDone: () => void; onCancel:
     setBusy(kind)
     setError(undefined)
     try {
-      await fn()
-      await qc.invalidateQueries({ queryKey: keys.me(), exact: true })
+      await reauth(fn)
       onDone()
     } catch (e) {
       if (isPasskeyCancel(e)) setError(t('The passkey prompt was closed. Try again.'))
