@@ -359,8 +359,11 @@ function AuditLog({ instance = false }: { instance?: boolean }) {
   const orgVerify = useAuditVerify(org?.id, can && !instance)
   const instVerify = useInstanceAuditVerify(scopeOrg, can && instance)
   const rows = q.data?.pages.flatMap((p) => p.events) ?? []
+  const verify = instance ? instVerify : orgVerify
   const [openId, setOpenId] = useState<number>()
-  const open = rows.find((r) => r.id === openId)
+  // The event a chain break names opens even when it is not on a loaded page.
+  const broken = verify.data?.break?.event
+  const open = rows.find((r) => r.id === openId) ?? (broken?.id === openId ? broken : undefined)
   // Instance view: no org's member list applies, so targets show their kind and id.
   const { target, site } = useTargetLabel(instance ? undefined : org?.id, perms)
 
@@ -543,13 +546,15 @@ function AuditLog({ instance = false }: { instance?: boolean }) {
       footnote={
         <>
           <Integrity
-            q={instance ? instVerify : orgVerify}
-            orgName={(id) =>
-              id
-                ? (orgs.data?.find((o) => o.id === id)?.name ?? `#${id}`)
-                : t('Instance-level events')
+            q={verify}
+            label={
+              instance
+                ? scopeOrg
+                  ? (orgs.data?.find((o) => o.id === scopeOrg)?.name ?? `#${scopeOrg}`)
+                  : t('Instance-level events')
+                : undefined
             }
-            instance={instance}
+            onOpen={setOpenId}
           />
           {t(
             'IP addresses are shortened to their network after 30 days. Export CSV uses the same filters (up to 10,000 events).',
@@ -620,46 +625,78 @@ function AuditLog({ instance = false }: { instance?: boolean }) {
   )
 }
 
-const breakText = (reason: NonNullable<AuditVerify['break']>['reason'], seq: string) =>
-  ({
-    altered: t('Integrity check failed: event {seq} was changed after it was recorded.', { seq }),
-    unlinked: t('Integrity check failed: event {seq} does not follow the event before it.', {
-      seq,
-    }),
-    missing: t('Integrity check failed: events before event {seq} were deleted.', { seq }),
-    truncated: t('Integrity check failed: the newest events from event {seq} on were deleted.', {
-      seq,
-    }),
-  })[reason]
+type ChainBreak = NonNullable<AuditVerify['break']>
 
-/** One line above the footnote: the hash-chain check (silent while it runs). */
+/** The break in words: by the event's time when it still exists, else by its position in the chain. */
+const breakText = (b: ChainBreak) => {
+  const when = b.occurred_at ? absolute(b.occurred_at) : undefined
+  const seq = formatCount(b.seq)
+  switch (b.reason) {
+    case 'altered':
+      return when
+        ? t('Integrity check failed: the event of {when} was changed after it was recorded.', {
+            when,
+          })
+        : t(
+            'Integrity check failed: the event at chain position {seq} was changed after it was recorded.',
+            { seq },
+          )
+    case 'unlinked':
+      return when
+        ? t('Integrity check failed: the event of {when} does not follow the event before it.', {
+            when,
+          })
+        : t(
+            'Integrity check failed: the event at chain position {seq} does not follow the event before it.',
+            { seq },
+          )
+    case 'missing':
+      return when
+        ? t('Integrity check failed: events before the event of {when} were deleted.', { when })
+        : t('Integrity check failed: events before chain position {seq} were deleted.', { seq })
+    default:
+      return t(
+        'Integrity check failed: the newest events from chain position {seq} on were deleted.',
+        { seq },
+      )
+  }
+}
+
+/** One line above the footnote: the hash-chain check (silent while it runs). label names the chain (instance view). */
 function Integrity({
   q,
-  orgName,
-  instance,
+  label,
+  onOpen,
 }: {
   q: { data?: AuditVerify; isError: boolean }
-  orgName: (id: number | undefined) => string
-  instance: boolean
+  label?: string
+  onOpen: (id: number) => void
 }) {
   if (q.isError)
     return <span className="block">{t('Couldn’t check the audit log’s integrity.')}</span>
   const v = q.data
   if (!v) return null
+  const prefix = label ? `${label}: ` : ''
   if (v.break) {
-    const text = breakText(v.break.reason, formatCount(v.break.seq))
+    const ev = v.break.event
     return (
-      <span role="status" className="flex items-center gap-1.5 text-danger">
+      <span role="status" className="flex flex-wrap items-center gap-x-1.5 text-danger">
         <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
-        {instance ? `${orgName(v.break.org_id)}: ${text}` : text}
+        {prefix + breakText(v.break)}
+        {ev && (
+          <Button variant="link" onClick={() => onOpen(ev.id)}>
+            {t('Show event {id}', { id: String(ev.id) })}
+          </Button>
+        )}
       </span>
     )
   }
   return (
     <span className="block">
-      {t('Integrity checked: {n} chained events, none changed or deleted.', {
-        n: formatCount(v.events),
-      })}
+      {prefix +
+        t('Integrity checked: {n} chained events, none changed or deleted.', {
+          n: formatCount(v.events),
+        })}
     </span>
   )
 }
@@ -713,6 +750,7 @@ function AuditDetails({
     [t('IP address'), e.ip || '–'],
     [t('Browser'), e.user_agent || '–'],
     ...(e.request_id ? [[t('Request ID'), e.request_id] as [string, string]] : []),
+    [t('Event ID'), String(e.id)],
   ]
   const details = Object.entries(e.details)
   return (

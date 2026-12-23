@@ -73,7 +73,7 @@ function renderPane() {
   qc.setQueryData(['org', 7, 'members'], {
     members: [{ user_id: 5, name: 'Bea', email: 'bea@acme.example' }],
   })
-  qc.setQueryData(['org', 7, 'audit', 'verify'], { ok: true, chains: 1, events: 1200 })
+  qc.setQueryData(['org', 7, 'audit', 'verify'], { ok: true, events: 1200 })
   qc.setQueryData(['org', 7, 'audit', { actor: '', days: 30, failuresOnly: false }], {
     pages: [{ events: EVENTS, next_cursor: 'abc' }],
     pageParams: [''],
@@ -173,7 +173,7 @@ describe('Audit log', () => {
     expect(orgLabel({})).toBe('Instance')
   })
 
-  it('instance view: every org with an Organization column and filter, instance export', () => {
+  it('instance view: every org with an Organization column and filter, instance export', async () => {
     const qc = new QueryClient({
       defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY, retry: false } },
     })
@@ -187,9 +187,14 @@ describe('Audit log', () => {
     qc.setQueryData(['instance', 'orgs'], [{ id: 8, name: 'Beta' }])
     qc.setQueryData(['instance', 'audit', 'verify', undefined], {
       ok: false,
-      chains: 2,
       events: 40,
-      break: { org_id: 8, seq: 12, event_id: 99, reason: 'altered' },
+      break: {
+        seq: 12,
+        event_id: 99,
+        occurred_at: '2026-01-05T08:00:00Z',
+        reason: 'altered',
+        event: { ...EVENTS[1], id: 99, occurred_at: '2026-01-05T08:00:00Z' },
+      },
     })
     qc.setQueryData(
       ['instance', 'audit', undefined, { actor: '', days: 30, failuresOnly: false }],
@@ -211,10 +216,13 @@ describe('Audit log', () => {
     expect(within(table).getByText('Instance')).toBeInTheDocument()
     expect(within(table).getByText('User #5')).toBeInTheDocument() // no org member list in this view
     expect(screen.getByRole('combobox', { name: 'Organization' })).toBeInTheDocument()
-    // A broken hash chain names the org and the event, in words (not colour only).
+    // A broken hash chain names the chain and the event's time, in words (not colour only), and opens the event
+    // even when it is not on a loaded page.
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Beta: Integrity check failed: event 12 was changed after it was recorded.',
+      /^Instance-level events: Integrity check failed: the event of .+2026.+ was changed after it was recorded\./,
     )
     expect(screen.getByRole('button', { name: 'Export CSV' })).toBeEnabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Show event 99' }))
+    expect(within(screen.getByRole('dialog')).getByText('99')).toBeInTheDocument()
   })
 })

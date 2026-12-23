@@ -743,7 +743,7 @@ export const useAuditVerify = (org: number | undefined, enabled = true) =>
 
 // ── Instance-wide audit log (instance admins only) ───────────────────────────
 
-/** The hash-chain check of `org`'s audit log, or of every chain. */
+/** The hash-chain check of `org`'s audit log, or of the instance-level events. */
 export const useInstanceAuditVerify = (org: number | undefined, enabled = true) =>
   useQuery({
     queryKey: ['instance', 'audit', 'verify', org],
