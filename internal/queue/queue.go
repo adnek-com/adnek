@@ -336,9 +336,11 @@ func Consume(ctx context.Context, js jetstream.JetStream, durable string, batchS
 		}
 	}
 	// Handlers and commits outlive ctx by at most finalSettle: on shutdown a running one gets that long to finish.
+	// Read once, so a consumer that is still stopping keeps the value it started with.
+	grace := finalSettle
 	work, stopWork := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopWork()
-	defer context.AfterFunc(ctx, func() { time.AfterFunc(finalSettle, stopWork) })()
+	defer context.AfterFunc(ctx, func() { time.AfterFunc(grace, stopWork) })()
 	var prev *inflight
 	// Stream sequence -> times the suspect failed alone. Counts are per process: with n workers a poison message may
 	// take up to n times as many fetches to reach the dead letters, each costing about 2*log2(suspects) runs.
@@ -498,7 +500,7 @@ func Consume(ctx context.Context, js jetstream.JetStream, durable string, batchS
 		select {
 		case err := <-prev.done:
 			finish(prev, err)
-		case <-time.After(finalSettle):
+		case <-time.After(grace):
 			log.Warn("last batch still committing at shutdown; it will be redelivered", "consumer", durable, "events", len(prev.msgs))
 		}
 	}

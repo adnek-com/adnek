@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -362,9 +363,10 @@ func TestEmailHeaderLineBreaks(t *testing.T) {
 	}
 }
 
-// outbox serves due rows and records finished ones; the rest of the store is unused.
+// outbox serves due rows and records finished ones (sends run in parallel); the rest of the store is unused.
 type outbox struct {
 	Store
+	mu              sync.Mutex
 	due             []Delivery
 	payload         []byte
 	finished, loads int
@@ -373,8 +375,15 @@ type outbox struct {
 func (o *outbox) PendingDeliveries(context.Context, time.Time, int) ([]Delivery, error) {
 	return o.due, nil
 }
-func (o *outbox) FinishDelivery(context.Context, Delivery) error { o.finished++; return nil }
+func (o *outbox) FinishDelivery(context.Context, Delivery) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.finished++
+	return nil
+}
 func (o *outbox) DeliveryPayload(context.Context, uint32, int64) ([]byte, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
 	o.loads++
 	return o.payload, nil
 }
