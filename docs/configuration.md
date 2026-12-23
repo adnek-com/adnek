@@ -106,7 +106,7 @@ reconcile: later changes in the UI stick.
 | `ADNEK_ADMIN_ORG` | `Default` | Name of the organization created with that administrator when no organization exists. |
 | `ADNEK_BOOTSTRAP_SITE_DOMAIN` | – | Domain of the first website. adnek creates it at start while the instance has exactly one organization and that organization has no website or app, also none in the trash. With no organization yet, it creates one named `ADNEK_ADMIN_ORG`. Ignored with more than one organization. Details: [GitOps](install/gitops.md#first-administrator-and-website-without-kubectl-exec). |
 | `ADNEK_BOOTSTRAP_SITE_NAME` | the domain | Display name of that website. |
-| `ADNEK_BOOTSTRAP_SITE_TRACKING_HOST` | – | Its [tracking host](tracking/multi-domain.md), for example `t.example.com`. |
+| `ADNEK_BOOTSTRAP_SITE_TRACKING_HOST` | – | Its [tracking host](tracking/multi-domain.md), for example `t.example.com`. Counts as verified (no DNS TXT record needed). |
 | `ADNEK_BOOTSTRAP_SITE_ALLOWED_HOSTS` | – | Comma list of further hosts whose pages may send events for it (privacy setting "allowed hosts"). |
 | `ADNEK_BOOTSTRAP_SITE_TIMEZONE` | `UTC` | IANA time zone of its reports. |
 | `ADNEK_BOOTSTRAP_SITE_CURRENCY` | `EUR` | ISO 4217 currency of its revenue. |
