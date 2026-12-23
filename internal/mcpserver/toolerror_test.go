@@ -19,7 +19,7 @@ func TestToolError(t *testing.T) {
 		t.Errorf("visitor level: %T %v, want a deniedError", err, err)
 	}
 	for _, err := range []error{fmt.Errorf("%w: bad metric", semantic.ErrInvalidQuery), querylimit.ErrBusy} {
-		if got := toolError(ctx, "funnel", err); got != err || errors.As(got, &d) {
+		if got := toolError(ctx, "funnel", err); !errors.Is(got, err) || errors.As(got, &d) {
 			t.Errorf("%v: %v", err, got)
 		}
 	}

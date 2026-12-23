@@ -16,7 +16,7 @@ func TestCallRecoversPanic(t *testing.T) {
 		t.Fatalf("Call = %v, want the panic as an error", err)
 	}
 	want := errors.New("plain")
-	if err := Call(func() error { return want }); err != want {
+	if err := Call(func() error { return want }); !errors.Is(err, want) {
 		t.Fatalf("Call = %v, want %v", err, want)
 	}
 }
