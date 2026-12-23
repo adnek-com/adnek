@@ -725,7 +725,37 @@ export async function exportAuditCsv(org: number, f: AuditFilters): Promise<Blob
   ) as unknown as Promise<Blob>
 }
 
+export type AuditVerify = S['AuditVerifyOutputBody']
+
+/** The hash-chain check of the org's audit log; reads every chained event, so it is cached for 5 minutes. */
+export const useAuditVerify = (org: number | undefined, enabled = true) =>
+  useQuery({
+    queryKey: keys.org(org, 'audit', 'verify'),
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/orgs/{org_id}/audit-events/verify', {
+          params: { path: { org_id: org as number } },
+        }),
+      ),
+    staleTime: 5 * 60_000,
+    enabled: org !== undefined && enabled,
+  })
+
 // ── Instance-wide audit log (instance admins only) ───────────────────────────
+
+/** The hash-chain check of `org`'s audit log, or of every chain. */
+export const useInstanceAuditVerify = (org: number | undefined, enabled = true) =>
+  useQuery({
+    queryKey: ['instance', 'audit', 'verify', org],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/instance/audit-events/verify', {
+          params: { query: org ? { org_id: org } : {} },
+        }),
+      ),
+    staleTime: 5 * 60_000,
+    enabled,
+  })
 
 /** Every org's events plus instance-level ones; `org` narrows to one org. The API answers 404 to everyone else. */
 export const useInstanceAuditEvents = (org: number | undefined, f: AuditFilters, enabled = true) =>

@@ -1,4 +1,4 @@
-import { Ban, CircleX, Download } from 'lucide-react'
+import { AlertTriangle, Ban, CircleX, Download } from 'lucide-react'
 import { type ReactNode, useId, useState } from 'react'
 import { CollectionPage, FormPage, NoAccess } from '@/components/settings/page'
 import { rowEl } from '@/components/settings/row-focus'
@@ -19,19 +19,23 @@ import { Select } from '@/components/ui/select'
 import { toast } from '@/components/ui/toast'
 import { save } from '@/features/export/export'
 import { useSites } from '@/lib/api/client'
+import { formatCount } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { currentLocale } from '@/lib/locale'
 import { useDebounced } from '@/lib/use-debounced'
 import {
   type AuditEvent,
   type AuditFilters,
+  type AuditVerify,
   errorText,
   exportAuditCsv,
   exportInstanceAuditCsv,
   holds,
   useAuditEvents,
+  useAuditVerify,
   useCurrentOrg,
   useInstanceAuditEvents,
+  useInstanceAuditVerify,
   useInstanceOrgs,
   useMe,
   useMembers,
@@ -352,6 +356,8 @@ function AuditLog({ instance = false }: { instance?: boolean }) {
   const orgQ = useAuditEvents(org?.id, filters, can && !instance)
   const instQ = useInstanceAuditEvents(scopeOrg, filters, can && instance)
   const q = instance ? instQ : orgQ
+  const orgVerify = useAuditVerify(org?.id, can && !instance)
+  const instVerify = useInstanceAuditVerify(scopeOrg, can && instance)
   const rows = q.data?.pages.flatMap((p) => p.events) ?? []
   const [openId, setOpenId] = useState<number>()
   const open = rows.find((r) => r.id === openId)
@@ -534,9 +540,22 @@ function AuditLog({ instance = false }: { instance?: boolean }) {
           </label>
         </div>
       }
-      footnote={t(
-        'IP addresses are shortened to their network after 30 days. Export CSV uses the same filters (up to 10,000 events).',
-      )}
+      footnote={
+        <>
+          <Integrity
+            q={instance ? instVerify : orgVerify}
+            orgName={(id) =>
+              id
+                ? (orgs.data?.find((o) => o.id === id)?.name ?? `#${id}`)
+                : t('Instance-level events')
+            }
+            instance={instance}
+          />
+          {t(
+            'IP addresses are shortened to their network after 30 days. Export CSV uses the same filters (up to 10,000 events).',
+          )}
+        </>
+      }
       sheet={
         open && (
           <Sheet open onOpenChange={(o) => !o && setOpenId(undefined)}>
@@ -598,6 +617,50 @@ function AuditLog({ instance = false }: { instance?: boolean }) {
         </div>
       )}
     </CollectionPage>
+  )
+}
+
+const breakText = (reason: NonNullable<AuditVerify['break']>['reason'], seq: string) =>
+  ({
+    altered: t('Integrity check failed: event {seq} was changed after it was recorded.', { seq }),
+    unlinked: t('Integrity check failed: event {seq} does not follow the event before it.', {
+      seq,
+    }),
+    missing: t('Integrity check failed: events before event {seq} were deleted.', { seq }),
+    truncated: t('Integrity check failed: the newest events from event {seq} on were deleted.', {
+      seq,
+    }),
+  })[reason]
+
+/** One line above the footnote: the hash-chain check (silent while it runs). */
+function Integrity({
+  q,
+  orgName,
+  instance,
+}: {
+  q: { data?: AuditVerify; isError: boolean }
+  orgName: (id: number | undefined) => string
+  instance: boolean
+}) {
+  if (q.isError)
+    return <span className="block">{t('Couldn’t check the audit log’s integrity.')}</span>
+  const v = q.data
+  if (!v) return null
+  if (v.break) {
+    const text = breakText(v.break.reason, formatCount(v.break.seq))
+    return (
+      <span role="status" className="flex items-center gap-1.5 text-danger">
+        <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
+        {instance ? `${orgName(v.break.org_id)}: ${text}` : text}
+      </span>
+    )
+  }
+  return (
+    <span className="block">
+      {t('Integrity checked: {n} chained events, none changed or deleted.', {
+        n: formatCount(v.events),
+      })}
+    </span>
   )
 }
 

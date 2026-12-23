@@ -4773,6 +4773,19 @@ export const de: Catalog = {
     'Trage es in die .env des Servers als {line} ein und committe diese Datei nie.',
   'IP addresses are shortened to their network after 30 days. Export CSV uses the same filters (up to 10,000 events).':
     'IP-Adressen werden nach 30 Tagen auf ihr Netz gekürzt. Der CSV-Export nutzt dieselben Filter (bis zu 10.000 Ereignisse).',
+  'Instance-level events': 'Ereignisse der Instanz',
+  'Integrity check failed: event {seq} was changed after it was recorded.':
+    'Integritätsprüfung fehlgeschlagen: Ereignis {seq} wurde nach dem Aufzeichnen verändert.',
+  'Integrity check failed: event {seq} does not follow the event before it.':
+    'Integritätsprüfung fehlgeschlagen: Ereignis {seq} schließt nicht an das vorherige Ereignis an.',
+  'Integrity check failed: events before event {seq} were deleted.':
+    'Integritätsprüfung fehlgeschlagen: Ereignisse vor Ereignis {seq} wurden gelöscht.',
+  'Integrity check failed: the newest events from event {seq} on were deleted.':
+    'Integritätsprüfung fehlgeschlagen: Die neuesten Ereignisse ab Ereignis {seq} wurden gelöscht.',
+  'Couldn’t check the audit log’s integrity.':
+    'Die Integrität des Audit-Logs konnte nicht geprüft werden.',
+  'Integrity checked: {n} chained events, none changed or deleted.':
+    'Integrität geprüft: {n} verkettete Ereignisse, keines verändert oder gelöscht.',
   'A token never has more access than your role. Removing you from an organization revokes your tokens there.':
     'Ein Token hat nie mehr Zugriff als deine Rolle. Wirst du aus einer Organisation entfernt, werden deine Tokens dort widerrufen.',
   'Adds funnels, Web Vitals and errors. User IDs need consent.':

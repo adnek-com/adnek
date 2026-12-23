@@ -73,6 +73,7 @@ function renderPane() {
   qc.setQueryData(['org', 7, 'members'], {
     members: [{ user_id: 5, name: 'Bea', email: 'bea@acme.example' }],
   })
+  qc.setQueryData(['org', 7, 'audit', 'verify'], { ok: true, chains: 1, events: 1200 })
   qc.setQueryData(['org', 7, 'audit', { actor: '', days: 30, failuresOnly: false }], {
     pages: [{ events: EVENTS, next_cursor: 'abc' }],
     pageParams: [''],
@@ -129,6 +130,9 @@ describe('Audit log', () => {
     expect(within(table).getByText('Denied').className).not.toBe(success.className)
     expect(within(table).getByText('Service account · Service token')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Load more' })).toBeInTheDocument()
+    expect(
+      screen.getByText('Integrity checked: 1,200 chained events, none changed or deleted.'),
+    ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Export CSV' })).toBeEnabled()
 
     await userEvent.click(within(table).getByText('Changed a member’s role'))
@@ -181,6 +185,12 @@ describe('Audit log', () => {
     })
     qc.setQueryData(['sites'], { sites: [] })
     qc.setQueryData(['instance', 'orgs'], [{ id: 8, name: 'Beta' }])
+    qc.setQueryData(['instance', 'audit', 'verify', undefined], {
+      ok: false,
+      chains: 2,
+      events: 40,
+      break: { org_id: 8, seq: 12, event_id: 99, reason: 'altered' },
+    })
     qc.setQueryData(
       ['instance', 'audit', undefined, { actor: '', days: 30, failuresOnly: false }],
       {
@@ -201,6 +211,10 @@ describe('Audit log', () => {
     expect(within(table).getByText('Instance')).toBeInTheDocument()
     expect(within(table).getByText('User #5')).toBeInTheDocument() // no org member list in this view
     expect(screen.getByRole('combobox', { name: 'Organization' })).toBeInTheDocument()
+    // A broken hash chain names the org and the event, in words (not colour only).
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Beta: Integrity check failed: event 12 was changed after it was recorded.',
+    )
     expect(screen.getByRole('button', { name: 'Export CSV' })).toBeEnabled()
   })
 })
