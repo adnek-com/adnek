@@ -6,8 +6,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"reflect"
 	"slices"
 	"time"
@@ -17,6 +19,7 @@ import (
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/export"
+	"github.com/adnek-com/adnek/internal/mail"
 	"github.com/adnek-com/adnek/internal/semantic"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -164,7 +167,7 @@ func registerExport(api huma.API, h *handlers) {
 		Description: "The bucket the worker writes the daily raw data export to (without the secret access key) and the latest " +
 			"status per website or app. Owners and admins.",
 	}, manage, false), func(ctx context.Context, in *OrgInput) (*DataExportOutput, error) {
-		if err := h.exportOp(ctx, in.OrgID); err != nil {
+		if _, err := h.exportOp(ctx, in.OrgID); err != nil {
 			return nil, err
 		}
 		d, runs, err := h.o.Export.Get(ctx, in.OrgID)
@@ -183,12 +186,20 @@ func registerExport(api huma.API, h *handlers) {
 		Description: "Creates or replaces the S3-compatible bucket of the daily export: per website or app and UTC day " +
 			"<prefix>/site=<id>/date=YYYY-MM-DD/events.ndjson.gz and visits.ndjson.gz, from the day before setup on. The " +
 			"secret access key is stored encrypted (needs ADNEK_SECRET_KEY) and never returned. Owners and admins, in a browser " +
-			"session with a recent sign-in (it sends every website's raw data off the instance).",
+			"session with a recent sign-in (it sends every website's raw data off the instance). With SMTP, every owner is emailed.",
 	}, manage, true), func(ctx context.Context, in *DataExportInput) (*DataExportOutput, error) {
-		if err := h.exportOp(ctx, in.OrgID, authz.Sensitive); err != nil {
+		p, err := h.exportOp(ctx, in.OrgID, authz.Sensitive)
+		if err != nil {
 			return nil, err
 		}
 		b := in.Body
+		verbEN, verbDE := "changed", "geändert"
+		switch _, _, err := h.o.Export.Get(ctx, in.OrgID); {
+		case errors.Is(err, export.ErrNotConfigured):
+			verbEN, verbDE = "set up", "eingerichtet"
+		case err != nil:
+			return nil, dataExportError(ctx, err)
+		}
 		d, err := h.o.Export.Save(ctx, in.OrgID, export.Input{Enabled: b.Enabled, Endpoint: b.Endpoint, Bucket: b.Bucket,
 			Prefix: b.Prefix, Region: b.Region, AccessKeyID: b.AccessKeyID, Secret: b.Secret, VisitorIDs: b.VisitorIDs})
 		if err != nil {
@@ -196,7 +207,9 @@ func registerExport(api huma.API, h *handlers) {
 		}
 		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "data_export.saved", TargetType: "data_export", Details: map[string]any{
 			"enabled": d.Enabled, "endpoint": d.Endpoint, "bucket": d.Bucket, "prefix": d.Prefix, "region": d.Region,
-			"access_key_id": d.AccessKeyID, "secret_changed": b.Secret != "", "visitor_ids": d.VisitorIDs}})
+			"access_key_id": d.AccessKeyID, "secret_changed": b.Secret != "", "visitor_ids": d.VisitorIDs,
+			"owners_emailed": mail.Enabled(h.o.Mail)}})
+		h.notifyExportChange(ctx, p, in.OrgID, d, verbEN, verbDE)
 		_, runs, err := h.o.Export.Get(ctx, in.OrgID)
 		if err != nil {
 			return nil, dataExportError(ctx, err)
@@ -207,29 +220,61 @@ func registerExport(api huma.API, h *handlers) {
 	huma.Register(api, op(huma.Operation{
 		OperationID: "deleteDataExport", Method: http.MethodDelete, Path: "/api/v1/orgs/{org_id}/data-export", DefaultStatus: http.StatusNoContent,
 		Summary: "Remove the organization's data export", Tags: tags,
-		Description: "Stops the daily export and forgets the bucket and its key; files already written stay in the bucket. Owners and admins, in a browser session with a recent sign-in.",
+		Description: "Stops the daily export and forgets the bucket and its key; files already written stay in the bucket. Owners and admins, in a browser session with a recent sign-in. With SMTP, every owner is emailed.",
 	}, manage, true), func(ctx context.Context, in *OrgInput) (*struct{}, error) {
-		if err := h.exportOp(ctx, in.OrgID, authz.Sensitive); err != nil {
+		p, err := h.exportOp(ctx, in.OrgID, authz.Sensitive)
+		if err != nil {
 			return nil, err
+		}
+		d, _, err := h.o.Export.Get(ctx, in.OrgID) // the bucket named in the notice
+		if err != nil {
+			return nil, dataExportError(ctx, err)
 		}
 		if err := h.o.Export.Delete(ctx, in.OrgID); err != nil {
 			return nil, dataExportError(ctx, err)
 		}
-		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "data_export.deleted", TargetType: "data_export"})
+		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "data_export.deleted", TargetType: "data_export",
+			Details: map[string]any{"endpoint": d.Endpoint, "bucket": d.Bucket, "owners_emailed": mail.Enabled(h.o.Mail)}})
+		h.notifyExportChange(ctx, p, in.OrgID, d, "removed", "entfernt")
 		return nil, nil
 	})
 }
 
 // exportOp authorizes org:manage on the org (changes: Sensitive, as they send raw data off the instance) and checks
 // that the data export is wired.
-func (h *handlers) exportOp(ctx context.Context, orgID uint32, flags ...authz.Flag) error {
-	if _, err := h.require(ctx, authz.OrgManage, authz.Org(orgID), flags...); err != nil {
-		return err
+func (h *handlers) exportOp(ctx context.Context, orgID uint32, flags ...authz.Flag) (authz.Principal, error) {
+	p, err := h.require(ctx, authz.OrgManage, authz.Org(orgID), flags...)
+	if err != nil {
+		return p, err
 	}
 	if h.o.Export == nil {
-		return huma.Error503ServiceUnavailable("data export is not available")
+		return p, huma.Error503ServiceUnavailable("data export is not available")
 	}
-	return nil
+	return p, nil
+}
+
+// notifyExportChange tells every owner who set up, changed or removed the export bucket, and when. It names the
+// endpoint host and bucket, never the keys. Without SMTP the audit event is the notice.
+func (h *handlers) notifyExportChange(ctx context.Context, p authz.Principal, orgID uint32, d export.Destination, verbEN, verbDE string) {
+	if !mail.Enabled(h.o.Mail) {
+		return
+	}
+	who := fmt.Sprintf("user %d", p.UserID)
+	if u, err := h.o.IAM.User(ctx, p.UserID); err == nil {
+		who = u.Email
+	}
+	org := h.orgName(ctx, orgID)
+	host := d.Endpoint
+	if u, err := url.Parse(d.Endpoint); err == nil {
+		host = u.Host
+	}
+	at := time.Now().UTC()
+	h.notifyOwners(ctx, orgID, mail.Notice{
+		EN: fmt.Sprintf("%s %s the raw data export of the adnek organisation %s on %s.\nBucket: %s at %s", who, verbEN, org,
+			at.Format("2 Jan 2006 15:04 MST"), d.Bucket, host),
+		DE: fmt.Sprintf("%s hat den Rohdatenexport der adnek-Organisation %s am %s %s.\nBucket: %s auf %s", who, org,
+			at.Format("2.1.2006 15:04 MST"), verbDE, d.Bucket, host),
+	})
 }
 
 func dataExportError(ctx context.Context, err error) error {
