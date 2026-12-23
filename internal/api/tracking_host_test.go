@@ -161,6 +161,45 @@ func TestVerifyTrackingHost(t *testing.T) {
 	}
 }
 
+// Verify is rate-limited per org (each call is a DNS query for a name the caller chose); a claim that is already
+// verified flags a still pending site without a lookup; a freed host (no claim) reads as pending, not as an error.
+func TestVerifyTrackingHostLimits(t *testing.T) {
+	lookups := 0
+	api, store := newTrackingAPI(t, &HostProbe{LookupTXT: func(_ context.Context, name string) ([]string, error) {
+		lookups++
+		return nil, &net.DNSError{Err: "no such host", Name: name, IsNotFound: true}
+	}})
+	api.Patch("/api/v1/sites/1", bearer("admin1"), map[string]any{"tracking_host": "t.example.org"})
+	for i := range verifyPerMinute {
+		if resp := api.Post("/api/v1/sites/1/tracking-host/verify", bearer("admin1")); resp.Code != 422 {
+			t.Fatalf("lookup %d = %d: %s", i, resp.Code, resp.Body)
+		}
+	}
+	resp := api.Post("/api/v1/sites/1/tracking-host/verify", bearer("admin1"))
+	if resp.Code != 429 || resp.Header().Get("Retry-After") == "" || lookups != verifyPerMinute {
+		t.Errorf("over the limit = %d (Retry-After %q, %d lookups)", resp.Code, resp.Header().Get("Retry-After"), lookups)
+	}
+
+	store.mu.Lock()
+	store.verified = map[string]uint32{"t.example.org": 1} // claim verified, site 1 still pending (the race of 00138)
+	store.mu.Unlock()
+	if resp := api.Post("/api/v1/sites/1/tracking-host/verify", bearer("admin1")); resp.Code != 200 || !store.m[1].TrackingHostVerified || lookups != verifyPerMinute {
+		t.Errorf("verified claim = %d, site %+v, %d lookups: %s", resp.Code, store.m[1], lookups, resp.Body)
+	}
+
+	store.mu.Lock()
+	store.noClaim = true
+	s := store.m[1]
+	s.TrackingHostVerified = false
+	store.m[1] = s
+	store.mu.Unlock()
+	var got TrackingSetup
+	resp = api.Get("/api/v1/sites/1/tracking-host", bearer("analyst1"))
+	if err := json.Unmarshal(resp.Body.Bytes(), &got); err != nil || resp.Code != 200 || got.TrackingHostVerified || got.RecordName != "" {
+		t.Errorf("freed host = %d %+v: %s", resp.Code, got, resp.Body)
+	}
+}
+
 // The check against a local TLS server standing in for https://example.com (the httptest certificate's name).
 func TestCheckTrackingHost(t *testing.T) {
 	instance, hits := "0123456789abcdef", 0

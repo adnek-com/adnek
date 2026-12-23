@@ -3223,7 +3223,7 @@ export interface paths {
         put?: never;
         /**
          * Verify a site's tracking host by its DNS TXT record
-         * @description Looks up the TXT record record_name of getTrackingSetup (DNS only, 5 s) and, when it has the value record_value, verifies the host for the organization: from then on it serves adnek.js and receives events, and the snippet uses it. Pending hosts are also re-checked in the background for 7 days. 422 while the record is not found or without a tracking host, 409 when another organization verified the host first. Returns the tracking host setup.
+         * @description Looks up the TXT record record_name of getTrackingSetup (DNS only, 5 s) and, when it has the value record_value, verifies the host for the organization: from then on it serves adnek.js and receives events, and the snippet uses it. Pending hosts are also re-checked in the background for 7 days. 422 while the record is not found or without a tracking host, 409 when another organization verified the host first, 429 after 10 lookups per organization and minute (see Retry-After). Returns the tracking host setup.
          */
         post: operations["verifyTrackingHost"];
         delete?: never;

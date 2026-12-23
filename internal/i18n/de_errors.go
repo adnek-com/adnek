@@ -451,6 +451,7 @@ var deErrors = map[string]string{ //nolint:gosec // G101 false positive: German 
 	"the site has no tracking host":                                                                               "Die Website hat keinen Tracking-Host",
 	"tracking host verification is not available":                                                                 "Die Prüfung des Tracking-Hosts ist nicht verfügbar",
 	"could not load the tracking host claim":                                                                      "Der Anspruch auf den Tracking-Host konnte nicht geladen werden",
+	"the tracking host has no verification record; save the tracking host again":                                  "Für den Tracking-Host gibt es keinen Bestätigungseintrag; speichere den Tracking-Host erneut",
 	"could not store the verification":                                                                            "Die Bestätigung konnte nicht gespeichert werden",
 	"this tracking host is verified by another organization; ask the administrator of this adnek instance if it is yours":        "Dieser Tracking-Host ist von einer anderen Organisation bestätigt; wende dich an die Administration dieser adnek-Instanz, falls er dir gehört",
 	"the sites use different currencies (%s): query revenue per site (dimension site, without totals) or one currency at a time": "Die Websites nutzen verschiedene Währungen (%s): Umsatz pro Website abfragen (Dimension site, ohne Summen) oder je Währung einzeln",

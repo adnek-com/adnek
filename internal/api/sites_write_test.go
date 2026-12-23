@@ -28,6 +28,7 @@ type memSites struct {
 	trash map[uint32]sites.Site
 	// verified are the tracking host claims proven by DNS TXT, by host: the org that verified it (HostProofStore).
 	verified map[string]uint32
+	noClaim  bool // TrackingHostClaim answers sites.ErrNoHostClaim (an operator freed the host)
 }
 
 func newMemSites(list ...sites.Site) *memSites {
@@ -81,6 +82,9 @@ func (f *memSites) put(orgID uint32, s sites.Site) (sites.Site, error) {
 func (f *memSites) TrackingHostClaim(_ context.Context, orgID uint32, host string) (sites.HostClaim, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.noClaim {
+		return sites.HostClaim{}, sites.ErrNoHostClaim
+	}
 	return sites.HostClaim{OrgID: orgID, Host: host, Token: fmt.Sprintf("tok-%d", orgID), Verified: f.verified[host] == orgID}, nil
 }
 

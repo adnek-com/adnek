@@ -84,6 +84,7 @@ type HostProbe struct {
 const (
 	checkDNSTimeout  = 3 * time.Second
 	checkHTTPTimeout = 5 * time.Second
+	verifyPerMinute  = 10 // TXT lookups of verifyTrackingHost per org and minute (the background job has its own budget)
 )
 
 func registerTrackingHost(api huma.API, h *handlers) {
@@ -106,7 +107,8 @@ func registerTrackingHost(api huma.API, h *handlers) {
 		Description: "Looks up the TXT record record_name of getTrackingSetup (DNS only, 5 s) and, when it has the value " +
 			"record_value, verifies the host for the organization: from then on it serves adnek.js and receives events, " +
 			"and the snippet uses it. Pending hosts are also re-checked in the background for 7 days. 422 while the " +
-			"record is not found or without a tracking host, 409 when another organization verified the host first. " +
+			"record is not found or without a tracking host, 409 when another organization verified the host first, " +
+			"429 after " + fmt.Sprint(verifyPerMinute) + " lookups per organization and minute (see Retry-After). " +
 			"Returns the tracking host setup.",
 	}, string(authz.SitesManage), false), func(ctx context.Context, in *SiteInput) (*TrackingSetupOutput, error) {
 		_, s, err := h.site(ctx, authz.SitesManage, in.ID)
@@ -124,15 +126,25 @@ func registerTrackingHost(api huma.API, h *handlers) {
 		}
 		tctx := authz.WithTenant(ctx, s.OrgID)
 		c, err := h.o.HostProofs.TrackingHostClaim(tctx, s.OrgID, s.TrackingHost)
-		if err != nil {
+		switch {
+		case errors.Is(err, sites.ErrNoHostClaim):
+			return nil, huma.Error422UnprocessableEntity("the tracking host has no verification record; save the tracking host again")
+		case err != nil:
 			slog.ErrorContext(ctx, "tracking host claim", "err", err)
 			return nil, huma.Error500InternalServerError("could not load the tracking host claim")
 		}
-		var lookup sites.LookupTXT
-		if h.o.HostProbe != nil {
-			lookup = h.o.HostProbe.LookupTXT
+		// A verified claim with a site still pending (saved while the claim was verified) is flagged without a lookup.
+		ok := c.Verified
+		if !ok {
+			if retry, allowed := h.hostProofs.Take(fmt.Sprint(s.OrgID), verifyPerMinute, time.Now()); !allowed {
+				return nil, rateLimited(retry)
+			}
+			var lookup sites.LookupTXT
+			if h.o.HostProbe != nil {
+				lookup = h.o.HostProbe.LookupTXT
+			}
+			ok, _ = sites.ProveHost(ctx, lookup, c) // a failed lookup reads as not found yet
 		}
-		ok, _ := sites.ProveHost(ctx, lookup, c) // a failed lookup reads as not found yet
 		err = h.o.HostProofs.RecordHostProof(tctx, s.OrgID, s.TrackingHost, ok)
 		ev := audit.Event{OrgID: s.OrgID, SiteID: s.ID, Action: "site.tracking_host_verified", TargetType: "site",
 			TargetID: fmt.Sprint(s.ID), Details: map[string]any{"tracking_host": s.TrackingHost}}
@@ -341,11 +353,15 @@ func (h *handlers) trackingSetup(ctx context.Context, s sites.Site) (*TrackingSe
 		SnippetKind: sites.SnippetKind(s), CSP: "script-src " + origin + "; connect-src " + origin}
 	if s.TrackingHost != "" && h.o.HostProofs != nil {
 		c, err := h.o.HostProofs.TrackingHostClaim(authz.WithTenant(ctx, s.OrgID), s.OrgID, s.TrackingHost)
-		if err != nil {
+		switch {
+		case errors.Is(err, sites.ErrNoHostClaim): // freed by an operator: pending, without a record until it is saved again
+			out.TrackingHostVerified = false
+		case err != nil:
 			slog.ErrorContext(ctx, "tracking host claim", "err", err)
 			return nil, huma.Error500InternalServerError("could not load the tracking host claim")
+		default:
+			out.RecordName, out.RecordValue = sites.ChallengeRecord(c)
 		}
-		out.RecordName, out.RecordValue = sites.ChallengeRecord(c)
 	}
 	return &TrackingSetupOutput{Body: out}, nil
 }

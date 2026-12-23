@@ -270,6 +270,7 @@ type handlers struct {
 	forgotEmail *iam.Limiter // reset and verification emails per address: 3 / hour
 	forgotIP    *iam.Limiter // ... per client IP: 20 / hour
 	resends     *iam.Limiter // invitation resends per invitation: 3 / hour (and they count as invitations)
+	hostProofs  *iam.Limiter // DNS lookups of verifyTrackingHost per org: verifyPerMinute / minute
 	self        http.Handler // the mux the API is registered on: approved MCP changes are dispatched into it (dispatch.go)
 }
 
@@ -311,6 +312,7 @@ func Register(mux *http.ServeMux, o Options) huma.API {
 		forgotEmail: iam.NewLimiter("forgot_email", 3, time.Hour),
 		forgotIP:    iam.NewLimiter("forgot_ip", 20, time.Hour),
 		resends:     iam.NewLimiter("resends", 3, time.Hour),
+		hostProofs:  iam.NewLimiter("host_proofs", verifyPerMinute, time.Minute),
 		self:        mux,
 	}
 	if o.Activity != nil {
