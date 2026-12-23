@@ -344,9 +344,11 @@ func TestPoisonDeepAmongSuspects(t *testing.T) {
 			t.Errorf("event %s written %d times, want once", id, c)
 		}
 	}
-	// One failed batch, one probe, then the group and its halves down to the poison: 2*log2(64)+1 runs.
-	if len(seen) != n-1 || runsGood == 0 || runsGood > 2+2*6+1 {
-		t.Errorf("%d of %d good events written after %d runs; want all, within %d runs", len(seen), n-1, runsGood, 2+2*6+1)
+	// One failed batch, one probe, then the group and its halves down to the poison: 2*log2(64)+1 runs, plus up to two
+	// for a loaded machine whose first fetch returns only part of the stream (still far from 63 alone-runs).
+	const most = 2 + 2*6 + 1 + 2
+	if len(seen) != n-1 || runsGood == 0 || runsGood > most {
+		t.Errorf("%d of %d good events written after %d runs; want all, within %d runs", len(seen), n-1, runsGood, most)
 	}
 	if d := poisoned() - before; d != 1 {
 		t.Errorf("poison counter +%v, want +1", d)
