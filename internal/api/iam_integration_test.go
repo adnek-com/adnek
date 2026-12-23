@@ -5,14 +5,18 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base32"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -889,4 +893,51 @@ func TestMemberStatusAndAccountDetails(t *testing.T) {
 			t.Errorf("me with a token = %v", u)
 		}
 	})
+}
+
+// TestPasswordPoW: after 10 failed passwords for the account from other addresses, login and forgot answer 428
+// pow_required with a challenge, bits and the localized detail (audited as denied); a solved pow is accepted.
+func TestPasswordPoW(t *testing.T) {
+	h := newHarness(t)
+	for i := range iam.PoWFreeFailures { // one guess per address: the per-address limits never trigger
+		from := iam.Client{IP: netip.AddrFrom4([4]byte{198, 18, 0, byte(i)})}
+		if _, err := h.svc.LoginPassword(h.ctx, "owner@a.example", "wrong password, long enough", from, ""); !errors.Is(err, iam.ErrInvalidCredentials) {
+			t.Fatalf("failure %d: %v", i, err)
+		}
+	}
+	required := func(r *httptest.ResponseRecorder) string {
+		t.Helper()
+		m := h.expect(http.StatusPreconditionRequired, r)
+		ch, _ := m["challenge"].(string)
+		bits, _ := m["bits"].(float64)
+		if m["type"] != "pow_required" || ch == "" || bits < 1 {
+			t.Fatalf("pow_required problem = %v", m)
+		}
+		for i := 0; ; i++ { // the hashcash the web client computes (pow.ts)
+			pow := ch + ":" + strconv.Itoa(i)
+			sum := sha256.Sum256([]byte(pow))
+			if z := new(big.Int).SetBytes(sum[:]).BitLen(); 256-z >= int(bits) {
+				return pow
+			}
+		}
+	}
+	de := "Accept-Language: de"
+	m := h.expect(http.StatusPreconditionRequired, h.api.Do(http.MethodPost, "/api/v1/auth/login", de, map[string]any{"email": "owner@a.example", "password": pw}))
+	if d, _ := m["detail"].(string); !strings.HasPrefix(d, "Zu viele fehlgeschlagene Anmeldungen") {
+		t.Errorf("German detail = %q", d)
+	}
+	var denied int
+	if err := h.db.Pool.QueryRow(h.ctx, `SELECT count(*) FROM audit_events WHERE action = 'auth.login' AND outcome = 'denied' AND actor_label = 'owner@a.example'`).Scan(&denied); err != nil || denied != 1 {
+		t.Errorf("denied login audit events = %d (%v)", denied, err)
+	}
+
+	forgot := map[string]any{"email": "owner@a.example"}
+	forgot["pow"] = required(h.do("", http.MethodPost, "/api/v1/auth/password/forgot", forgot))
+	h.expect(http.StatusAccepted, h.do("", http.MethodPost, "/api/v1/auth/password/forgot", forgot))
+	h.expect(http.StatusPreconditionRequired, h.do("", http.MethodPost, "/api/v1/auth/password/forgot", forgot)) // single use
+
+	login := map[string]any{"email": "owner@a.example", "password": pw}
+	login["pow"] = required(h.do("", http.MethodPost, "/api/v1/auth/login", login))
+	h.expect(http.StatusOK, h.do("", http.MethodPost, "/api/v1/auth/login", login))
+	h.login("owner@a.example") // a success resets the counter
 }
