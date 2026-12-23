@@ -39,6 +39,7 @@ Usage:
   adnek healthcheck   (GET /readyz on ADNEK_HTTP_ADDR; exit 0 when ready)
   adnek repair-sessions --from YYYY-MM-DD [--to YYYY-MM-DD]   (rebuild visit rows of closed UTC days, recompute their rollups)
   adnek dead-letters [--show] [--replay|--purge]   (queue messages that failed alone; needs ADNEK_NATS_URL)
+  adnek audit verify [--org N]   (check the audit log hash chains; prints each head, exit 1 at a break)
   adnek secrets rotate   (re-seal stored secrets with ADNEK_SECRET_KEY; old ones open with ADNEK_SECRET_KEY_PREVIOUS)
   adnek geoip download [--out FILE] [--url URL]   (DB-IP City Lite, CC BY 4.0: this month's file, else last month's)
 
@@ -121,6 +122,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return deadLetters(ctx, rest, stdout, stderr)
 	case "secrets":
 		return secretsCmd(authz.System(ctx), rest, stdout, stderr)
+	case "audit":
+		return auditCmd(authz.System(ctx), rest, stdout, stderr)
 	case "geoip":
 		return geoipCmd(ctx, rest, stdout, stderr)
 	case "help", "-h", "--help":

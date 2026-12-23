@@ -359,6 +359,10 @@ func (m *memConfig) ListAuditEvents(_ context.Context, f audit.Filter) ([]audit.
 }
 
 func (m *memConfig) AuditOrgs(context.Context) ([]audit.Org, error) { return nil, nil }
+func (m *memConfig) VerifyAuditChain(context.Context, uint32) (audit.ChainStatus, error) {
+	return audit.ChainStatus{}, nil
+}
+func (m *memConfig) AuditChainOrgs(context.Context) ([]uint32, error) { return nil, nil }
 
 // cfgExplore is the tools' ExploreStore over memConfig's saved reports.
 type cfgExplore struct {

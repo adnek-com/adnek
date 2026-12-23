@@ -270,6 +270,7 @@ var deErrors = map[string]string{ //nolint:gosec // G101 false positive: German 
 	"could not load segment":                                       "Segment konnte nicht geladen werden",
 	"could not load site":                                          "Website konnte nicht geladen werden",
 	"could not load the audit log":                                 "Audit-Log konnte nicht geladen werden",
+	"could not verify the audit log":                               "Audit-Log konnte nicht geprüft werden",
 	"could not load the group":                                     "Gruppe konnte nicht geladen werden",
 	"could not rename the organization":                            "Organisation konnte nicht umbenannt werden",
 	"could not save preferences":                                   "Präferenzen konnten nicht gespeichert werden",

@@ -32,6 +32,11 @@ type InstanceAuditExportInput struct {
 	Format string `query:"format" enum:"csv" default:"csv"`
 }
 
+// InstanceAuditVerifyInput is the request of verifyInstanceAuditEvents.
+type InstanceAuditVerifyInput struct {
+	OrgID uint32 `query:"org_id" doc:"Only this organization's chain. Default: every chain"`
+}
+
 // InstanceOrg names an organization for the instance-wide audit log's filter.
 type InstanceOrg struct {
 	ID   uint32 `json:"id"`
@@ -89,6 +94,30 @@ func registerInstance(api huma.API, h *handlers) {
 			h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "instance.audit_exported", Details: d})
 		}
 		return out, err
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "verifyInstanceAuditEvents", Method: http.MethodGet, Path: "/api/v1/instance/audit-events/verify",
+		Summary: "Verify the instance-wide audit log", Tags: []string{"instance"},
+		Description: "Instance admins only. Walks the hash chain of org_id's audit events, or without it every chain (each " +
+			"organization's and the instance-level one), and reports the first break, as verifyAuditEvents.",
+	}, string(authz.InstanceAdmin), true), func(ctx context.Context, in *InstanceAuditVerifyInput) (*AuditVerifyOutput, error) {
+		if err := h.requireInstance(ctx); err != nil {
+			return nil, err
+		}
+		if h.o.AuditLog == nil {
+			return nil, huma.Error503ServiceUnavailable("the audit log is not available")
+		}
+		ctx = authz.System(ctx) // every org's chain, as the instance-wide log reads them
+		orgs := []uint32{in.OrgID}
+		if in.OrgID == 0 {
+			var err error
+			if orgs, err = h.o.AuditLog.AuditChainOrgs(ctx); err != nil {
+				slog.ErrorContext(ctx, "list audit chains", "err", err)
+				return nil, huma.Error500InternalServerError("could not verify the audit log")
+			}
+		}
+		return h.auditVerify(ctx, orgs)
 	})
 
 	huma.Register(api, op(huma.Operation{

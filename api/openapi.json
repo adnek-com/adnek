@@ -1163,6 +1163,46 @@
         ],
         "type": "object"
       },
+      "AuditChainBreak": {
+        "additionalProperties": false,
+        "properties": {
+          "event_id": {
+            "description": "The event; absent when it is missing",
+            "format": "int64",
+            "type": "integer"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "org_id": {
+            "description": "The chain's organization; absent for the instance-level chain",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reason": {
+            "description": "altered: the event was changed; unlinked: it does not follow the event before it; missing: events within retention were deleted; truncated: the newest events were deleted",
+            "enum": [
+              "altered",
+              "unlinked",
+              "missing",
+              "truncated"
+            ],
+            "type": "string"
+          },
+          "seq": {
+            "description": "Position in the chain",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq",
+          "reason"
+        ],
+        "type": "object"
+      },
       "AuditEventInfo": {
         "additionalProperties": false,
         "properties": {
@@ -1252,6 +1292,39 @@
           }
         },
         "required": [
+          "events"
+        ],
+        "type": "object"
+      },
+      "AuditVerifyOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "break": {
+            "$ref": "#/components/schemas/AuditChainBreak",
+            "description": "The first event that does not verify"
+          },
+          "chains": {
+            "description": "Hash chains checked (one per organization, one for instance-level events)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "events": {
+            "description": "Chained events checked; events from before the upgrade that introduced the chain are not chained",
+            "format": "int64",
+            "type": "integer"
+          },
+          "head": {
+            "description": "Hex SHA-256 of the newest event (one chain only). Kept elsewhere, it proves later that the log was not rewritten",
+            "type": "string"
+          },
+          "ok": {
+            "description": "Every checked chain is intact",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok",
+          "chains",
           "events"
         ],
         "type": "object"
@@ -16580,6 +16653,58 @@
         "x-adnek-permission": "instance:admin"
       }
     },
+    "/api/v1/instance/audit-events/verify": {
+      "get": {
+        "description": "Instance admins only. Walks the hash chain of org_id's audit events, or without it every chain (each organization's and the instance-level one), and reports the first break, as verifyAuditEvents.",
+        "operationId": "verifyInstanceAuditEvents",
+        "parameters": [
+          {
+            "description": "Only this organization's chain. Default: every chain",
+            "explode": false,
+            "in": "query",
+            "name": "org_id",
+            "schema": {
+              "description": "Only this organization's chain. Default: every chain",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditVerifyOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Verify the instance-wide audit log",
+        "tags": [
+          "instance"
+        ],
+        "x-adnek-permission": "instance:admin"
+      }
+    },
     "/api/v1/instance/orgs": {
       "get": {
         "description": "Instance admins only. Ids and names, for the instance-wide audit log's filter; no access to the organizations' data.",
@@ -20023,6 +20148,63 @@
           }
         ],
         "summary": "Export the organization's audit log as CSV",
+        "tags": [
+          "audit"
+        ],
+        "x-adnek-permission": "audit:read"
+      }
+    },
+    "/api/v1/orgs/{org_id}/audit-events/verify": {
+      "get": {
+        "description": "Walks the organization's hash chain of audit events and reports the first event that was changed, moved or deleted. Gaps left by the retention purge are not breaks. Reads every chained event: seconds on a large log.",
+        "operationId": "verifyAuditEvents",
+        "parameters": [
+          {
+            "description": "Organization id",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Organization id",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditVerifyOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "audit:read"
+            ]
+          }
+        ],
+        "summary": "Verify the organization's audit log",
         "tags": [
           "audit"
         ],

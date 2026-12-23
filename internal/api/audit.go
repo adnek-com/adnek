@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/csv"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -26,6 +27,56 @@ type AuditLog interface {
 	ListAuditEvents(ctx context.Context, f audit.Filter) ([]audit.Record, error)
 	// AuditOrgs lists every org by name for the instance-wide view's filter (instance admins only).
 	AuditOrgs(ctx context.Context) ([]audit.Org, error)
+	// VerifyAuditChain checks the hash chain of an org's audit events (0: the instance-level events).
+	VerifyAuditChain(ctx context.Context, orgID uint32) (audit.ChainStatus, error)
+	// AuditChainOrgs lists the orgs with a hash chain, 0 for the instance-level one.
+	AuditChainOrgs(ctx context.Context) ([]uint32, error)
+}
+
+// AuditVerifyOutput is the response of verifyAuditEvents and verifyInstanceAuditEvents.
+type AuditVerifyOutput struct {
+	Body struct {
+		OK     bool             `json:"ok" doc:"Every checked chain is intact"`
+		Chains int              `json:"chains" doc:"Hash chains checked (one per organization, one for instance-level events)"`
+		Events int64            `json:"events" doc:"Chained events checked; events from before the upgrade that introduced the chain are not chained"`
+		Head   string           `json:"head,omitempty" doc:"Hex SHA-256 of the newest event (one chain only). Kept elsewhere, it proves later that the log was not rewritten"`
+		Break  *AuditChainBreak `json:"break,omitempty" doc:"The first event that does not verify"`
+	}
+}
+
+// AuditChainBreak is where a hash chain stops verifying.
+type AuditChainBreak struct {
+	OrgID      uint32     `json:"org_id,omitempty" doc:"The chain's organization; absent for the instance-level chain"`
+	Seq        int64      `json:"seq" doc:"Position in the chain"`
+	EventID    int64      `json:"event_id,omitempty" doc:"The event; absent when it is missing"`
+	OccurredAt *time.Time `json:"occurred_at,omitempty"`
+	Reason     string     `json:"reason" enum:"altered,unlinked,missing,truncated" doc:"altered: the event was changed; unlinked: it does not follow the event before it; missing: events within retention were deleted; truncated: the newest events were deleted"`
+}
+
+// auditVerify checks the chains of orgs and reports the first break; the head only for a single chain.
+func (h *handlers) auditVerify(ctx context.Context, orgs []uint32) (*AuditVerifyOutput, error) {
+	out := &AuditVerifyOutput{}
+	for _, org := range orgs {
+		st, err := h.o.AuditLog.VerifyAuditChain(ctx, org)
+		if err != nil {
+			slog.ErrorContext(ctx, "verify audit chain", "org_id", org, "err", err)
+			return nil, huma.Error500InternalServerError("could not verify the audit log")
+		}
+		out.Body.Chains++
+		out.Body.Events += st.Events
+		if len(orgs) == 1 && len(st.Head) > 0 {
+			out.Body.Head = hex.EncodeToString(st.Head)
+		}
+		if b := st.Break; b != nil {
+			out.Body.Break = &AuditChainBreak{OrgID: b.OrgID, Seq: b.Seq, EventID: b.EventID, Reason: b.Reason}
+			if !b.OccurredAt.IsZero() {
+				out.Body.Break.OccurredAt = &b.OccurredAt
+			}
+			break
+		}
+	}
+	out.Body.OK = out.Body.Break == nil
+	return out, nil
 }
 
 const (
@@ -147,6 +198,21 @@ func registerAudit(api huma.API, h *handlers) {
 			return nil, err
 		}
 		return h.auditExport(ctx, f, fmt.Sprint(f.OrgID))
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "verifyAuditEvents", Method: http.MethodGet, Path: "/api/v1/orgs/{org_id}/audit-events/verify",
+		Summary: "Verify the organization's audit log", Tags: []string{"audit"},
+		Description: "Walks the organization's hash chain of audit events and reports the first event that was changed, " +
+			"moved or deleted. Gaps left by the retention purge are not breaks. Reads every chained event: seconds on a large log.",
+	}, string(authz.AuditRead), false), func(ctx context.Context, in *OrgInput) (*AuditVerifyOutput, error) {
+		if _, err := h.require(ctx, authz.AuditRead, authz.Org(in.OrgID)); err != nil {
+			return nil, err
+		}
+		if h.o.AuditLog == nil {
+			return nil, huma.Error503ServiceUnavailable("the audit log is not available")
+		}
+		return h.auditVerify(ctx, []uint32{in.OrgID})
 	})
 }
 
