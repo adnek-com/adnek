@@ -100,19 +100,23 @@ Every audit event is a link in a hash chain: one chain per organization and one 
 event stores its position, the hash of the event before it and its own SHA-256 hash over that previous hash and its
 fields (the IP address as its /24 or /48 network, so the 30-day shortening keeps the chain intact). The database
 writes these columns itself when the event is inserted. Changing an event, deleting one or reordering them breaks
-the chain at that event; gaps the retention job leaves before its cutoff do not.
+the chain at that event. The retention job records on each chain which events it removed (how many, and the highest
+position among them), in the same transaction; only those gaps are not breaks.
 
-- Settings › Organization › Audit log shows the result of the check under the table (Settings › Instance › Audit log
-  for every chain). The API is `GET /api/v1/orgs/{org_id}/audit-events/verify` and
-  `GET /api/v1/instance/audit-events/verify`.
-- `adnek audit verify [--org N]` runs the same check from the command line and prints each chain's head hash.
+- Settings › Organization › Audit log shows the result of the check under the table, with the time of the broken
+  event and a link to it. Settings › Instance › Audit log checks the selected organization's chain, or the chain of
+  the instance-level events. A result is reused for up to 5 minutes, since the check reads every chained event. The
+  API is `GET /api/v1/orgs/{org_id}/audit-events/verify` and `GET /api/v1/instance/audit-events/verify[?org_id=N]`.
+- `adnek audit verify [--org N]` runs the same check from the command line, for every chain without `--org`, and
+  prints each chain's head hash.
 - The chains start with the first event after the upgrade that introduced them. Older events are not chained and
   not checked.
 - The hash has no secret key. Someone who may write to the database directly can rewrite a whole chain including
   its head. To detect that, keep the head hashes `adnek audit verify` prints somewhere else (a ticket, a log
   archive) with their position (`head seq`) and compare later: the event at that position must still have that hash
   (`audit_events.seq` and `hash`).
-- Deleting the oldest retained events cannot be told apart from retention once the retention job has run.
+- If a long-kept event (`gdpr.*`, `instance.*`) among events the retention job removed is deleted, the check reports
+  it as missing at the first gap of the chain, since it cannot tell which gap held it.
 - An audit event that cannot be written does not block the action. It is counted in
   `adnek_audit_write_failures_total` and logged as `audit write failed` ([Operations](operations.md#metrics)).
 
