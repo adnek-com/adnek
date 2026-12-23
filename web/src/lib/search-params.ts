@@ -1,7 +1,14 @@
+import type { Query, Site } from './api/client'
 import { FIRST_RUN_RANGE, firstRunPreset, presets } from './calendar'
 import { previousPeriod } from './compare'
-import type { Period } from './dates'
-import { type FilterChip, FilterSyntaxError, parseFilters } from './filters'
+import { type Period, ymd } from './dates'
+import {
+  type ApiFilter,
+  type FilterChip,
+  FilterSyntaxError,
+  parseFilters,
+  toApiFilters,
+} from './filters'
 import { t } from './i18n'
 
 /**
@@ -133,4 +140,54 @@ export function parseSort(v: string | undefined): { id: string; desc: boolean } 
   if (!v) return undefined
   const [id, dir] = v.split('.')
   return id ? { id, desc: dir !== 'asc' } : undefined
+}
+
+/** What a site page derives from its site and URL: SiteProvider's values, and the route loaders'. */
+export interface SiteState {
+  timezone: string
+  period: Period
+  presetKey?: string
+  /** The range key the URL leaves out. */
+  defaultKey: string
+  /** Undefined when comparison is off. */
+  comparison?: Period
+  chips: FilterChip[]
+  filterError?: string
+  /** site_ids + timezone + filters for every query of the page. */
+  base: Pick<Query, 'site_ids' | 'timezone' | 'filters'>
+}
+
+/** Today in the site's time zone. */
+export const siteToday = (site: Pick<Site, 'timezone'>, now = new Date()) =>
+  ymd(now, site.timezone || 'UTC')
+
+/** Pure, so a route loader and the page derive the same period and filters, and their queries one key. */
+export function siteState(
+  site: Pick<Site, 'id' | 'timezone' | 'first_event_at'>,
+  search: SiteSearch,
+  today: string,
+): SiteState {
+  const timezone = site.timezone || 'UTC'
+  const firstEventDay = site.first_event_at
+    ? ymd(new Date(site.first_event_at), timezone)
+    : undefined
+  const { period, presetKey } = resolvePeriod(search, today, firstEventDay)
+  const { chips, error } = chipsOf(search)
+  let filters: ApiFilter[] = []
+  let filterError = error
+  try {
+    filters = toApiFilters(chips)
+  } catch (e) {
+    filterError = e instanceof Error ? e.message : String(e)
+  }
+  return {
+    timezone,
+    period,
+    presetKey,
+    defaultKey: defaultRangeKey(today, firstEventDay),
+    comparison: comparisonPeriod(period, search.compare, search),
+    chips,
+    filterError,
+    base: { site_ids: [site.id], timezone, ...(filters.length ? { filters } : {}) },
+  }
 }

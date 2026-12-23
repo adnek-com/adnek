@@ -3,17 +3,14 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { Query, Site } from '@/lib/api/client'
 import { stepRange } from '@/lib/calendar'
 import type { Period } from '@/lib/dates'
-import { ymd } from '@/lib/dates'
-import { type ApiFilter, type FilterChip, serializeFilters, toApiFilters } from '@/lib/filters'
+import { type FilterChip, serializeFilters } from '@/lib/filters'
 import {
   type CompareMode,
-  chipsOf,
   compareModeOf,
   comparePatch,
-  comparisonPeriod,
-  defaultRangeKey,
-  resolvePeriod,
   type SiteSearch,
+  siteState,
+  siteToday,
 } from '@/lib/search-params'
 import { clickShortcutTarget, useSingleKeys } from '@/lib/shortcuts'
 
@@ -72,8 +69,7 @@ export function SiteProvider({
   children: React.ReactNode
 }) {
   const navigate = useNavigate()
-  const timezone = site.timezone || 'UTC'
-  const today = ymd(new Date(), timezone)
+  const today = siteToday(site)
   const [compareNote, setCompareNote] = useState<string>()
 
   const setSearch = useCallback(
@@ -90,31 +86,13 @@ export function SiteProvider({
   )
 
   const value = useMemo<SiteContextValue>(() => {
-    const firstEventDay = site.first_event_at
-      ? ymd(new Date(site.first_event_at), timezone)
-      : undefined
-    const defaultKey = defaultRangeKey(today, firstEventDay)
-    const { period, presetKey } = resolvePeriod(search, today, firstEventDay)
-    const { chips, error } = chipsOf(search)
-    let filters: ApiFilter[] = []
-    let filterError = error
-    try {
-      filters = toApiFilters(chips)
-    } catch (e) {
-      filterError = e instanceof Error ? e.message : String(e)
-    }
+    const { defaultKey, ...state } = siteState(site, search, today)
     return {
       site,
       sites,
       search,
-      timezone,
       today,
-      period,
-      presetKey,
-      comparison: comparisonPeriod(period, search.compare, search),
-      chips,
-      filterError,
-      base: { site_ids: [site.id], timezone, ...(filters.length ? { filters } : {}) },
+      ...state,
       setSearch,
       setChips: (next) => setSearch({ f: serializeFilters(next) || undefined }),
       setPeriod: (p, key) =>
@@ -126,7 +104,7 @@ export function SiteProvider({
       compareNote,
       setCompareNote,
     }
-  }, [site, sites, search, timezone, today, setSearch, compareNote])
+  }, [site, sites, search, today, setSearch, compareNote])
 
   return (
     <Ctx.Provider value={value}>

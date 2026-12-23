@@ -45,6 +45,7 @@ import {
   type FunnelResult,
   type FunnelRun,
   optionsSummary,
+  runBody,
   stepName,
   stepRule,
   stepsSummary,
@@ -59,21 +60,9 @@ import {
 
 const BREAKDOWNS = ['channel', 'device_type', 'country', 'entry_page'] as const
 
-/** The run body of the page: period, timezone and filter chips (+ breakdown, comparison). */
-function useRunBody(
-  extra?: Pick<FunnelRun, 'breakdown'>,
-  withCompare = false,
-): FunnelRun | undefined {
-  const { base, period, comparison, filterError } = useSite()
-  if (filterError) return undefined
-  return {
-    ...period,
-    timezone: base.timezone,
-    ...(base.filters?.length ? { filters: base.filters } : {}),
-    ...(extra?.breakdown ? { breakdown: extra.breakdown } : {}),
-    ...(withCompare && comparison ? { compare: comparison } : {}),
-  }
-}
+/** The run body of the page (runBody); the route loader builds the list's the same way. */
+const useRunBody = (extra?: Pick<FunnelRun, 'breakdown'>, withCompare = false) =>
+  runBody(useSite(), extra, withCompare)
 
 /** Goal id → name, for goal steps (a group's goals are its members'). */
 function useGoalName(site: Site) {

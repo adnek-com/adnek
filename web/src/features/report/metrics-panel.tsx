@@ -13,6 +13,7 @@ import { toFraction, useMetricInfo } from '@/lib/metrics'
 import { AnnotationsButton } from '../explore/annotations'
 import { useAnnotations } from '../explore/explore-api'
 import { useWithGoalKpis } from '../goals/goal-kpis'
+import { kpiQuery } from './first-queries'
 import { useSite } from './site-context'
 import { TrendChart } from './trend-chart'
 import { useComparability } from './use-comparability'
@@ -53,7 +54,7 @@ export function MetricsPanel({
         }
       : (labels ?? {})
   const visitorsNote = useVisitorsNote(metrics.includes('visitors') ? q : undefined, period)
-  const now = useStats({ ...q, ...period, metrics })
+  const now = useStats(kpiQuery(q, period, metrics))
   const before = useStats(comparison ? { ...q, ...comparison, metrics } : undefined)
   const daily = useStats({ ...q, ...period, metrics, interval: 'day' })
   const dailyPrevious = useStats(

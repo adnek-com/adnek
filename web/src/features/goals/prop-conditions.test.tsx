@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, type Site } from '@/lib/api/client'
+import { keys } from '@/lib/api/keys'
 import { propMetric } from '@/lib/metrics'
 import { FunnelSheet } from '../funnels/funnel-builder'
 import { funnelErrors } from '../funnels/funnels-api'
@@ -115,7 +116,7 @@ describe('FunnelSheet event step conditions', () => {
       })) as never)
     const user = userEvent.setup()
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    qc.setQueryData(['goals', 1], { goals: [] })
+    qc.setQueryData(keys.goals(1), { goals: [] })
     const saved = vi.fn()
     render(
       <QueryClientProvider client={qc}>

@@ -13,12 +13,12 @@ import { DebugHint, DropSummary } from '@/features/tracking/drops'
 import { useSnippet } from '@/features/tracking/tracking-api'
 import { api, toRecords, unwrap, useStats } from '@/lib/api/client'
 import { keys } from '@/lib/api/keys'
-import { OVERVIEW_CARDS, OVERVIEW_KPIS } from '@/lib/areas'
-import { addDays } from '@/lib/dates'
+import { OVERVIEW_CARDS } from '@/lib/areas'
 import { isAppSite } from '@/lib/features'
 import { t, tr } from '@/lib/i18n'
 import { AppSetup } from '../app/app-setup'
 import { BreakdownCard } from '../report/breakdown'
+import { knowsData, overviewKpis, overviewProbe } from '../report/first-queries'
 import { MetricsPanel } from '../report/metrics-panel'
 import { GroupSitesCard } from '../sites/group'
 import { Journeys } from '../sites/journeys'
@@ -30,20 +30,9 @@ export function Overview() {
   // A site that never received data shows the setup step inline (§5.10), not empty charts. The site list
   // knows the first event, so the report starts at once; the 365-day probe only runs when it does not
   // (no data yet, or the activity lookup was unavailable).
-  const app = isAppSite(site)
   // A group has no snippet of its own: it shows its (empty) reports, never the setup steps.
-  const known = Boolean(site.first_event_at) || site.kind === 'group'
-  const ever = useStats(
-    known
-      ? undefined
-      : {
-          site_ids: [site.id],
-          timezone: site.timezone || 'UTC',
-          from: addDays(today, -365),
-          to: today,
-          metrics: ['pageviews'],
-        },
-  )
+  const known = knowsData(site)
+  const ever = useStats(overviewProbe(site, today))
   const hasData =
     known || (ever.data ? Number(toRecords(ever.data)[0]?.pageviews ?? 0) > 0 : undefined)
   return (
@@ -65,13 +54,7 @@ export function Overview() {
         <Stack>
           {/* §3 (SMB backlog 1): a shop sees revenue and orders first thing. */}
           {/* App sites: health and growth next to the traffic figures (mobile-apps-ui.md §2). */}
-          <MetricsPanel
-            kpis={[
-              ...OVERVIEW_KPIS,
-              ...(site.features.includes('ecommerce') ? ['revenue', 'orders'] : []),
-              ...(app ? ['installs', 'crash_free_visitors'] : []),
-            ]}
-          />
+          <MetricsPanel kpis={overviewKpis(site)} />
           {/* a group's websites and apps side by side. */}
           {site.kind === 'group' && <GroupSitesCard />}
           {/* v3 §2.4: two `6-6` rows, equal heights, footers on one line. */}

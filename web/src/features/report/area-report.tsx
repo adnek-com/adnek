@@ -9,76 +9,46 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toRecords, useStats } from '@/lib/api/client'
 import type { Area } from '@/lib/areas'
 import { dimensionName, METRICS, SCOPED_TOTAL } from '@/lib/areas'
-import { hasFeature, isAppSite, screenArea, screenLabel } from '@/lib/features'
+import { screenLabel } from '@/lib/features'
 import { formatMetric } from '@/lib/format'
 import { lower, t } from '@/lib/i18n'
 import { toFraction } from '@/lib/metrics'
-import { parseSort } from '@/lib/search-params'
 import { fileStem, type PageExport } from '../export/export'
 import { UserIdsEmpty } from '../tracking/drops'
 import { dimensionColumns, NoDataEmpty } from './breakdown'
+import { areaRows, areaTable, AREA_PAGE as PAGE } from './first-queries'
 import { MetricsPanel } from './metrics-panel'
 import { useRowGestures } from './row-actions'
 import { useSite } from './site-context'
 import { SiteToolbar } from './site-toolbar'
 
-const PAGE = 50
 // Lazy chunk: the ECharts map series and geometry load only on the Locations report.
 const LocationsMap = lazy(() => import('./locations-map'))
 
 /** §5.6 area report: toolbar → filters → KPI strip → chart → one full-width table with tabs. */
 export function AreaReport({ area: areaDef }: { area: Area }) {
   const { base, period, comparison, search, setSearch, site } = useSite()
-  const area = screenArea(areaDef, site)
-  const f = search.f
-  const tab = area.tabs.some((item) => item.id === search.tab)
-    ? (search.tab as string)
-    : (area.tabs[0]?.id ?? '')
-  const tabDef = area.tabs.find((item) => item.id === tab)
-  // Scroll depth is reported only by websites with the Behavior feature (the snippet's heartbeat).
-  const metrics = (tabDef?.metrics ?? area.metrics).filter(
-    (m) => m !== 'avg_scroll_depth' || (hasFeature(site, 'behavior') && !isAppSite(site)),
-  )
-  // The dimension the tab queries (Exit pages: page rows with exits).
-  const dim = tabDef?.dimension ?? tab
-  // m15: the table sorts by the pressed KPI's metric when it is a column (Pages: pageviews).
-  const kpiDefault =
-    area.headline.kind === 'count' && area.kpis.includes(area.headline.metric)
-      ? area.headline.metric
-      : area.kpis[0]
-  const pressed = area.kpis.includes(search.metric ?? '') ? search.metric : kpiDefault
-  const defaultSort = pressed && metrics.includes(pressed) ? pressed : (metrics[0] as string)
-  const sort = parseSort(search.sort) ?? { id: defaultSort, desc: true }
   const [text, setText] = useState('')
   const [term, setTerm] = useState('')
   useEffect(() => {
     const item = setTimeout(() => setTerm(text.trim()), 250)
     return () => clearTimeout(item)
   }, [text])
+  // The route loader starts the same table query (first-queries.ts), so a cold load finds it under way.
+  const { area, tab, tabDef, metrics, dim, pressed, defaultSort, sort, filters, table } = areaTable(
+    areaDef,
+    site,
+    search,
+    base,
+    period,
+    term,
+  )
   // "Show more" holds for one query: another tab, search or filter starts at the first page at once.
-  const paging = `${tab}|${term}|${f}`
+  const paging = `${tab}|${term}|${search.f}`
   const [more, setMore] = useState({ paging, limit: PAGE })
   const limit = more.paging === paging ? more.limit : PAGE
-
-  const filters = [
-    ...(base.filters ?? []),
-    ...(term ? [{ dimension: dim, op: 'contains' as const, values: [term] }] : []),
-  ]
-  const scope = { site_ids: base.site_ids, timezone: base.timezone, ...period }
-  const table = {
-    ...scope,
-    ...(filters.length ? { filters } : {}),
-    metrics,
-    dimensions: [dim],
-    sort: [{ field: sort.id === dim ? (metrics[0] as string) : sort.id, desc: sort.desc }],
-  }
-  const q = useStats({
-    ...table,
-    limit: limit + 1,
-    // B8: totals row and share-of-total come with the rows (no second aggregate query). While the
-    // table search is active they cover the matching rows only, so the totals row hides then.
-    totals: true,
-  })
+  // While the table search is active the totals cover the matching rows only, so the totals row hides then.
+  const q = useStats(areaRows(table, limit))
   const totalRow = q.data?.totals
   const all = q.data ? toRecords(q.data) : []
   const rows = all.slice(0, limit)

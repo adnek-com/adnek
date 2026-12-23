@@ -12,6 +12,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { keys } from '@/lib/api/keys'
 // Panes are lazy chunks: load the ones rendered here up front, so a slow transform can't time out findBy.
 import '../goals/goals-pane'
 import '../privacy/org-privacy-pane'
@@ -113,7 +114,7 @@ function renderAt(
   qc.setQueryData(['sites'], { sites })
   qc.setQueryData(['site', 1], site)
   qc.setQueryData(['privacy', 1], PRIVACY)
-  qc.setQueryData(['goals', 1], { goals: [goal(1, 'Signup'), goal(2, 'Old', true)] })
+  qc.setQueryData(keys.goals(1), { goals: [goal(1, 'Signup'), goal(2, 'Old', true)] })
   const root = createRootRoute({
     component: () => (
       <QueryClientProvider client={qc}>

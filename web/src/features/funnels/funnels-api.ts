@@ -1,13 +1,16 @@
 import {
   keepPreviousData,
+  queryOptions,
   useMutation,
   useQueries,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
 import { api, type Json, type Site, unwrap, unwrapEmpty, useSites } from '@/lib/api/client'
+import { keys } from '@/lib/api/keys'
 import type { paths } from '@/lib/api/schema.gen'
 import { t } from '@/lib/i18n'
+import type { SiteState } from '@/lib/search-params'
 import { conditionsError, conditionsSummary } from '../goals/prop-conditions'
 
 export type Funnel = Json<
@@ -163,22 +166,43 @@ export function funnelErrors(f: { name: string; steps: FunnelStep[] }) {
 export const hasErrors = (e: ReturnType<typeof funnelErrors>) =>
   Boolean(e.name) || e.steps.some(Boolean)
 
-/** All funnels of a site, active first (archived ones included). */
-export function useFunnels(siteId: number | undefined) {
-  return useQuery({
-    queryKey: ['funnels', siteId],
+/** All funnels of a site, active first (archived ones included); shared by useFunnels and route loaders. */
+export const funnelsQuery = (siteId: number | undefined) =>
+  queryOptions({
+    queryKey: keys.funnels(siteId),
     queryFn: () =>
       unwrap(api.GET('/api/v1/sites/{id}/funnels', { params: { path: { id: siteId as number } } })),
-    enabled: siteId !== undefined,
-    select: (d) => d.funnels ?? [],
     staleTime: 30_000,
   })
+
+export function useFunnels(siteId: number | undefined) {
+  return useQuery({
+    ...funnelsQuery(siteId),
+    enabled: siteId !== undefined,
+    select: (d) => d.funnels ?? [],
+  })
+}
+
+/** The run body of a page: period, timezone and filter chips (+ breakdown, comparison); none while `f` is invalid. */
+export function runBody(
+  s: Pick<SiteState, 'base' | 'period' | 'comparison' | 'filterError'>,
+  extra?: Pick<FunnelRun, 'breakdown'>,
+  withCompare = false,
+): FunnelRun | undefined {
+  if (s.filterError) return undefined
+  return {
+    ...s.period,
+    timezone: s.base.timezone,
+    ...(s.base.filters?.length ? { filters: s.base.filters } : {}),
+    ...(extra?.breakdown ? { breakdown: extra.breakdown } : {}),
+    ...(withCompare && s.comparison ? { compare: s.comparison } : {}),
+  }
 }
 
 /** Runs a saved funnel; the previous result stays while a new one loads. */
 export function useFunnelRun(siteId: number, funnelId: number | undefined, body?: FunnelRun) {
   return useQuery({
-    queryKey: ['funnel-run', siteId, funnelId, body],
+    queryKey: keys.funnelRun(siteId, funnelId, body),
     queryFn: () =>
       unwrap(
         api.POST('/api/v1/sites/{id}/funnels/{funnelId}/run', {
@@ -195,6 +219,29 @@ export function useFunnelRun(siteId: number, funnelId: number | undefined, body?
 /** The batch size of runFunnels (the API's cap). */
 export const BATCH_MAX = 50
 
+/** One batch query per 50 funnels; shared by useFunnelHeadlines and the route loader. */
+export function funnelHeadlineQueries(
+  siteId: number,
+  ids: number[],
+  body: Omit<FunnelBatchRun, 'ids'> | undefined,
+) {
+  const chunks: number[][] = []
+  for (let i = 0; i < ids.length; i += BATCH_MAX) chunks.push(ids.slice(i, i + BATCH_MAX))
+  return chunks.map((chunk) =>
+    queryOptions({
+      queryKey: keys.funnelRun(siteId, 'batch', chunk, body),
+      queryFn: () =>
+        unwrap(
+          api.POST('/api/v1/sites/{id}/funnels/run', {
+            params: { path: { id: siteId } },
+            body: { ...(body as FunnelBatchRun), ids: chunk },
+          }),
+        ),
+      staleTime: 60_000,
+    }),
+  )
+}
+
 /**
  * Entered / completed / conversion of the given funnels: one query per 50 funnels (runFunnels), so the list costs
  * one ClickHouse query and one query-limit slot instead of one per funnel. Keyed by funnel id.
@@ -204,20 +251,10 @@ export function useFunnelHeadlines(
   ids: number[],
   body?: Omit<FunnelBatchRun, 'ids'>,
 ) {
-  const chunks: number[][] = []
-  for (let i = 0; i < ids.length; i += BATCH_MAX) chunks.push(ids.slice(i, i + BATCH_MAX))
   const results = useQueries({
-    queries: chunks.map((chunk) => ({
-      queryKey: ['funnel-run', siteId, 'batch', chunk, body],
-      queryFn: () =>
-        unwrap(
-          api.POST('/api/v1/sites/{id}/funnels/run', {
-            params: { path: { id: siteId } },
-            body: { ...(body as FunnelBatchRun), ids: chunk },
-          }),
-        ),
+    queries: funnelHeadlineQueries(siteId, ids, body).map((q) => ({
+      ...q,
       enabled: body !== undefined,
-      staleTime: 60_000,
       placeholderData: keepPreviousData,
     })),
   })
@@ -266,7 +303,7 @@ export function useSaveFunnel(siteId: number) {
             }),
           ),
     onSuccess: (f) => {
-      qc.setQueryData<{ funnels: Funnel[] | null }>(['funnels', siteId], (d) => {
+      qc.setQueryData<{ funnels: Funnel[] | null }>(keys.funnels(siteId), (d) => {
         if (!d) return d
         const all = d.funnels ?? []
         return {
@@ -275,8 +312,8 @@ export function useSaveFunnel(siteId: number) {
             : [...all, f],
         }
       })
-      qc.invalidateQueries({ queryKey: ['funnels', siteId] })
-      qc.invalidateQueries({ queryKey: ['funnel-run', siteId] })
+      qc.invalidateQueries({ queryKey: keys.funnels(siteId) })
+      qc.invalidateQueries({ queryKey: keys.funnelRun(siteId) })
     },
   })
 }
@@ -290,7 +327,7 @@ export function useDeleteFunnel(siteId: number) {
           params: { path: { id: siteId, funnelId: id } },
         }),
       ),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['funnels', siteId] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.funnels(siteId) }),
   })
 }
 
@@ -303,7 +340,7 @@ export function useGoalsOf(siteIds: number[]) {
   const ids = [...new Set(siteIds)].sort((a, b) => a - b)
   const results = useQueries({
     queries: ids.map((id) => ({
-      queryKey: ['goals', id],
+      queryKey: keys.goals(id),
       queryFn: () => unwrap(api.GET('/api/v1/sites/{id}/goals', { params: { path: { id } } })),
       staleTime: 30_000,
     })),
