@@ -10,7 +10,11 @@ export const hasActiveGoal = (goals: Goal[] | undefined) => goals?.some((g) => !
  * Conversion rate lives in the Goals report). Pure, for the route loaders (first-queries.ts).
  */
 export const withGoalKpis = (kpis: string[], hasGoal: boolean): string[] =>
-  hasGoal && kpis === OVERVIEW_KPIS ? [...kpis, 'conversions'] : kpis
+  hasGoal && isOverviewSet(kpis) ? [...kpis, 'conversions'] : kpis
+
+// By content: the Overview builds a fresh array (overviewKpis), area reports pass OVERVIEW_KPIS itself.
+const isOverviewSet = (kpis: string[]) =>
+  kpis.length === OVERVIEW_KPIS.length && kpis.every((k, i) => k === OVERVIEW_KPIS[i])
 
 export function useWithGoalKpis(kpis: string[], siteId: number): string[] {
   const has = hasActiveGoal(useGoals(siteId).data)
