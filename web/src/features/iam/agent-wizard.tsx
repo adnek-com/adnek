@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useId, useState } from 'react'
 import { ShowOnce } from '@/components/settings/show-once'
 import { Banner } from '@/components/ui/banner'
@@ -16,14 +15,11 @@ import { CheckRow, Field, Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Select } from '@/components/ui/select'
 import { useSites } from '@/lib/api/client'
-import { keys } from '@/lib/api/keys'
 import { formatDate } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { type AgentSignIn, ClientResult, parseJwks, SignInFields } from './agent-client'
 import {
   type CreatedToken,
-  createServiceAccount,
-  createServiceToken,
   errorText,
   holds,
   type Member,
@@ -36,6 +32,7 @@ import {
   usePolicy,
   useRoles,
 } from './api'
+import { useCreateServiceAccount, useCreateServiceToken } from './mutations'
 import { ReauthGate } from './reauth-dialog'
 import { RoleSelect } from './role-picker'
 
@@ -140,7 +137,6 @@ export function ConnectAgentDialog({
   /** `id`: the created agent. */
   onClose: (id?: number) => void
 }) {
-  const qc = useQueryClient()
   const id = useId()
   const me = useMe().data
   const roles = useRoles()
@@ -209,6 +205,9 @@ export function ConnectAgentDialog({
     setStep(2)
   }
 
+  const createServiceAccount = useCreateServiceAccount()
+  const createServiceToken = useCreateServiceToken(setToken)
+
   async function submit(e: FormEvent) {
     e.preventDefault()
     setTried(true)
@@ -229,26 +228,21 @@ export function ConnectAgentDialog({
           allowed_cidrs: cidrs.trim() ? splitNetworks(cidrs) : undefined,
         }))
       setSa(agent)
-      setToken(
-        await createServiceToken(org.id, agent.id, {
-          name: name.trim(),
-          scopes: visitorData ? ['stats:read', 'visits:read'] : ['stats:read'],
-          site_ids: siteMode === 'selected' ? siteIds : undefined,
-          restrictions: agentRestrictions(
-            endpoint,
-            { commerce, errorText: errorTexts },
-            perMin,
-            perDay,
-          ),
-          ...(lifetime === 'never'
-            ? { never_expires: true }
-            : { expires_in_days: Number(lifetime) }),
-          ...(signIn === 'token'
-            ? {}
-            : { oauth_client: signIn === 'private_key_jwt' ? { jwks: parseJwks(jwks).jwks } : {} }),
-        }),
-      )
-      await qc.invalidateQueries({ queryKey: keys.org(org.id) })
+      await createServiceToken(org.id, agent.id, {
+        name: name.trim(),
+        scopes: visitorData ? ['stats:read', 'visits:read'] : ['stats:read'],
+        site_ids: siteMode === 'selected' ? siteIds : undefined,
+        restrictions: agentRestrictions(
+          endpoint,
+          { commerce, errorText: errorTexts },
+          perMin,
+          perDay,
+        ),
+        ...(lifetime === 'never' ? { never_expires: true } : { expires_in_days: Number(lifetime) }),
+        ...(signIn === 'token'
+          ? {}
+          : { oauth_client: signIn === 'private_key_jwt' ? { jwks: parseJwks(jwks).jwks } : {} }),
+      })
     } catch (err) {
       setError(errorText(err))
     } finally {

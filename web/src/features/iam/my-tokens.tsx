@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { CollectionPage, FormPage, NoAccess, SkeletonRows } from '@/components/settings/page'
 import { usePaneAction } from '@/components/settings/pane-action'
@@ -9,18 +8,9 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table'
 import { EmptyState } from '@/components/ui/empty-state'
 import { RelTime } from '@/components/ui/rel-time'
-import { keys } from '@/lib/api/keys'
 import { t } from '@/lib/i18n'
-import {
-  createMyToken,
-  errorText,
-  type Me,
-  revokeMyToken,
-  type Token,
-  useCurrentOrg,
-  useMyTokens,
-  usePolicy,
-} from './api'
+import { errorText, type Me, type Token, useCurrentOrg, useMyTokens, usePolicy } from './api'
+import { useCreateMyToken, useRevokeMyToken } from './mutations'
 import { CreateTokenDialog, scopeSummary } from './tokens'
 import {
   Expiry,
@@ -54,12 +44,13 @@ export function TokensPane() {
 }
 
 function Tokens({ me }: { me: Me }) {
-  const qc = useQueryClient()
   const tokens = useMyTokens()
   const org = useCurrentOrg()
   const policy = usePolicy(org?.id)
   const siteText = useSiteText()
   const rows = useRowFocus()
+  const revokeMyToken = useRevokeMyToken(rows.gone)
+  const createMyToken = useCreateMyToken()
   const sort = useSort('token')
   const [creating, setCreating] = useState(false)
   const [revoking, setRevoking] = useState<Token>()
@@ -183,8 +174,6 @@ function Tokens({ me }: { me: Me }) {
         onConfirm={async () => {
           if (!revoking) return
           await revokeMyToken(revoking.id)
-          rows.gone()
-          await qc.invalidateQueries({ queryKey: keys.me('tokens') })
         }}
       />
       <CreateTokenDialog
@@ -198,11 +187,7 @@ function Tokens({ me }: { me: Me }) {
           // ponytail: the token limit of the current org only; the API enforces each org's own.
           maxDays: o.id === org?.id ? policy.data?.token_max_days : undefined,
         }))}
-        create={async (orgId, item) => {
-          const res = await createMyToken(orgId, item)
-          await qc.invalidateQueries({ queryKey: keys.me('tokens') })
-          return res
-        }}
+        create={createMyToken}
         focusAfter={(item) => rowEl(item.id)}
       />
     </CollectionPage>

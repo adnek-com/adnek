@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Plus, X } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import {
@@ -24,14 +24,14 @@ import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SwitchRow } from '@/components/ui/switch'
 import { toast } from '@/components/ui/toast'
-import { api, unwrap, unwrapEmpty } from '@/lib/api/client'
+import { api, unwrap } from '@/lib/api/client'
 import { keys } from '@/lib/api/keys'
 import type { components } from '@/lib/api/schema.gen'
 import { formatCount, formatDay } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { errorText, holds, type MeOrg, roleLabel, useCurrentOrg, useMe } from './api'
-import { withReauth } from './reauth'
+import { useDomainAction, useRemoveSSO, useSaveSSO, useTestSSO } from './mutations'
 import { SSO_START, ssoErrorText } from './sso-start'
 
 // Organization › Single sign-on: one OIDC or SAML connection, the org's
@@ -181,7 +181,6 @@ export function SSOPane() {
 }
 
 function SSOForm({ org, saved }: { org: MeOrg; saved: SSOSettings }) {
-  const qc = useQueryClient()
   const canEdit = holds(org.permissions, 'security:manage')
   const readOnly = !canEdit
   const { form, set, dirty, reset, load } = useSavedForm(saved, toForm)
@@ -200,6 +199,8 @@ function SSOForm({ org, saved }: { org: MeOrg; saved: SSOSettings }) {
     !form.saml_metadata_url.trim() &&
     !form.saml_metadata_xml &&
     !(savedSAML && !conn?.saml_metadata_url)
+  const saveSSO = useSaveSSO()
+  const removeSSO = useRemoveSSO()
   const group = useDirtyGroup(t('Single sign-on'), {
     dirty,
     invalid: saml
@@ -223,11 +224,7 @@ function SSOForm({ org, saved }: { org: MeOrg; saved: SSOSettings }) {
           saml_metadata_xml: form.saml_metadata_xml || undefined,
           mfa_values: list(form.mfa_values),
         }
-        const next = await withReauth(() =>
-          unwrap(api.PUT('/api/v1/orgs/{org_id}/sso', { ...path(org.id), body })),
-        )
-        load(next)
-        qc.setQueryData(key(org.id), next)
+        load(await saveSSO({ org: org.id, body }))
         toast({ title: t('Changes saved'), tone: 'success' })
       } catch (e) {
         setError(errorText(e))
@@ -238,6 +235,7 @@ function SSOForm({ org, saved }: { org: MeOrg; saved: SSOSettings }) {
     onDiscard: reset,
   })
 
+  const testSSO = useTestSSO()
   async function testDiscovery() {
     setTesting(true)
     try {
@@ -248,9 +246,7 @@ function SSOForm({ org, saved }: { org: MeOrg; saved: SSOSettings }) {
             saml_metadata_xml: form.saml_metadata_xml || undefined,
           }
         : { issuer: form.issuer.trim() }
-      const r = await withReauth(() =>
-        unwrap(api.POST('/api/v1/orgs/{org_id}/sso/test', { ...path(org.id), body })),
-      )
+      const r = await testSSO(org.id, body)
       setTestResult(
         !r.ok
           ? { ok: false, text: r.error ?? t('The test failed.') }
@@ -617,10 +613,7 @@ function SSOForm({ org, saved }: { org: MeOrg; saved: SSOSettings }) {
             title={t('Remove single sign-on?')}
             confirm={t('Remove')}
             onConfirm={async () => {
-              await withReauth(() =>
-                unwrapEmpty(api.DELETE('/api/v1/orgs/{org_id}/sso', path(org.id))),
-              )
-              await qc.invalidateQueries({ queryKey: key(org.id) })
+              await removeSSO(org.id)
               toast({ title: t('Single sign-on removed'), tone: 'success' })
             }}
           />
@@ -933,18 +926,15 @@ function DomainsGroup({
   domains: Domain[]
   canEdit: boolean
 }) {
-  const qc = useQueryClient()
+  const domainAction = useDomainAction()
   const [name, setName] = useState('')
   const [busy, setBusy] = useState<string>()
   const [error, setError] = useState<string>()
-  const refresh = () => qc.invalidateQueries({ queryKey: key(org) })
-
   async function run(id: string, fn: () => Promise<unknown>, done?: string) {
     setBusy(id)
     setError(undefined)
     try {
-      await withReauth(fn)
-      await refresh()
+      await fn()
       if (done) toast({ title: done, tone: 'success' })
       return true
     } catch (e) {
@@ -958,15 +948,10 @@ function DomainsGroup({
   async function add(e: FormEvent) {
     e.preventDefault()
     if (!name.trim()) return
-    const ok = await run('add', () =>
-      unwrap(
-        api.POST('/api/v1/orgs/{org_id}/domains', { ...path(org), body: { domain: name.trim() } }),
-      ),
-    )
+    const ok = await run('add', () => domainAction(org, 'add', name.trim()))
     if (ok) setName('')
   }
 
-  const dpath = (domain: string) => ({ params: { path: { org_id: org, domain } } })
   return (
     <Group
       title={t('Domains')}
@@ -1006,13 +991,7 @@ function DomainsGroup({
                   onClick={() =>
                     void run(
                       `v:${d.domain}`,
-                      () =>
-                        unwrap(
-                          api.POST(
-                            '/api/v1/orgs/{org_id}/domains/{domain}/verify',
-                            dpath(d.domain),
-                          ),
-                        ),
+                      () => domainAction(org, 'verify', d.domain),
                       t('Domain verified'),
                     )
                   }
@@ -1024,11 +1003,7 @@ function DomainsGroup({
                 variant="ghost"
                 loading={busy === `d:${d.domain}`}
                 onClick={() =>
-                  void run(`d:${d.domain}`, () =>
-                    unwrapEmpty(
-                      api.DELETE('/api/v1/orgs/{org_id}/domains/{domain}', dpath(d.domain)),
-                    ),
-                  )
+                  void run(`d:${d.domain}`, () => domainAction(org, 'remove', d.domain))
                 }
               >
                 {t('Remove')}

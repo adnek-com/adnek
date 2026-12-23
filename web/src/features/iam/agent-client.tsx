@@ -14,13 +14,8 @@ import {
 import { Field, Input, Textarea } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { t } from '@/lib/i18n'
-import {
-  type CreatedToken,
-  errorText,
-  type MeOrg,
-  rotateServiceAccountClient,
-  type Token,
-} from './api'
+import { type CreatedToken, errorText, type MeOrg, type Token } from './api'
+import { useRotateServiceAccountClient } from './mutations'
 import { ReauthGate } from './reauth-dialog'
 
 // OAuth client credentials of agents (MCP extension "OAuth Client Credentials"): instead of a bearer token, a headless
@@ -209,6 +204,7 @@ export function RotateClientDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const [created, setCreated] = useState<CreatedToken>()
+  const rotateServiceAccountClient = useRotateServiceAccountClient()
   const keys = signIn === 'private_key_jwt' ? parseJwks(jwks) : {}
   async function save(e: FormEvent) {
     e.preventDefault()

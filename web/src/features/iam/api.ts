@@ -851,6 +851,66 @@ export const decideConsent = async (d: ConsentDecision) =>
     }),
   )
 
+// ── Organization, trash, single sign-on ──────────────────────────────────────────────────────
+
+export const createOrg = (name: string) => unwrap(api.POST('/api/v1/orgs', { body: { name } }))
+
+export const renameOrg = (org: number, name: string) =>
+  unwrap(api.PATCH('/api/v1/orgs/{org_id}', { ...path(org), body: { name } }))
+
+export const deleteOrg = (org: number, confirmName: string) =>
+  withReauth(() =>
+    unwrapEmpty(
+      api.DELETE('/api/v1/orgs/{org_id}', { ...path(org), body: { confirm_name: confirmName } }),
+    ),
+  )
+
+export const restoreSite = (org: number, id: number) =>
+  unwrapEmpty(
+    api.POST('/api/v1/orgs/{org_id}/trash/{id}/restore', {
+      params: { path: { org_id: org, id } },
+    }),
+  )
+
+// Delete permanently (from the trash): Sensitive on the server, so a sign-in older than 10 minutes asks again.
+export const purgeSite = (id: number, confirmName: string) =>
+  withReauth(() =>
+    unwrapEmpty(
+      api.DELETE('/api/v1/sites/{id}', {
+        params: { path: { id } },
+        body: { confirm_name: confirmName },
+      }),
+    ),
+  )
+
+type Body<P extends keyof paths, M extends keyof paths[P]> =
+  NonNullable<paths[P][M] extends { requestBody?: infer B } ? B : never> extends {
+    content: { 'application/json': infer J }
+  }
+    ? J
+    : never
+
+export type SSOInput = Body<'/api/v1/orgs/{org_id}/sso', 'put'>
+
+export const saveSSO = (org: number, body: SSOInput) =>
+  withReauth(() => unwrap(api.PUT('/api/v1/orgs/{org_id}/sso', { ...path(org), body })))
+
+export const testSSO = (org: number, body: Body<'/api/v1/orgs/{org_id}/sso/test', 'post'>) =>
+  withReauth(() => unwrap(api.POST('/api/v1/orgs/{org_id}/sso/test', { ...path(org), body })))
+
+export const removeSSO = (org: number) =>
+  withReauth(() => unwrapEmpty(api.DELETE('/api/v1/orgs/{org_id}/sso', path(org))))
+
+export const domainAction = (org: number, action: 'add' | 'verify' | 'remove', domain: string) =>
+  withReauth<unknown>(() => {
+    const at = { params: { path: { org_id: org, domain } } }
+    if (action === 'add')
+      return unwrap(api.POST('/api/v1/orgs/{org_id}/domains', { ...path(org), body: { domain } }))
+    if (action === 'verify')
+      return unwrap(api.POST('/api/v1/orgs/{org_id}/domains/{domain}/verify', at))
+    return unwrapEmpty(api.DELETE('/api/v1/orgs/{org_id}/domains/{domain}', at))
+  })
+
 // ── Messages ─────────────────────────────────────────────────────────────────────────────────
 
 /** "Try again in 3 minutes." from Retry-After; never says which part of a sign-in failed. */

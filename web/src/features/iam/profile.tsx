@@ -30,13 +30,12 @@ import {
   errorText,
   type Me,
   type MeUser,
-  requestEmailVerification,
   roleLabel,
   setCurrentOrg,
-  updateProfile,
   useCurrentOrg,
   useSetupStatus,
 } from './api'
+import { useRequestEmailVerification, useUpdateProfile } from './mutations'
 import { methodLabel, SIGN_IN, twoStepOn, useSessionUser } from './you-common'
 
 // ── Profile (T2) ─────────────────────────────────────────────────────────────────────────────
@@ -64,6 +63,8 @@ const languageName = (l: string) => new Intl.DisplayNames([l], { type: 'language
 
 function ProfileForm({ me }: { me: Me }) {
   const qc = useQueryClient()
+  const updateProfile = useUpdateProfile()
+  const requestEmailVerification = useRequestEmailVerification()
   const setup = useSetupStatus()
   const current = useCurrentOrg()
   const id = useId()
@@ -92,7 +93,7 @@ function ProfileForm({ me }: { me: Me }) {
       setSaving(true)
       setError(undefined)
       try {
-        const next = await updateProfile({
+        await updateProfile({
           name: name.trim(),
           ...(lang !== storedLang ? { locale: lang } : {}),
         })
@@ -101,7 +102,6 @@ function ProfileForm({ me }: { me: Me }) {
           setStoredUiLanguage(lang as UiLanguage)
           window.location.reload()
         }
-        qc.setQueryData(keys.me(), next)
         toast({ title: t('Changes saved'), tone: 'success' })
       } catch (e) {
         setError(errorText(e))

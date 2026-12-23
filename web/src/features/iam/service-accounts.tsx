@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useId, useRef, useState } from 'react'
 import { CollectionPage, DangerButton } from '@/components/settings/page'
 import { focusRow, useRowFocus } from '@/components/settings/row-focus'
@@ -24,31 +23,32 @@ import { RelTime } from '@/components/ui/rel-time'
 import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from '@/components/ui/toast'
-import { keys } from '@/lib/api/keys'
 import { formatDate } from '@/lib/format'
 import { lower, t, tr } from '@/lib/i18n'
 import {
   type CreatedToken,
-  createServiceAccount,
-  createServiceToken,
-  deleteServiceAccount,
   errorText,
   holds,
   type MeOrg,
   type RoleInfo,
-  revokeServiceToken,
   roleLabel,
   type SaKind,
   type SaRole,
   type ServiceAccount,
   type Token,
-  updateServiceAccount,
   useOrgTokens,
   usePolicy,
   useRoles,
   useServiceAccounts,
   useServiceAccountTokens,
 } from './api'
+import {
+  useCreateServiceAccount,
+  useCreateServiceToken,
+  useDeleteServiceAccount,
+  useRevokeServiceToken,
+  useSetServiceAccountDisabled,
+} from './mutations'
 import { NoOrgAccess, useOrg, VISITOR_DATA_ROLES } from './org-common'
 import { ReauthGate } from './reauth-dialog'
 import { RoleSelect } from './role-picker'
@@ -293,7 +293,6 @@ function CreateServiceAccountDialog({
   onClose: (id?: number) => void
   onCloseAutoFocus: (e: Event) => void
 }) {
-  const qc = useQueryClient()
   const roles = useRoles()
   const policy = usePolicy(org.id)
   const id = useId()
@@ -307,6 +306,9 @@ function CreateServiceAccountDialog({
   const [error, setError] = useState<string>()
   const [sa, setSa] = useState<ServiceAccount>()
   const [token, setToken] = useState<CreatedToken>()
+
+  const createServiceAccount = useCreateServiceAccount()
+  const createServiceToken = useCreateServiceToken(setToken)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -322,7 +324,6 @@ function CreateServiceAccountDialog({
         role: role as SaRole,
         visitor_data: VISITOR_DATA_ROLES.includes(role) ? visitorData : undefined,
       })
-      await qc.invalidateQueries({ queryKey: keys.org(org.id, 'service-accounts') })
       setSa(made)
     } catch (err) {
       setError(errorText(err))
@@ -381,8 +382,7 @@ function CreateServiceAccountDialog({
               ]}
               onCancel={() => onClose(sa.id)}
               create={async (_, item) => {
-                setToken(await createServiceToken(org.id, sa.id, item))
-                await qc.invalidateQueries({ queryKey: keys.org(org.id) })
+                await createServiceToken(org.id, sa.id, item)
               }}
             />
           ) : (
@@ -474,7 +474,6 @@ function ServiceAccountSheet({
   onDeleted: () => void
   onCloseAutoFocus: (e: Event) => void
 }) {
-  const qc = useQueryClient()
   const roles = useRoles()
   const tokens = useServiceAccountTokens(org.id, sa.id)
   const policy = usePolicy(org.id)
@@ -487,14 +486,19 @@ function ServiceAccountSheet({
   const createButton = useRef<HTMLButtonElement>(null)
   const promptId = useId()
   const secret = typeof mode === 'object'
-  const refresh = () => qc.invalidateQueries({ queryKey: keys.org(org.id, 'service-accounts') })
+  const setServiceAccountDisabled = useSetServiceAccountDisabled()
+  const revokeServiceToken = useRevokeServiceToken()
+  const createServiceToken = useCreateServiceToken(setMode)
+  const deleteServiceAccount = useDeleteServiceAccount(() => {
+    toast({ title: t('{name} deleted', { name: sa.name }), tone: 'success' })
+    onDeleted()
+  })
 
   async function setDisabled(disabled: boolean, undo = false) {
     setBusy('status')
     setError(undefined)
     try {
-      await updateServiceAccount(org.id, sa.id, { disabled })
-      await refresh()
+      await setServiceAccountDisabled(org.id, sa.id, disabled)
       toast({
         title: disabled
           ? t('{name} disabled', { name: sa.name })
@@ -534,7 +538,6 @@ function ServiceAccountSheet({
     setError(undefined)
     try {
       await revokeServiceToken(org.id, sa.id, item.id)
-      await qc.invalidateQueries({ queryKey: keys.org(org.id) })
       setRevoking(undefined)
       toast({ title: t('“{name}” revoked', { name: item.name }), tone: 'success' })
       focusToken(next?.id)
@@ -550,9 +553,6 @@ function ServiceAccountSheet({
     setError(undefined)
     try {
       await deleteServiceAccount(org.id, sa.id)
-      toast({ title: t('{name} deleted', { name: sa.name }), tone: 'success' })
-      onDeleted()
-      await refresh()
     } catch (e) {
       setError(errorText(e))
       setBusy(undefined)
@@ -626,8 +626,7 @@ function ServiceAccountSheet({
               ]}
               onCancel={() => setMode('view')}
               create={async (_, item) => {
-                setMode(await createServiceToken(org.id, sa.id, item))
-                await qc.invalidateQueries({ queryKey: keys.org(org.id) })
+                await createServiceToken(org.id, sa.id, item)
               }}
             />
           ) : (

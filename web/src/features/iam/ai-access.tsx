@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import {
@@ -32,7 +31,6 @@ import { RelTime } from '@/components/ui/rel-time'
 import { Select } from '@/components/ui/select'
 import { useOrgApprovals } from '@/features/approvals/api'
 import { ApprovalTable } from '@/features/approvals/approvals'
-import { keys } from '@/lib/api/keys'
 import { t } from '@/lib/i18n'
 import { RotateClientDialog } from './agent-client'
 import { ConnectAgentDialog, canSupervise, splitNetworks } from './agent-wizard'
@@ -44,17 +42,9 @@ import {
   type MeOrg,
   type OAuthGrant,
   type Restrictions,
-  revokeAllAIAccess,
-  revokeOrgOAuthGrant,
-  revokeServiceToken,
   roleLabel,
   type ServiceAccount,
-  setMyOAuthGrantRestrictions,
-  setServiceTokenRestrictions,
-  setWriteWithoutConfirmation,
   type Token,
-  updateEmbedProfile,
-  updateServiceAccount,
   useAuditEvents,
   useCurrentOrg,
   useEmbedProfiles,
@@ -68,6 +58,16 @@ import {
 } from './api'
 import { actorName, eventLabel, Outcome } from './audit'
 import { EMBED_TOOLS, EmbedProfileDialog } from './embed-profile-dialog'
+import {
+  useRevokeAgentTokens,
+  useRevokeAllAIAccess,
+  useRevokeOrgOAuthGrant,
+  useSetMyOAuthGrantRestrictions,
+  useSetServiceTokenRestrictions,
+  useSetWriteWithoutConfirmation,
+  useUpdateAgent,
+  useUpdateEmbedProfile,
+} from './mutations'
 import { ReauthGate } from './reauth-dialog'
 import { McpRestrictionsFields, restricted, scopeSummary } from './tokens'
 import { Expiry, useSiteText } from './you-common'
@@ -238,6 +238,7 @@ function AgentDialog({
   const supervisorError = !eligible.some((m) => String(m.user_id) === supervisor)
     ? t('Choose a member who holds at least the agent’s role.')
     : undefined
+  const updateAgent = useUpdateAgent()
   async function save(e: FormEvent) {
     e.preventDefault()
     setTried(true)
@@ -245,7 +246,7 @@ function AgentDialog({
     setBusy(true)
     setError(undefined)
     try {
-      await updateServiceAccount(org.id, agent.id, {
+      await updateAgent(org.id, agent.id, {
         group: group.trim(),
         supervisor_user_id: Number(supervisor),
         allowed_cidrs: splitNetworks(cidrs),
@@ -334,7 +335,6 @@ function AgentDialog({
 export function AiAccessPane() {
   const org = useCurrentOrg()
   const me = useMe()
-  const qc = useQueryClient()
   const perms = org?.permissions ?? []
   const can = holds(perms, 'tokens:manage') && holds(perms, 'service_accounts:manage')
   const grants = useOrgOAuthGrants(org?.id, can)
@@ -361,6 +361,14 @@ export function AiAccessPane() {
   // undefined: closed; null: a new profile.
   const [editProfile, setEditProfile] = useState<EmbedProfile | null>()
   const [toggleProfile, setToggleProfile] = useState<EmbedProfile>()
+
+  const setMyOAuthGrantRestrictions = useSetMyOAuthGrantRestrictions()
+  const setServiceTokenRestrictions = useSetServiceTokenRestrictions()
+  const updateEmbedProfile = useUpdateEmbedProfile()
+  const revokeOrgOAuthGrant = useRevokeOrgOAuthGrant()
+  const revokeAgentTokens = useRevokeAgentTokens()
+  const setWriteWithoutConfirmation = useSetWriteWithoutConfirmation()
+  const revokeAllAIAccess = useRevokeAllAIAccess()
 
   if (!org || !can)
     return (
@@ -397,7 +405,6 @@ export function AiAccessPane() {
     setFeed({ label, filters: { days: 30, ...filters } })
     document.getElementById('ai-activity')?.scrollIntoView({ block: 'start' })
   }
-  const refresh = () => qc.invalidateQueries({ queryKey: keys.org(org.id) })
 
   const grantColumns: DataTableColumn<OAuthGrant>[] = [
     {
@@ -877,24 +884,9 @@ export function AiAccessPane() {
         </Row>
       </DangerZone>
 
-      {connecting && (
-        <ConnectAgentDialog
-          org={org}
-          onClose={() => {
-            setConnecting(false)
-            void refresh()
-          }}
-        />
-      )}
+      {connecting && <ConnectAgentDialog org={org} onClose={() => setConnecting(false)} />}
       {editAgent && (
-        <AgentDialog
-          org={org}
-          agent={editAgent}
-          onClose={async (saved) => {
-            setEditAgent(undefined)
-            if (saved) await refresh()
-          }}
-        />
+        <AgentDialog org={org} agent={editAgent} onClose={() => setEditAgent(undefined)} />
       )}
       {rotate && (
         <RotateClientDialog
@@ -902,20 +894,14 @@ export function AiAccessPane() {
           agentId={rotate.agent.id}
           agentName={rotate.agent.name}
           client={rotate.client}
-          onClose={async (saved) => {
-            setRotate(undefined)
-            if (saved) await refresh()
-          }}
+          onClose={() => setRotate(undefined)}
         />
       )}
       {editProfile !== undefined && (
         <EmbedProfileDialog
           org={org}
           profile={editProfile ?? undefined}
-          onClose={async (saved) => {
-            setEditProfile(undefined)
-            if (saved) await refresh()
-          }}
+          onClose={() => setEditProfile(undefined)}
         />
       )}
       <ConfirmDialog
@@ -938,18 +924,9 @@ export function AiAccessPane() {
         onConfirm={async () => {
           if (!toggleProfile) return
           await updateEmbedProfile(org.id, toggleProfile.id, { enabled: !toggleProfile.enabled })
-          await refresh()
         }}
       />
-      {editing && (
-        <RestrictionsDialog
-          editing={editing}
-          onClose={async (saved) => {
-            setEditing(undefined)
-            if (saved) await refresh()
-          }}
-        />
-      )}
+      {editing && <RestrictionsDialog editing={editing} onClose={() => setEditing(undefined)} />}
       <ConfirmDialog
         open={!!disconnect}
         onOpenChange={(o) => !o && setDisconnect(undefined)}
@@ -962,7 +939,6 @@ export function AiAccessPane() {
         onConfirm={async () => {
           if (!disconnect) return
           await revokeOrgOAuthGrant(org.id, disconnect.id)
-          await refresh()
         }}
       />
       <ConfirmDialog
@@ -975,9 +951,11 @@ export function AiAccessPane() {
         confirm={t('Revoke')}
         onConfirm={async () => {
           if (!revokeAgent) return
-          for (const tok of revokeAgent.tokens)
-            await revokeServiceToken(org.id, revokeAgent.id, tok.id)
-          await refresh()
+          await revokeAgentTokens(
+            org.id,
+            revokeAgent.id,
+            revokeAgent.tokens.map((tok) => tok.id),
+          )
         }}
       />
       <ConfirmDialog
@@ -1008,7 +986,6 @@ export function AiAccessPane() {
             confirmMode.id,
             !confirmMode.write_without_confirmation,
           )
-          await refresh()
         }}
       >
         {/* Propose turns a confirmation into an approval, which is never skipped: only direct tokens are affected. */}
@@ -1040,7 +1017,6 @@ export function AiAccessPane() {
         confirm={t('Revoke all')}
         onConfirm={async () => {
           await revokeAllAIAccess(org.id)
-          await refresh()
         }}
       />
     </FormPage>

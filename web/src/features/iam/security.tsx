@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import {
@@ -30,26 +29,27 @@ import {
 import { Field, Input } from '@/components/ui/input'
 import { RelTime } from '@/components/ui/rel-time'
 import { toast } from '@/components/ui/toast'
-import { keys } from '@/lib/api/keys'
 import { formatDate } from '@/lib/format'
 import { t, tr } from '@/lib/i18n'
 import {
-  changePassword,
-  createPasskeyCredential,
-  deletePasskey,
-  disableTotp,
   errorText,
   type MeUser,
   type Passkey,
-  renamePasskey,
-  revokeOtherSessions,
-  revokeSession,
   type SessionInfo,
-  savePasskey,
   usePasskeys,
   useSessions,
   useSetupStatus,
 } from './api'
+import {
+  useChangePassword,
+  useCreatePasskeyCredential,
+  useDeletePasskey,
+  useDisableTotp,
+  useRenamePasskey,
+  useRevokeOtherSessions,
+  useRevokeSession,
+  useSavePasskey,
+} from './mutations'
 import { ReauthGate } from './reauth-dialog'
 import { MIN_PASSWORD, passwordError } from './setup-wizard'
 import { RegenerateCodesDialog, TotpDialog } from './totp-dialog'
@@ -89,7 +89,8 @@ export function SecurityPane() {
 type SecurityDialog = 'password' | 'passkey' | 'totp' | 'totp-off' | 'codes' | 'others'
 
 function Security({ user }: { user: MeUser }) {
-  const qc = useQueryClient()
+  const disableTotp = useDisableTotp()
+  const revokeOtherSessions = useRevokeOtherSessions()
   const setup = useSetupStatus()
   const [dialog, setDialog] = useState<SecurityDialog>()
   const close = () => setDialog(undefined)
@@ -202,7 +203,6 @@ function Security({ user }: { user: MeUser }) {
         confirm={t('Turn off')}
         onConfirm={async () => {
           await disableTotp()
-          await qc.invalidateQueries({ queryKey: keys.me() })
         }}
       />
       <ConfirmDialog
@@ -213,7 +213,6 @@ function Security({ user }: { user: MeUser }) {
         confirm={t('Sign out')}
         onConfirm={async () => {
           await revokeOtherSessions()
-          await qc.invalidateQueries({ queryKey: keys.me('sessions') })
         }}
       />
     </>
@@ -225,12 +224,12 @@ const codesLabel = (n?: number) =>
   n === undefined ? t('Recovery codes') : n === 1 ? t('1 code left') : t('{n} codes left', { n })
 
 function PasskeysSection({ enabled, onAdd }: { enabled: boolean; onAdd: () => void }) {
-  const qc = useQueryClient()
   const passkeys = usePasskeys()
   const rows = useRowFocus()
   const sort = useSort('added', true)
   const [removing, setRemoving] = useState<Passkey>()
   const [renaming, setRenaming] = useState<number>()
+  const deletePasskey = useDeletePasskey(rows.gone)
   const list = passkeys.data ?? []
   const kind = (k: Passkey) => (k.synced ? t('Synced') : t('This device'))
   const columns: DataTableColumn<Passkey>[] = [
@@ -366,8 +365,6 @@ function PasskeysSection({ enabled, onAdd }: { enabled: boolean; onAdd: () => vo
         onConfirm={async () => {
           if (!removing) return
           await deletePasskey(removing.id)
-          rows.gone()
-          await qc.invalidateQueries({ queryKey: keys.me() })
         }}
       />
     </Section>
@@ -376,7 +373,7 @@ function PasskeysSection({ enabled, onAdd }: { enabled: boolean; onAdd: () => vo
 
 /** settings.md §4 inline rename: Enter (or leaving the field) saves, Esc cancels. */
 function PasskeyNameInput({ passkey, onDone }: { passkey: Passkey; onDone: () => void }) {
-  const qc = useQueryClient()
+  const renamePasskey = useRenamePasskey()
   const [name, setName] = useState(passkey.name)
   const busy = useRef(false)
 
@@ -387,7 +384,6 @@ function PasskeyNameInput({ passkey, onDone }: { passkey: Passkey; onDone: () =>
     busy.current = true
     try {
       await renamePasskey(passkey.id, next)
-      await qc.invalidateQueries({ queryKey: keys.me('passkeys') })
       toast({ title: t('Passkey renamed to “{next}”', { next }), tone: 'success' })
     } catch (e) {
       toast({ title: t('Couldn’t rename the passkey'), description: errorText(e), tone: 'error' })
@@ -434,13 +430,13 @@ export function recentSessions(list: SessionInfo[], others = SESSIONS_SHOWN): Se
 }
 
 function SessionsSection({ onSignOutOthers }: { onSignOutOthers: () => void }) {
-  const qc = useQueryClient()
   const sessions = useSessions()
   const rows = useRowFocus()
   const sort = useSort('active', true)
   const [target, setTarget] = useState<SessionInfo>()
   const [all, setAll] = useState(false)
   const [live, setLive] = useState('')
+  const revokeSession = useRevokeSession(rows.gone)
   const toggle = useRef<HTMLButtonElement>(null)
   const tableId = useId()
   const list = sessions.data ?? []
@@ -576,8 +572,6 @@ function SessionsSection({ onSignOutOthers }: { onSignOutOthers: () => void }) {
         onConfirm={async () => {
           if (!target) return
           await revokeSession(target.id)
-          rows.gone()
-          await qc.invalidateQueries({ queryKey: keys.me('sessions') })
         }}
       />
     </Section>
@@ -597,6 +591,7 @@ export function passwordHint(pw: string): string {
 }
 
 function PasswordDialog({ hasPassword, onClose }: { hasPassword: boolean; onClose: () => void }) {
+  const changePassword = useChangePassword()
   const [pw, setPw] = useState('')
   const [confirm, setConfirm] = useState('')
   const [tried, setTried] = useState(false)
@@ -681,7 +676,8 @@ function defaultPasskeyName(): string {
 
 /** The browser prompt first (after the reauth step if needed), then name it and Save (§5.4). */
 function AddPasskeyDialog({ onClose }: { onClose: () => void }) {
-  const qc = useQueryClient()
+  const createPasskeyCredential = useCreatePasskeyCredential()
+  const savePasskey = useSavePasskey()
   const [cred, setCred] = useState<Awaited<ReturnType<typeof createPasskeyCredential>>>()
   const [name, setName] = useState(defaultPasskeyName)
   const [error, setError] = useState<string>()
@@ -709,7 +705,6 @@ function AddPasskeyDialog({ onClose }: { onClose: () => void }) {
     setError(undefined)
     try {
       const k = await savePasskey(cred, name.trim() || t('Passkey'))
-      await qc.invalidateQueries({ queryKey: keys.me() })
       toast({ title: t('Passkey “{name}” added', { name: k.name }), tone: 'success' })
       onClose()
     } catch (x) {

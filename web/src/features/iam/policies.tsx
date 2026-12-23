@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 import { Aside, FactList, FormPage, Group, Row, Value } from '@/components/settings/page'
@@ -9,18 +8,9 @@ import { CheckRow, Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SwitchRow } from '@/components/ui/switch'
 import { toast } from '@/components/ui/toast'
-import { keys } from '@/lib/api/keys'
 import { t } from '@/lib/i18n'
-import {
-  errorText,
-  holds,
-  type MeOrg,
-  type Policy,
-  updatePolicy,
-  useMe,
-  useMembers,
-  usePolicy,
-} from './api'
+import { errorText, holds, type MeOrg, type Policy, useMe, useMembers, usePolicy } from './api'
+import { useSavePolicy } from './mutations'
 import { NoOrgAccess, useOrg } from './org-common'
 
 // ── Security policies (T2, settings.md §7) ───────────────────────────────────────────────────
@@ -188,21 +178,19 @@ function PolicySwitch({
 }
 
 function PolicyForm({ org, saved }: { org: MeOrg; saved: Policy }) {
-  const qc = useQueryClient()
+  const savePolicy = useSavePolicy(org.id, saved)
   const me = useMe().data
   const canEdit = holds(org.permissions, 'security:manage')
   const readOnly = !canEdit
   const members = useMembers(holds(org.permissions, 'members:read') ? org.id : undefined)
   const [error, setError] = useState<string>()
-  const key = keys.org(org.id, 'policies')
   // Saves run one after another, each on the latest stored policy (Save all → no lost fields).
   const queue = useRef<Promise<unknown>>(Promise.resolve())
   const persist = (fields: Partial<Policy>) => {
     const run = queue.current.then(async () => {
       setError(undefined)
       try {
-        const cur = qc.getQueryData<Policy>(key) ?? saved
-        qc.setQueryData(key, await updatePolicy(org.id, { ...cur, ...fields }))
+        await savePolicy(fields)
         toast({ title: t('Changes saved'), tone: 'success' })
         return true
       } catch (e) {

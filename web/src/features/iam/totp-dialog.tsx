@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { Copy, Download } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Banner } from '@/components/ui/banner'
@@ -15,10 +14,10 @@ import {
 import { CheckRow, Field, Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ApiError } from '@/lib/api/client'
-import { keys } from '@/lib/api/keys'
 import { copyText } from '@/lib/clipboard'
 import { t } from '@/lib/i18n'
-import { beginTotp, confirmTotp, errorText, regenerateRecoveryCodes } from './api'
+import { errorText } from './api'
+import { useBeginTotp, useConfirmTotp, useRegenerateRecoveryCodes } from './mutations'
 import { encodeQr, qrPath } from './qr'
 import { ReauthGate } from './reauth-dialog'
 
@@ -43,7 +42,8 @@ export function QrCode({ value, label }: { value: string; label: string }) {
 
 /** §5.4 TOTP: dialog lg, 3 steps (scan → 6-digit code, verified on the 6th digit → recovery codes). */
 export function TotpDialog({ email, onClose }: { email: string; onClose: () => void }) {
-  const qc = useQueryClient()
+  const beginTotp = useBeginTotp()
+  const confirmTotp = useConfirmTotp()
   const id = useId()
   const [step, setStep] = useState<1 | 2 | 3>(1)
   const [setup, setSetup] = useState<{ secret: string; otpauth_uri: string }>()
@@ -77,7 +77,6 @@ export function TotpDialog({ email, onClose }: { email: string; onClose: () => v
       const res = await confirmTotp(setup.secret, value)
       setCodes(res.recovery_codes)
       setStep(3)
-      void qc.invalidateQueries({ queryKey: keys.me() })
     } catch (x) {
       setError(
         x instanceof ApiError && (x.status === 401 || x.status === 422)
@@ -263,7 +262,7 @@ function RecoveryCodesStep({
 
 /** Dialog md: confirm (reauth step if needed) → the new codes. */
 export function RegenerateCodesDialog({ onClose }: { onClose: () => void }) {
-  const qc = useQueryClient()
+  const regenerateRecoveryCodes = useRegenerateRecoveryCodes()
   const [codes, setCodes] = useState<string[]>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -272,7 +271,6 @@ export function RegenerateCodesDialog({ onClose }: { onClose: () => void }) {
     setError(undefined)
     try {
       setCodes((await regenerateRecoveryCodes()).recovery_codes)
-      void qc.invalidateQueries({ queryKey: keys.me() })
     } catch (e) {
       setError(errorText(e))
     } finally {
