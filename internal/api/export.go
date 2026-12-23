@@ -193,23 +193,20 @@ func registerExport(api huma.API, h *handlers) {
 			return nil, err
 		}
 		b := in.Body
-		verbEN, verbDE := "changed", "geändert"
-		switch _, _, err := h.o.Export.Get(ctx, in.OrgID); {
-		case errors.Is(err, export.ErrNotConfigured):
-			verbEN, verbDE = "set up", "eingerichtet"
-		case err != nil:
-			return nil, dataExportError(ctx, err)
-		}
 		d, err := h.o.Export.Save(ctx, in.OrgID, export.Input{Enabled: b.Enabled, Endpoint: b.Endpoint, Bucket: b.Bucket,
 			Prefix: b.Prefix, Region: b.Region, AccessKeyID: b.AccessKeyID, Secret: b.Secret, VisitorIDs: b.VisitorIDs})
 		if err != nil {
 			return nil, dataExportError(ctx, err)
 		}
+		verbEN, verbDE := "changed", "geändert"
+		if d.CreatedAt.Equal(d.UpdatedAt) { // inserted: the upsert's update branch moves updated_at only
+			verbEN, verbDE = "set up", "eingerichtet"
+		}
+		emailed := h.notifyExportChange(ctx, p, in.OrgID, d, verbEN, verbDE)
 		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "data_export.saved", TargetType: "data_export", Details: map[string]any{
 			"enabled": d.Enabled, "endpoint": d.Endpoint, "bucket": d.Bucket, "prefix": d.Prefix, "region": d.Region,
 			"access_key_id": d.AccessKeyID, "secret_changed": b.Secret != "", "visitor_ids": d.VisitorIDs,
-			"owners_emailed": mail.Enabled(h.o.Mail)}})
-		h.notifyExportChange(ctx, p, in.OrgID, d, verbEN, verbDE)
+			"owners_emailed": emailed}})
 		_, runs, err := h.o.Export.Get(ctx, in.OrgID)
 		if err != nil {
 			return nil, dataExportError(ctx, err)
@@ -233,9 +230,9 @@ func registerExport(api huma.API, h *handlers) {
 		if err := h.o.Export.Delete(ctx, in.OrgID); err != nil {
 			return nil, dataExportError(ctx, err)
 		}
+		emailed := h.notifyExportChange(ctx, p, in.OrgID, d, "removed", "entfernt")
 		h.audit(ctx, audit.Event{OrgID: in.OrgID, Action: "data_export.deleted", TargetType: "data_export",
-			Details: map[string]any{"endpoint": d.Endpoint, "bucket": d.Bucket, "owners_emailed": mail.Enabled(h.o.Mail)}})
-		h.notifyExportChange(ctx, p, in.OrgID, d, "removed", "entfernt")
+			Details: map[string]any{"endpoint": d.Endpoint, "bucket": d.Bucket, "owners_emailed": emailed}})
 		return nil, nil
 	})
 }
@@ -254,22 +251,23 @@ func (h *handlers) exportOp(ctx context.Context, orgID uint32, flags ...authz.Fl
 }
 
 // notifyExportChange tells every owner who set up, changed or removed the export bucket, and when. It names the
-// endpoint host and bucket, never the keys. Without SMTP the audit event is the notice.
-func (h *handlers) notifyExportChange(ctx context.Context, p authz.Principal, orgID uint32, d export.Destination, verbEN, verbDE string) {
+// endpoint host and bucket, never the keys, and returns the number of mails sent. Without SMTP the audit event is
+// the notice.
+func (h *handlers) notifyExportChange(ctx context.Context, p authz.Principal, orgID uint32, d export.Destination, verbEN, verbDE string) int {
 	if !mail.Enabled(h.o.Mail) {
-		return
+		return 0
 	}
 	who := fmt.Sprintf("user %d", p.UserID)
 	if u, err := h.o.IAM.User(ctx, p.UserID); err == nil {
 		who = u.Email
 	}
-	org := h.orgName(ctx, orgID)
+	org := cmp.Or(h.orgName(ctx, orgID), fmt.Sprintf("#%d", orgID))
 	host := d.Endpoint
 	if u, err := url.Parse(d.Endpoint); err == nil {
 		host = u.Host
 	}
 	at := time.Now().UTC()
-	h.notifyOwners(ctx, orgID, mail.Notice{
+	return h.notifyOwners(ctx, orgID, mail.Notice{
 		EN: fmt.Sprintf("%s %s the raw data export of the adnek organisation %s on %s.\nBucket: %s at %s", who, verbEN, org,
 			at.Format("2 Jan 2006 15:04 MST"), d.Bucket, host),
 		DE: fmt.Sprintf("%s hat den Rohdatenexport der adnek-Organisation %s am %s %s.\nBucket: %s auf %s", who, org,

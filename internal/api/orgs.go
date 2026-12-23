@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -217,22 +218,27 @@ func (h *handlers) orgName(ctx context.Context, orgID uint32) string {
 	return name
 }
 
-// notifyOwners emails every owner of org (owner changes, §3.2); without SMTP the audit event is the notice.
-func (h *handlers) notifyOwners(ctx context.Context, orgID uint32, what mail.Notice) {
+// notifyOwners emails every owner of org (owner changes, §3.2) and returns how many mails were sent; without SMTP
+// the audit event is the notice.
+func (h *handlers) notifyOwners(ctx context.Context, orgID uint32, what mail.Notice) (sent int) {
 	if !mail.Enabled(h.o.Mail) {
-		return
+		return 0
 	}
 	members, err := h.o.IAM.Members(ctx, orgID)
 	if err != nil {
-		return
+		slog.ErrorContext(ctx, "notify owners", "org", orgID, "err", err)
+		return 0
 	}
 	for _, m := range members {
 		if m.Role == authz.RoleOwner {
 			if err := h.o.Mail.Send(context.WithoutCancel(ctx), mail.SecurityNotice(m.User.Email, what, m.User.Locale)); err != nil {
 				h.mailFailed(ctx, err)
+			} else {
+				sent++
 			}
 		}
 	}
+	return sent
 }
 
 // Request and response bodies of the org endpoints.

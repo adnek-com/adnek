@@ -196,8 +196,9 @@ func TestIntegrationExport(t *testing.T) {
 	sealer, _ := iam.NewSealer(bytes.Repeat([]byte{7}, 32))
 	svc := &export.Service{Store: pg, Sealer: sealer, AllowPrivate: true}
 	in := export.Input{Enabled: true, Endpoint: endpoint, Bucket: "raw", Prefix: "adnek/", AccessKeyID: s3User, Secret: "wrong", VisitorIDs: true}
-	if _, err := svc.Save(ctx, org.ID, in); err != nil {
-		t.Fatal(err)
+	// The owners' mail says "set up" or "changed" by this: equal timestamps only on insert.
+	if d, err := svc.Save(ctx, org.ID, in); err != nil || !d.CreatedAt.Equal(d.UpdatedAt) {
+		t.Fatalf("first save = %+v, %v", d, err)
 	}
 	job := &export.Job{Svc: svc, Data: eng, HTTP: &http.Client{Timeout: time.Minute}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Now: func() time.Time { return day.Add(27 * time.Hour) }}
@@ -209,8 +210,8 @@ func TestIntegrationExport(t *testing.T) {
 		t.Fatalf("failed run = %+v, %v", runs, err)
 	}
 	in.Secret = s3Secret
-	if _, err := svc.Save(ctx, org.ID, in); err != nil {
-		t.Fatal(err)
+	if d, err := svc.Save(ctx, org.ID, in); err != nil || d.CreatedAt.Equal(d.UpdatedAt) {
+		t.Fatalf("second save = %+v, %v", d, err)
 	}
 	if _, err := job.RunOnce(ctx); err != nil {
 		t.Fatal(err)
