@@ -7,6 +7,9 @@ import (
 	"log/slog"
 	"net/netip"
 	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
 )
 
 // Actor types (audit_events.actor_type).
@@ -91,6 +94,38 @@ type Org struct {
 	Name string
 }
 
+// ChainStatus is the result of checking audit hash chains (migration 00139): one per organization, chain 0 for
+// instance-level events. Events written before the chains existed are not part of them.
+type ChainStatus struct {
+	Chains  int
+	Events  int64  // chained events checked
+	LastSeq int64  // the head's sequence number (one chain only)
+	Head    []byte // the head's hash (one chain only): recorded elsewhere, it proves later that history was not rewritten
+	Break   *ChainBreak
+}
+
+// ChainBreak is the first event at which a chain does not verify.
+type ChainBreak struct {
+	OrgID      uint32 // 0 = the instance-level chain
+	Seq        int64
+	EventID    int64 // 0 when the event is missing
+	OccurredAt time.Time
+	Reason     string // one of the Break* constants
+}
+
+// Break reasons.
+const (
+	BreakAltered   = "altered"   // the event's fields or hash were changed
+	BreakUnlinked  = "unlinked"  // it does not point to the event before it
+	BreakMissing   = "missing"   // events within retention are gone
+	BreakTruncated = "truncated" // the newest events are gone
+)
+
+var writeFailures = promauto.NewCounter(prometheus.CounterOpts{
+	Name: "adnek_audit_write_failures_total",
+	Help: "Audit events that could not be stored (the audited action went ahead; see the error log).",
+})
+
 // Writer writes audit events synchronously: everything audited so far is a security event (§4.8).
 // ponytail: no async batching; add the 1 s / 500 events batcher when high-volume events (MCP tool calls) arrive.
 type Writer struct {
@@ -101,8 +136,9 @@ type Writer struct {
 	Changed func(Event)
 }
 
-// Write stores e. A failure is logged, not returned: the audited action already happened, and an audit outage must
-// not turn into a login outage. A nil Writer discards (tests, CLI without a database).
+// Write stores e. A failure is counted (adnek_audit_write_failures_total) and logged, not returned: the audited
+// action already happened, and an audit outage must not turn into a login outage. A nil Writer discards (tests, CLI
+// without a database).
 func (w *Writer) Write(ctx context.Context, e Event) {
 	if w == nil || w.Store == nil {
 		return
@@ -118,7 +154,8 @@ func (w *Writer) Write(ctx context.Context, e Event) {
 		if log == nil {
 			log = slog.Default()
 		}
-		log.ErrorContext(ctx, "audit write failed", "action", e.Action, "err", err)
+		writeFailures.Inc()
+		log.ErrorContext(ctx, "audit write failed", "action", e.Action, "org_id", e.OrgID, "err", err)
 	} else if w.Changed != nil && e.Outcome == Success {
 		w.Changed(e)
 	}

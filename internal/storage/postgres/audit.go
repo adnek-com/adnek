@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -47,6 +48,94 @@ func (db *DB) InsertAuditEvent(ctx context.Context, e audit.Event) error {
 		p.Ip = nullText(e.IP.Unmap().String())
 	}
 	return iamErr("insert audit event", db.q.InsertAuditEvent(ctx, p))
+}
+
+// verifyChainSQL walks one audit hash chain (migration 00139) in a single statement, so the events and the head come
+// from one snapshot. %s selects the chain's events. A gap in seq is a purge, not a break, when the event before it is
+// older than the latest retention cutoff (purged_before); the same holds for the oldest events and for the newest
+// ones when the head is older than it. The hash comparison covers each event's own fields; the prev_hash comparison
+// the order and completeness.
+const verifyChainSQL = `WITH h AS (SELECT seq, hash, at, purged_before FROM audit_chain_heads WHERE org_id = $1),
+r AS (
+	SELECT e.id, e.occurred_at, e.seq, e.prev_hash, e.hash,
+		e.hash IS NOT DISTINCT FROM adnek_audit_hash(e.prev_hash, e.seq, e.id, e.occurred_at, e.org_id, e.actor_type,
+			e.actor_id, e.actor_label, e.credential_type, e.credential_id, e.oauth_client_id, e.action, e.target_type,
+			e.target_id, e.site_id, e.outcome, e.ip, e.user_agent, e.request_id, e.details) AS sealed,
+		lag(e.seq) OVER w AS p_seq, lag(e.hash) OVER w AS p_hash, lag(e.occurred_at) OVER w AS p_at
+	FROM audit_events e WHERE %s AND e.seq IS NOT NULL
+	WINDOW w AS (ORDER BY e.seq, e.id)
+),
+c AS (
+	SELECT r.*, CASE
+		WHEN NOT r.sealed THEN 'altered'
+		WHEN r.p_seq IS NULL AND r.seq = 1 AND r.prev_hash <> decode(repeat('00', 32), 'hex') THEN 'unlinked'
+		WHEN r.p_seq IS NULL AND r.seq > 1 AND (SELECT purged_before FROM h) IS NULL THEN 'missing'
+		WHEN r.p_seq = r.seq - 1 AND r.prev_hash <> r.p_hash THEN 'unlinked'
+		WHEN r.p_seq >= r.seq THEN 'unlinked'
+		WHEN r.p_seq < r.seq - 1 AND NOT ((r.p_at < (SELECT purged_before FROM h)) IS TRUE) THEN 'missing'
+	END AS reason
+	FROM r
+)
+SELECT (SELECT count(*) FROM c), COALESCE((SELECT max(seq) FROM c), 0), (SELECT hash FROM c ORDER BY seq DESC, id DESC LIMIT 1),
+	COALESCE(h.seq, 0), h.hash, (h.at < h.purged_before) IS TRUE,
+	b.seq, b.id, b.occurred_at, b.reason
+FROM (SELECT 1) one LEFT JOIN h ON true
+LEFT JOIN LATERAL (SELECT seq, id, occurred_at, reason FROM c WHERE reason IS NOT NULL ORDER BY seq, id LIMIT 1) b ON true`
+
+// VerifyAuditChain checks the hash chain of org orgID's audit events, 0 for the instance-level events, and returns
+// its first break (audit.ChainStatus.Break), if any.
+func (db *DB) VerifyAuditChain(ctx context.Context, orgID uint32) (audit.ChainStatus, error) {
+	oid, err := dbID(orgID)
+	if err != nil {
+		return audit.ChainStatus{}, err
+	}
+	where := "e.org_id = $1"
+	if orgID == 0 {
+		ctx, where = authz.System(ctx), "e.org_id IS NULL AND $1 = 0"
+	}
+	var (
+		st             audit.ChainStatus
+		last, headSeq  int64
+		lastHash, head []byte
+		tailPurged     bool
+		bSeq, bID      pgtype.Int8
+		bAt            pgtype.Timestamptz
+		bReason        pgtype.Text
+	)
+	err = db.Pool.QueryRow(ctx, fmt.Sprintf(verifyChainSQL, where), oid).
+		Scan(&st.Events, &last, &lastHash, &headSeq, &head, &tailPurged, &bSeq, &bID, &bAt, &bReason)
+	if err != nil {
+		return st, fmt.Errorf("verify audit chain %d: %w", orgID, err)
+	}
+	st.Chains, st.LastSeq, st.Head = 1, headSeq, head
+	switch {
+	case bReason.Valid:
+		st.Break = &audit.ChainBreak{OrgID: orgID, Seq: bSeq.Int64, EventID: bID.Int64, OccurredAt: bAt.Time, Reason: bReason.String}
+	case last > headSeq:
+		st.Break = &audit.ChainBreak{OrgID: orgID, Seq: headSeq + 1, Reason: audit.BreakUnlinked} // beyond the head
+	case last < headSeq && !tailPurged:
+		st.Break = &audit.ChainBreak{OrgID: orgID, Seq: last + 1, Reason: audit.BreakTruncated}
+	case last == headSeq && last > 0 && !bytes.Equal(lastHash, head):
+		st.Break = &audit.ChainBreak{OrgID: orgID, Seq: last, Reason: audit.BreakAltered}
+	}
+	return st, nil
+}
+
+// AuditChainOrgs lists the orgs that have an audit hash chain, 0 for the instance-level one (system work: every org).
+func (db *DB) AuditChainOrgs(ctx context.Context) ([]uint32, error) {
+	rows, err := db.Pool.Query(authz.System(ctx), `SELECT org_id FROM audit_chain_heads ORDER BY org_id`)
+	if err != nil {
+		return nil, fmt.Errorf("audit chains: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int32])
+	if err != nil {
+		return nil, fmt.Errorf("audit chains: %w", err)
+	}
+	out := make([]uint32, len(ids))
+	for i, id := range ids {
+		out[i] = uint32(max(id, 0)) //nolint:gosec // org ids are positive
+	}
+	return out, nil
 }
 
 // likeEscaper makes a user's search text literal inside ILIKE (backslash is Postgres' default escape).
@@ -178,6 +267,10 @@ var auditPartition = regexp.MustCompile(`^audit_events_(\d{4})(\d{2})$`)
 // remaining rows before longCutoff and the rows before cutoff that are not kept longer. Each DROP waits at most 5 s
 // for its lock (inserts into the current month are never blocked longer); a skipped one is retried the next day.
 func (db *DB) PurgeAuditEvents(ctx context.Context, cutoff, longCutoff time.Time, keep []string) (dropped int, deleted int64, err error) {
+	// Recorded first, so the hash chains (migration 00139) accept the gaps this purge leaves.
+	if _, err := db.Pool.Exec(ctx, `UPDATE audit_chain_heads SET purged_before = GREATEST(purged_before, $1)`, cutoff); err != nil {
+		return 0, 0, fmt.Errorf("audit chain purge mark: %w", err)
+	}
 	rows, err := db.Pool.Query(ctx, `SELECT c.relname FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
 		WHERE i.inhparent = 'audit_events'::regclass ORDER BY 1`)
 	if err != nil {
