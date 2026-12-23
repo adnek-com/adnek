@@ -9,6 +9,16 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Security
 
+- Distributed password guessing: after 10 failed passwords for one account within 15 minutes, from any addresses,
+  password sign-in and reset requests for that account need a proof of work (428 `pow_required` with a signed,
+  single-use challenge that the browser solves on its own). There is no lockout; passkeys and SSO are unaffected.
+- Tracking hosts must be proved with a DNS TXT record (`_adnek-challenge.<host>` = `adnek-verification=<token>`)
+  before they are served; the first organization that verifies a host owns it. Existing hosts count as verified.
+- The audit log is tamper-evident: each organization's events (and the instance's) form a SHA-256 hash chain written
+  by the database; Settings › Audit log shows the integrity check, `GET …/audit-events/verify` returns it and
+  `adnek audit verify [--org N]` checks every chain. Keep the printed chain heads outside the database.
+- Every owner is emailed when the organization's raw data export destination is set up, changed or removed.
+- Re-enabling a disabled service account needs a browser session with a fresh sign-in.
 - Refunds need an ingest token: a refund without one gets 400 on `/api/event` and `POST /api/v1/ingest/events` (also
   with a publishable key), and no order is ever refunded beyond its unrefunded revenue.
 - Brute-force limits for sign-in, second factor, step-up, password reset and invitations count each attempt before
@@ -38,8 +48,20 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
   setup links live 24 hours and older ones are deleted.
 - Recording uploads are rate-limited per client, and playback decompresses at most 128 MB per recording.
 
+### Added
+
+- `POST /api/v1/sites/{id}/tracking-host/verify`; the tracking setup returns `tracking_host_verified`,
+  `record_name` and `record_value`, and Settings › Tracking shows the record to copy and a Verify button (pending
+  hosts are re-checked in the background for 7 days; 10 lookups per organization per minute).
+- Metric `adnek_audit_write_failures_total`.
 ### Changed
 
+- While a tracking host is pending, the snippet, CSP, MCP endpoint and strict mode use the adnek host; saving a host
+  another organization uses no longer returns 409 (Verify does, when the other organization verified it first). The
+  operator statement for freeing a host starts with `SET adnek.org_id = '*'` (see docs/tracking/multi-domain.md).
+- Overview, area reports, the visits log, funnels and goals start their first figures in the route loader, so a cold
+  load fetches them alongside the session and site; writes in the members, tokens, security, SSO and organization
+  settings refresh their lists through one mutation layer.
 - Invalid queries answer **422** on every endpoint, transitions included (query and report endpoints used to answer
   400).
 - `ADNEK_DB_READER_PASSWORD` is required in the compose files (Tier S included), Dokploy and the k3s/hardened
@@ -60,6 +82,8 @@ breaking changes; they are listed under **Changed** or **Removed** with what to 
 
 ### Fixed
 
+- The Overview shows Conversions once a goal exists; changing or revoking a token or connected app refreshes both
+  your own and the organization's list.
 - A panic in ingestion, a background job or an MCP tool no longer stops the process; after an outage the queue
   retries redelivered events in groups and stops together with the HTTP drain; dead letters stop replaying after
   three tries (`adnek dead-letters --show/--purge`, also inside the container with the embedded NATS).
