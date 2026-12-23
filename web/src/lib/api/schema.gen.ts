@@ -1451,13 +1451,13 @@ export interface paths {
         get: operations["getDataExport"];
         /**
          * Set up the organization's data export
-         * @description Creates or replaces the S3-compatible bucket of the daily export: per website or app and UTC day <prefix>/site=<id>/date=YYYY-MM-DD/events.ndjson.gz and visits.ndjson.gz, from the day before setup on. The secret access key is stored encrypted (needs ADNEK_SECRET_KEY) and never returned. Owners and admins, in a browser session with a recent sign-in (it sends every website's raw data off the instance).
+         * @description Creates or replaces the S3-compatible bucket of the daily export: per website or app and UTC day <prefix>/site=<id>/date=YYYY-MM-DD/events.ndjson.gz and visits.ndjson.gz, from the day before setup on. The secret access key is stored encrypted (needs ADNEK_SECRET_KEY) and never returned. Owners and admins, in a browser session with a recent sign-in (it sends every website's raw data off the instance). With SMTP, every owner is emailed.
          */
         put: operations["updateDataExport"];
         post?: never;
         /**
          * Remove the organization's data export
-         * @description Stops the daily export and forgets the bucket and its key; files already written stay in the bucket. Owners and admins, in a browser session with a recent sign-in.
+         * @description Stops the daily export and forgets the bucket and its key; files already written stay in the bucket. Owners and admins, in a browser session with a recent sign-in. With SMTP, every owner is emailed.
          */
         delete: operations["deleteDataExport"];
         options?: never;
@@ -1790,7 +1790,7 @@ export interface paths {
         head?: never;
         /**
          * Change, disable or enable a service account
-         * @description Changing role or granting visitor_data needs a session with step-up, as creating the account does. Agents: group, supervisor_user_id and allowed_cidrs (an empty list allows any network) follow the rules of creation. Every change of an agent needs a session with step-up, as creating one does, except only disabling it. Assigning a supervisor to a suspended agent (unsupervised) lifts the suspension (audited as service_account.resumed).
+         * @description Changing role, granting visitor_data or enabling a disabled account needs a session with step-up, as creating the account does. Agents: group, supervisor_user_id and allowed_cidrs (an empty list allows any network) follow the rules of creation. Every change of an agent needs a session with step-up, as creating one does, except only disabling it. Assigning a supervisor to a suspended agent (unsupervised) lifts the suspension (audited as service_account.resumed).
          */
         patch: operations["updateServiceAccount"];
         trace?: never;

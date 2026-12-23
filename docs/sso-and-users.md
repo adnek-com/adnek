@@ -101,8 +101,9 @@ apps changes nothing organization-wide (members, invitations, organization setti
 calculated metrics), adds no websites or apps, and cannot read organization-level lists that need a manage permission
 (tokens, service accounts, embed profiles, data export settings, trash) ([API › Tokens](api.md#tokens)). Default
 lifetime is 90 days.
-Creating a service account, minting its tokens, changing its role or granting it visitor data needs a browser session
-with a fresh sign-in. An API token can still rename, disable, enable or delete it, or withdraw its visitor data.
+Creating a service account, minting its tokens, changing its role, granting it visitor data or enabling a disabled one
+needs a browser session with a fresh sign-in. An API token can still rename, disable or delete it, or withdraw its
+visitor data.
 
 OAuth clients only ever get the scopes marked in the OAuth column of the [permission matrix](#permission-matrix) and
 `config:write`. Connections to MCP (`/mcp`, never `/api/v1`) can also get `sites:create`, `sites:manage`,
