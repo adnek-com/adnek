@@ -105,7 +105,7 @@ func (e env) member(t *testing.T, org uint32, role authz.OrgRole) iam.User {
 
 func (e env) login(t *testing.T, u iam.User) (authz.Principal, iam.Session) {
 	t.Helper()
-	res, err := e.svc.LoginPassword(e.ctx, u.Email, password, client)
+	res, err := e.svc.LoginPassword(e.ctx, u.Email, password, client, "")
 	if err != nil || res.Session == nil {
 		t.Fatalf("login = %+v, %v", res, err)
 	}
@@ -140,7 +140,7 @@ func TestIntegration(t *testing.T) {
 		if _, err := e.svc.CreateUser(e.ctx, iam.NewUser{Email: strings.ToUpper(u.Email)}); !errors.Is(err, iam.ErrConflict) {
 			t.Errorf("duplicate email = %v", err)
 		}
-		res, err := e.svc.LoginPassword(e.ctx, u.Email, password, client)
+		res, err := e.svc.LoginPassword(e.ctx, u.Email, password, client, "")
 		if err != nil || res.Session == nil || res.AttemptToken != "" {
 			t.Fatalf("login = %+v, %v", res, err)
 		}
@@ -200,22 +200,22 @@ func TestIntegration(t *testing.T) {
 
 	t.Run("password brute force", func(t *testing.T) {
 		u := e.member(t, e.org, authz.RoleViewer)
-		if _, err := e.svc.LoginPassword(e.ctx, "nobody@example.com", password, client); !errors.Is(err, iam.ErrInvalidCredentials) {
+		if _, err := e.svc.LoginPassword(e.ctx, "nobody@example.com", password, client, ""); !errors.Is(err, iam.ErrInvalidCredentials) {
 			t.Errorf("unknown email = %v", err)
 		}
 		for range 5 {
-			if _, err := e.svc.LoginPassword(e.ctx, u.Email, "wrong password, long enough", client); !errors.Is(err, iam.ErrInvalidCredentials) {
+			if _, err := e.svc.LoginPassword(e.ctx, u.Email, "wrong password, long enough", client, ""); !errors.Is(err, iam.ErrInvalidCredentials) {
 				t.Fatalf("wrong password = %v", err)
 			}
 		}
 		var rl *iam.RateLimitError
-		if _, err := e.svc.LoginPassword(e.ctx, u.Email, password, client); !errors.As(err, &rl) || rl.RetryAfter <= 0 {
+		if _, err := e.svc.LoginPassword(e.ctx, u.Email, password, client, ""); !errors.As(err, &rl) || rl.RetryAfter <= 0 {
 			t.Errorf("6th attempt = %v", err)
 		}
 		// Failures from the attacker's address never lock the owner out: the right password from another address
 		// (here an IPv6 /64) signs in, also for step-up.
 		owner := iam.Client{IP: netip.MustParseAddr("2001:db8:1:2::7"), UserAgent: client.UserAgent}
-		res, err := e.svc.LoginPassword(e.ctx, u.Email, password, owner)
+		res, err := e.svc.LoginPassword(e.ctx, u.Email, password, owner, "")
 		if err != nil || res.Session == nil {
 			t.Fatalf("owner from another address = %+v, %v; want signed in", res, err)
 		}
@@ -227,7 +227,7 @@ func TestIntegration(t *testing.T) {
 		e.svc.SetNow(func() time.Time { return later })
 		defer e.svc.SetNow(time.Now)
 		for i := 6; i <= iam.AlertPasswordFailures; i++ {
-			_, err := e.svc.LoginPassword(e.ctx, u.Email, "wrong password, long enough", client)
+			_, err := e.svc.LoginPassword(e.ctx, u.Email, "wrong password, long enough", client, "")
 			var alert *iam.AlertError
 			if got := errors.As(err, &alert); got != (i == iam.AlertPasswordFailures) || !errors.Is(err, iam.ErrInvalidCredentials) {
 				t.Fatalf("failure %d = %v; alert %v", i, err, got)
@@ -235,6 +235,35 @@ func TestIntegration(t *testing.T) {
 			if alert != nil && (alert.UserID != u.ID || alert.SecondFactor) {
 				t.Errorf("alert = %+v", alert)
 			}
+		}
+	})
+
+	t.Run("distributed guessing needs a proof of work, never a lockout", func(t *testing.T) {
+		u := e.member(t, e.org, authz.RoleViewer)
+		from := func(i int) iam.Client { return iam.Client{IP: netip.AddrFrom4([4]byte{198, 18, 0, byte(i)})} }
+		for i := range iam.PoWFreeFailures { // one guess per address: the per-address limits never trigger
+			if _, err := e.svc.LoginPassword(e.ctx, u.Email, "wrong password, long enough", from(i), ""); !errors.Is(err, iam.ErrInvalidCredentials) {
+				t.Fatalf("guess %d = %v", i, err)
+			}
+		}
+		var pw *iam.PoWRequiredError
+		if _, err := e.svc.LoginPassword(e.ctx, u.Email, password, from(100), ""); !errors.As(err, &pw) {
+			t.Fatalf("without proof of work = %v; want pow_required", err)
+		}
+		if _, err := e.svc.LoginPassword(e.ctx, u.Email, "wrong password, long enough", from(101), iam.SolvePoW(pw)); !errors.Is(err, iam.ErrInvalidCredentials) {
+			t.Fatalf("solved guess = %v; want the password checked", err)
+		}
+		// The owner solves one as well and signs in; that resets the counter.
+		_, err := e.svc.LoginPassword(e.ctx, u.Email, password, from(102), "")
+		if !errors.As(err, &pw) || pw.Bits < 15 {
+			t.Fatalf("owner without proof of work = %v", err)
+		}
+		res, err := e.svc.LoginPassword(e.ctx, u.Email, password, from(102), iam.SolvePoW(pw))
+		if err != nil || res.Session == nil {
+			t.Fatalf("owner with proof of work = %+v, %v", res, err)
+		}
+		if _, err := e.svc.LoginPassword(e.ctx, u.Email, "wrong password, long enough", from(103), ""); !errors.Is(err, iam.ErrInvalidCredentials) {
+			t.Errorf("after the reset = %v; want no proof of work", err)
 		}
 	})
 
@@ -257,7 +286,7 @@ func TestIntegration(t *testing.T) {
 		}
 
 		// No session before the second factor.
-		res, err := e.svc.LoginPassword(e.ctx, u.Email, password, client)
+		res, err := e.svc.LoginPassword(e.ctx, u.Email, password, client, "")
 		if err != nil || res.Session != nil || res.AttemptToken == "" || !strings.Contains(strings.Join(res.Methods, ","), "totp") {
 			t.Fatalf("password step = %+v, %v", res, err)
 		}
@@ -277,7 +306,7 @@ func TestIntegration(t *testing.T) {
 		}
 
 		// Recovery code: single use; other sessions are signed out.
-		res, _ = e.svc.LoginPassword(e.ctx, u.Email, password, client)
+		res, _ = e.svc.LoginPassword(e.ctx, u.Email, password, client, "")
 		rs, err := e.svc.LoginRecoveryCode(e.ctx, res.AttemptToken, strings.ToLower(codes[0]), client)
 		if err != nil {
 			t.Fatal(err)
@@ -288,7 +317,7 @@ func TestIntegration(t *testing.T) {
 		if _, _, err := e.svc.AuthenticateSession(e.ctx, rs.Cookie); err != nil {
 			t.Error(err)
 		}
-		res, _ = e.svc.LoginPassword(e.ctx, u.Email, password, client)
+		res, _ = e.svc.LoginPassword(e.ctx, u.Email, password, client, "")
 		if _, err := e.svc.LoginRecoveryCode(e.ctx, res.AttemptToken, codes[0], client); !errors.Is(err, iam.ErrInvalidCredentials) {
 			t.Errorf("reused recovery code = %v", err)
 		}
@@ -309,10 +338,10 @@ func TestIntegration(t *testing.T) {
 		}
 		// 10 failures per hour per account, across attempts (and IPs): even a correct code is refused now.
 		for range 5 {
-			res, _ = e.svc.LoginPassword(e.ctx, u.Email, password, iam.Client{IP: netip.MustParseAddr("198.51.100.1")})
+			res, _ = e.svc.LoginPassword(e.ctx, u.Email, password, iam.Client{IP: netip.MustParseAddr("198.51.100.1")}, "")
 			_, _ = e.svc.LoginTOTP(e.ctx, res.AttemptToken, "999997", client)
 		}
-		res, _ = e.svc.LoginPassword(e.ctx, u.Email, password, client)
+		res, _ = e.svc.LoginPassword(e.ctx, u.Email, password, client, "")
 		if _, err := e.svc.LoginTOTP(e.ctx, res.AttemptToken, totpNow(t, secret, 0), client); !errors.As(err, &rl) {
 			t.Errorf("per-account second-factor lockout = %v", err)
 		}
@@ -342,7 +371,7 @@ func TestIntegration(t *testing.T) {
 			wg.Wait()
 			return checked
 		}
-		res, err := e.svc.LoginPassword(e.ctx, u.Email, password, client)
+		res, err := e.svc.LoginPassword(e.ctx, u.Email, password, client, "")
 		if err != nil || res.AttemptToken == "" {
 			t.Fatal(res, err)
 		}
@@ -350,7 +379,7 @@ func TestIntegration(t *testing.T) {
 			t.Errorf("%d second-factor guesses checked for one attempt, want at most %d", n, iam.AttemptMaxFailures)
 		}
 		other := iam.Client{IP: netip.MustParseAddr("198.51.100.77")}
-		if n := burst(func() error { _, err := e.svc.LoginPassword(e.ctx, u.Email, "wrong password", other); return err }); n > 5 {
+		if n := burst(func() error { _, err := e.svc.LoginPassword(e.ctx, u.Email, "wrong password", other, ""); return err }); n > 5 {
 			t.Errorf("%d password guesses checked, want at most 5", n)
 		}
 	})
@@ -370,7 +399,7 @@ func TestIntegration(t *testing.T) {
 			t.Fatalf("register = %+v, %v", pk, err)
 		}
 		// A user with a passkey needs it (or TOTP/recovery) after the password.
-		res, err := e.svc.LoginPassword(e.ctx, u.Email, password, client)
+		res, err := e.svc.LoginPassword(e.ctx, u.Email, password, client, "")
 		if err != nil || res.Session != nil || res.Methods[0] != "passkey" {
 			t.Fatalf("password step = %+v, %v", res, err)
 		}

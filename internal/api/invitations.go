@@ -233,7 +233,7 @@ func registerInvitations(api huma.API, h *handlers) {
 		}
 		h.audit(ctx, audit.Event{OrgID: inv.OrgID, ActorType: audit.ActorUser, ActorID: u.ID, ActorLabel: u.Email, Action: "invitation.accepted",
 			TargetType: "invitation", TargetID: itoa(inv.ID), Details: map[string]any{"new_user": true}})
-		res, err := h.o.IAM.LoginPassword(ctx, u.Email, in.Body.Password, client(ctx))
+		res, err := h.o.IAM.LoginPassword(ctx, u.Email, in.Body.Password, client(ctx), "")
 		if err == nil && res.Session != nil {
 			out.SetCookie = sessionOut(*res.Session).SetCookie
 		}

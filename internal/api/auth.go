@@ -99,7 +99,8 @@ func (h *handlers) loginAudit(ctx context.Context, action string, userID int64, 
 	if err != nil {
 		e.Outcome = audit.Failure
 		var rl *iam.RateLimitError
-		if errors.As(err, &rl) {
+		var pw *iam.PoWRequiredError
+		if errors.As(err, &rl) || errors.As(err, &pw) {
 			e.Outcome = audit.Denied
 		}
 	}
@@ -185,12 +186,14 @@ func registerAuth(api huma.API, h *handlers) {
 		Summary: "Sign in with email and password", Tags: tags,
 		Description: "Users without a second factor get the session cookie right away. Users with a passkey or authenticator app get an " +
 			"attempt_token (no session before the second factor) for /auth/login/mfa or the passkey step. Unknown emails and wrong " +
-			"passwords give the same 401. Limits: 5 failures per account and client address and 30 per client address in 15 minutes (429); the account owner is emailed after 10 failures in an hour.",
+			"passwords give the same 401. Limits: 5 failures per account and client address and 30 per client address in 15 minutes (429); the account owner is emailed after 10 failures in an hour. " +
+			"After 10 failures for the account in 15 minutes from any address the request needs a proof of work: 428 pow_required carries a challenge and bits; " +
+			"find a counter so that SHA-256 of challenge:counter starts with bits zero bits and send that string as pow (each challenge works once, for 5 minutes).",
 	}, permPublic, false), func(ctx context.Context, in *LoginInput) (*SessionOutput, error) {
 		if err := h.needIAM(); err != nil {
 			return nil, err
 		}
-		res, err := h.o.IAM.LoginPassword(ctx, in.Body.Email, in.Body.Password, client(ctx))
+		res, err := h.o.IAM.LoginPassword(ctx, in.Body.Email, in.Body.Password, client(ctx), in.Body.PoW)
 		if err != nil {
 			h.loginAudit(ctx, "auth.login", 0, strings.ToLower(strings.TrimSpace(in.Body.Email)), err)
 			h.signInAlert(ctx, err)
@@ -345,10 +348,13 @@ func registerAuth(api huma.API, h *handlers) {
 		Summary: "Request a password reset link", Tags: tags,
 		Description: "Always 202 with no body, whether or not the address exists. With SMTP configured a link (30 minutes, single use) is " +
 			"emailed to users that have a password; without SMTP nothing is sent and the link comes from `adnek user reset-password`. " +
-			"At most 3 emails per address and 20 per IP per hour.",
+			"At most 3 emails per address and 20 per IP per hour. Like login, after 10 failed passwords for the account in 15 minutes it needs pow (428 pow_required).",
 	}, permPublic, false), func(ctx context.Context, in *EmailInput) (*struct{}, error) {
 		if err := h.needIAM(); err != nil {
 			return nil, err
+		}
+		if err := h.o.IAM.RequirePoW(in.Body.Email, in.Body.PoW); err != nil {
+			return nil, iamError(ctx, err)
 		}
 		h.sendReset(ctx, in.Body.Email)
 		return nil, nil
@@ -469,6 +475,7 @@ type (
 		Body struct {
 			Email    string `json:"email" maxLength:"254"`
 			Password string `json:"password" maxLength:"256"`
+			PoW      string `json:"pow,omitempty" maxLength:"200" doc:"Proof of work after 428 pow_required: the challenge, a colon and a counter such that SHA-256 of the string starts with bits zero bits"`
 		}
 	}
 	SecondFactorInput struct {
@@ -495,6 +502,7 @@ type (
 	EmailInput struct {
 		Body struct {
 			Email string `json:"email" maxLength:"254"`
+			PoW   string `json:"pow,omitempty" maxLength:"200" doc:"Proof of work after 428 pow_required (see login)"`
 		}
 	}
 	ResetInput struct {
