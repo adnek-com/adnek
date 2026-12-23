@@ -33,7 +33,8 @@ const (
 		"settings_url: only a person can do them in the web UI." + writeNote
 	updateTrackingDescription = "Change how a website collects data: its first-party tracking host (served by adnek, on the site's own domain; " +
 		"\"\" removes it), strict mode (events only via that host) and the heatmap sample. Changes data collection: a person approves it in adnek (T2). " +
-		"Check a new host with get_tracking_setup and verify_install." + writeNote
+		"A new host stays pending until a person verifies it by DNS TXT record in adnek (get_tracking_setup says so); then check it with " +
+		"get_tracking_setup and verify_install." + writeNote
 	requestIngestTokenDescription = "Ask for a server-side tracking token (a service token with only ingest:write on one site, for " +
 		"POST /api/v1/ingest/events from your backend). A person approves it in adnek (T2, with a fresh sign-in) and sees the secret " +
 		"there once; neither this result nor get_approval ever contains it. Tell the user to put it into the environment variable " +

@@ -14,6 +14,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/adnek-com/adnek/internal/api"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/event"
 	"github.com/adnek-com/adnek/internal/semantic"
@@ -52,6 +53,7 @@ type TrackingSetupOutput struct {
 	KeyNote          string      `json:"key_note"`
 	Verify           string      `json:"verify"`
 	SettingsURL      string      `json:"settings_url"`
+	TrackingHostNote string      `json:"tracking_host_note,omitempty" doc:"Set while the tracking host is pending: endpoint and snippet use the adnek host until a person verifies it."`
 }
 
 // VerifyInstallInput is the argument of verify_install.
@@ -165,10 +167,7 @@ func (t tools) getTrackingSetup(ctx context.Context, req *mcp.CallToolRequest, i
 	if err != nil {
 		return nil, TrackingSetupOutput{}, err
 	}
-	origin := strings.TrimRight(t.o.BaseURL, "/")
-	if s.TrackingHost != "" {
-		origin = "https://" + s.TrackingHost
-	}
+	origin := api.TrackingOrigin(t.o.BaseURL, s)
 	out := TrackingSetupOutput{SiteID: s.ID, Kind: cmp.Or(s.Kind, sites.KindWebsite), Platform: platform, Endpoint: origin,
 		Snippet: snippet, Steps: setupSteps(platform, s.ID, origin, snippet), ConsentMode: pr.ConsentMode,
 		Consent: consentNote(pr.ConsentMode, app), AcceptWithoutKey: pr.AcceptWithoutKey, Keys: keys,
@@ -180,6 +179,10 @@ func (t tools) getTrackingSetup(ctx context.Context, req *mcp.CallToolRequest, i
 		out.KeyNote = "This site accepts only events with a publishable key: use the full key (adkw_…) a person copied when creating it (names and last four characters above); a lost key is replaced at " + t.settingsURL("keys", s.ID) + "."
 	default:
 		out.KeyNote = "No key is needed: this site accepts events without one."
+	}
+	if s.TrackingHost != "" && !s.TrackingHostVerified {
+		out.TrackingHostNote = "The tracking host " + s.TrackingHost + " is pending: until a person adds its DNS TXT record and verifies it at " +
+			t.settingsURL("tracking", s.ID) + ", the endpoint and the snippet use the adnek host. Re-run get_tracking_setup after verification for the first-party snippet."
 	}
 	marker := "adnek_install_check"
 	call := map[string]string{"html": "adnek('event', '%s')", "npm": "event('%s')", "nextjs": "window.adnek?.('event', '%s')",

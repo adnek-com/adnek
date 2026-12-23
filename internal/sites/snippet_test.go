@@ -32,7 +32,7 @@ func TestSnippet(t *testing.T) {
 			priv(ConsentRequired)), nil, nil,
 			`<script defer src="https://adnek.example.net/adnek.js" data-site="3" data-require-consent="true" data-heatmaps="25" ` +
 				`data-heatmaps-consent="true" data-domains="example.com shop.example.net" data-cross-domain="example.com shop.example.net"></script>`},
-		{"defaults, tracking host, sibling site", Site{ID: 5, OrgID: 1, Domain: "app.example.com", TrackingHost: "a.example.com"},
+		{"defaults, tracking host, sibling site", Site{ID: 5, OrgID: 1, Domain: "app.example.com", TrackingHost: "a.example.com", TrackingHostVerified: true},
 			[]Site{{ID: 6, OrgID: 1, Domain: "www.example.com"}}, nil,
 			`<script defer src="https://a.example.com/a.js" data-site="5" data-api="https://a.example.com/e" data-heartbeat="0" data-domains="app.example.com"></script>`},
 	} {
@@ -55,7 +55,7 @@ func withPrivacy(s Site, p *Privacy) Site {
 }
 
 func TestSnippetCookieDomain(t *testing.T) {
-	s := Site{ID: 1, Domain: "www.example.com", TrackingHost: "analytics.example.com", Features: "behavior"}
+	s := Site{ID: 1, Domain: "www.example.com", TrackingHost: "analytics.example.com", TrackingHostVerified: true, Features: "behavior"}
 	if got := Snippet("", s, nil, nil); !strings.Contains(got, ` data-cookie-domain="example.com"`) {
 		t.Errorf("own registrable domain with a tracking host: %s", got)
 	}

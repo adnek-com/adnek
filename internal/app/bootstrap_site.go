@@ -85,6 +85,12 @@ func bootstrapSite(ctx context.Context, cfg config.Config, pg *postgres.DB, w *a
 		if err != nil {
 			return fmt.Errorf("ADNEK_BOOTSTRAP_SITE_DOMAIN: %w", err)
 		}
+		if site.TrackingHost != "" { // the operator configured it: verified without a DNS TXT record (sites/hostproof.go)
+			if err := pg.RecordHostProof(ctx, orgID, site.TrackingHost, true); err != nil {
+				return fmt.Errorf("ADNEK_BOOTSTRAP_SITE_TRACKING_HOST: %w", err)
+			}
+			site.TrackingHostVerified = true
+		}
 		if len(hosts.AllowedHosts) > 0 {
 			p, err := pg.GetPrivacy(ctx, orgID, site.ID)
 			if err != nil {

@@ -133,6 +133,8 @@ type Options struct {
 	InstanceProbeKey []byte
 	PublicIPs        []netip.Addr
 	HostProbe        *HostProbe
+	// HostProofs keeps the tracking host claims (verifyTrackingHost); nil: verification answers 503.
+	HostProofs HostProofStore
 	// Visits serves the visits log and visitor profiles (visits.go); nil: those endpoints answer 503.
 	Visits VisitLog
 	// Recordings lists session recordings, RecordingPlayer streams their events to the web UI (recordings.go); nil:

@@ -131,7 +131,7 @@ func TestRegistryLookupRefreshesOnMiss(t *testing.T) {
 }
 
 func TestRegistryTrackingHosts(t *testing.T) {
-	list := []Site{{ID: 1, OrgID: 7, Domain: "www.example.com", TrackingHost: "analytics.example.com"}, {ID: 2, OrgID: 7, Domain: "x.de"}}
+	list := []Site{{ID: 1, OrgID: 7, Domain: "www.example.com", TrackingHost: "analytics.example.com", TrackingHostVerified: true}, {ID: 2, OrgID: 7, Domain: "x.de"}}
 	loads := 0
 	r := NewRegistry(func(context.Context) ([]Site, error) { loads++; return list, nil }, time.Hour, slog.Default())
 	if err := r.Refresh(t.Context()); err != nil {
@@ -140,7 +140,7 @@ func TestRegistryTrackingHosts(t *testing.T) {
 	if !r.IsTrackingHost("analytics.example.com") || r.IsTrackingHost("x.de") || r.IsTrackingHost("") {
 		t.Error("IsTrackingHost wrong")
 	}
-	list = append(list, Site{ID: 3, OrgID: 8, Domain: "example.org", TrackingHost: "analytics.example.org"})
+	list = append(list, Site{ID: 3, OrgID: 8, Domain: "example.org", TrackingHost: "analytics.example.org", TrackingHostVerified: true})
 	if !r.LookupTrackingHost(t.Context(), "analytics.example.org") || loads != 2 {
 		t.Errorf("a new host is found by reloading (loads %d)", loads)
 	}

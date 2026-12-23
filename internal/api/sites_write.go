@@ -47,7 +47,7 @@ type SiteCreate struct {
 	Timezone string `json:"timezone,omitempty" maxLength:"64" doc:"IANA time zone of the reports, e.g. Europe/Berlin. Required for websites and apps; a group defaults to its first member's."`
 	Currency string `json:"currency,omitempty" pattern:"^[A-Z]{3}$" doc:"ISO 4217 code of revenue values, e.g. EUR. Required for websites and apps; a group defaults to its first member's."`
 	// TrackingHost and TrackingHostStrict: docs/tracking/multi-domain.md.
-	TrackingHost       string   `json:"tracking_host,omitempty" maxLength:"2048" doc:"Optional first-party tracking host, e.g. adnek.example.com for www.example.com: the website domain's registrable domain or a subdomain of it, not the adnek admin host, and not used by another organization (409)."`
+	TrackingHost       string   `json:"tracking_host,omitempty" maxLength:"2048" doc:"Optional first-party tracking host, e.g. adnek.example.com for www.example.com: the website domain's registrable domain or a subdomain of it, not the adnek admin host. Pending until verified by DNS TXT (verifyTrackingHost)."`
 	TrackingHostStrict bool     `json:"tracking_host_strict,omitempty" doc:"Accept this website's or app's events only via tracking_host."`
 	Preset             string   `json:"preset,omitempty" enum:"blog,shop,saas,landing" doc:"Websites only: what the website is for; seeds the features once and is not stored (default blog: behavior, internal_search, insights; shop adds ecommerce, funnels, performance; saas adds funnels, performance; landing adds funnels). Apps start with app, funnels, behavior, internal_search, insights; groups with funnels, behavior, internal_search, insights."`
 	Features           []string `json:"features,omitempty" maxItems:"16" doc:"Features to turn on instead of the preset's (see the site's features field)."`
@@ -120,14 +120,14 @@ const trashDescription = "A site in the trash is hidden from every list, report,
 	"drops its events (reason site_deleted). Owners and admins restore it within 30 days; then it and all its data are " +
 	"deleted for good."
 
-const siteWritesDescription = "Domains are unique within an organization (409 otherwise), and so is a tracking host " +
-	"across organizations. The collector accepts events for a new site right away."
+const siteWritesDescription = "Domains are unique within an organization (409 otherwise). A new tracking host is pending until the " +
+	"organization verifies it by DNS TXT (verifyTrackingHost). The collector accepts events for a new site right away."
 
-// TrackingOrigin is where a site's browsers load adnek.js from and send events to: https://<tracking host>, or
-// baseURL (ADNEK_BASE_URL) without one.
+// TrackingOrigin is where a site's browsers load adnek.js from and send events to: https://<tracking host> once verified, or
+// baseURL (ADNEK_BASE_URL) without one or while it is pending.
 func TrackingOrigin(baseURL string, s sites.Site) string {
-	if s.TrackingHost != "" {
-		return "https://" + s.TrackingHost
+	if h := s.ServedHost(); h != "" {
+		return "https://" + h
 	}
 	return strings.TrimRight(baseURL, "/")
 }

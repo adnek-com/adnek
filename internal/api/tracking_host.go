@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/auth"
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/egress"
@@ -28,13 +30,16 @@ import (
 
 // TrackingSetup is what a site owner needs to set up the tracking host.
 type TrackingSetup struct {
-	TrackingHost       string   `json:"tracking_host" doc:"The site's tracking host; empty if none."`
-	TrackingHostStrict bool     `json:"tracking_host_strict"`
-	AdminHost          string   `json:"admin_host" doc:"Host of this instance's UI and API (ADNEK_BASE_URL)."`
-	PublicIPs          []string `json:"public_ips" nullable:"false" doc:"Addresses the tracking host's A/AAAA records must point at (ADNEK_PUBLIC_IPS); empty if not configured."`
-	Snippet            string   `json:"snippet" doc:"Setup code (snippet_kind): the adnek.js tag, loaded from the tracking host when set; for app sites the Flutter package setup."`
-	SnippetKind        string   `json:"snippet_kind" enum:"html,flutter" doc:"html (script tag) or flutter (pubspec.yaml dependency and main.dart lines)."`
-	CSP                string   `json:"csp" doc:"Content-Security-Policy sources the site needs for the tracker."`
+	TrackingHost         string   `json:"tracking_host" doc:"The site's tracking host; empty if none."`
+	TrackingHostStrict   bool     `json:"tracking_host_strict"`
+	TrackingHostVerified bool     `json:"tracking_host_verified" doc:"The organization proved control of the host (verifyTrackingHost). Pending: not served, the snippet uses the adnek host."`
+	RecordName           string   `json:"record_name" doc:"DNS TXT record that proves control of the tracking host; empty without one."`
+	RecordValue          string   `json:"record_value" doc:"Value of the TXT record (adnek-verification=<token>)."`
+	AdminHost            string   `json:"admin_host" doc:"Host of this instance's UI and API (ADNEK_BASE_URL)."`
+	PublicIPs            []string `json:"public_ips" nullable:"false" doc:"Addresses the tracking host's A/AAAA records must point at (ADNEK_PUBLIC_IPS); empty if not configured."`
+	Snippet              string   `json:"snippet" doc:"Setup code (snippet_kind): the adnek.js tag, loaded from the tracking host once verified; for app sites the Flutter package setup."`
+	SnippetKind          string   `json:"snippet_kind" enum:"html,flutter" doc:"html (script tag) or flutter (pubspec.yaml dependency and main.dart lines)."`
+	CSP                  string   `json:"csp" doc:"Content-Security-Policy sources the site needs for the tracker."`
 }
 
 // TrackingSetupOutput is the response of getTrackingSetup.
@@ -68,6 +73,7 @@ type TrackingHostCheckOutput struct {
 // public addresses only. Tests point it at a local TLS server.
 type HostProbe struct {
 	Port         string                                                       // "" = 443
+	LookupTXT    sites.LookupTXT                                              // nil: net.DefaultResolver (verifyTrackingHost)
 	LookupIP     func(ctx context.Context, host string) ([]netip.Addr, error) // nil: net.DefaultResolver
 	LookupCNAME  func(ctx context.Context, host string) (string, error)       // nil: net.DefaultResolver
 	AllowPrivate bool                                                         // allow loopback/private targets
@@ -84,25 +90,70 @@ func registerTrackingHost(api huma.API, h *handlers) {
 	huma.Register(api, op(huma.Operation{
 		OperationID: "getTrackingSetup", Method: http.MethodGet, Path: "/api/v1/sites/{id}/tracking-host",
 		Summary: "Tracking host setup of a site", Tags: []string{"sites"},
-		Description: "The tracking host, the DNS target (ADNEK_PUBLIC_IPS), the snippet and the CSP sources for the site. " +
-			"Set the host with updateSite (tracking_host).",
+		Description: "The tracking host and whether it is verified, the DNS TXT record that verifies it, the DNS target " +
+			"(ADNEK_PUBLIC_IPS), the snippet and the CSP sources for the site. Set the host with updateSite (tracking_host).",
 	}, string(authz.SitesRead), false), func(ctx context.Context, in *SiteInput) (*TrackingSetupOutput, error) {
 		_, s, err := h.site(ctx, authz.SitesRead, in.ID)
 		if err != nil {
 			return nil, err
 		}
-		origin := TrackingOrigin(h.o.BaseURL, s)
-		ips := make([]string, len(h.o.PublicIPs))
-		for i, a := range h.o.PublicIPs {
-			ips[i] = a.String()
+		return h.trackingSetup(ctx, s)
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "verifyTrackingHost", Method: http.MethodPost, Path: "/api/v1/sites/{id}/tracking-host/verify",
+		Summary: "Verify a site's tracking host by its DNS TXT record", Tags: []string{"sites"},
+		Description: "Looks up the TXT record record_name of getTrackingSetup (DNS only, 5 s) and, when it has the value " +
+			"record_value, verifies the host for the organization: from then on it serves adnek.js and receives events, " +
+			"and the snippet uses it. Pending hosts are also re-checked in the background for 7 days. 422 while the " +
+			"record is not found or without a tracking host, 409 when another organization verified the host first. " +
+			"Returns the tracking host setup.",
+	}, string(authz.SitesManage), false), func(ctx context.Context, in *SiteInput) (*TrackingSetupOutput, error) {
+		_, s, err := h.site(ctx, authz.SitesManage, in.ID)
+		if err != nil {
+			return nil, err
 		}
-		admin := ""
-		if len(h.o.AdminHosts) > 0 {
-			admin = h.o.AdminHosts[0]
+		if s.TrackingHost == "" {
+			return nil, huma.Error422UnprocessableEntity("the site has no tracking host")
 		}
-		return &TrackingSetupOutput{Body: TrackingSetup{TrackingHost: s.TrackingHost, TrackingHostStrict: s.TrackingHostStrict,
-			AdminHost: admin, PublicIPs: ips, Snippet: h.snippet(ctx, s), SnippetKind: sites.SnippetKind(s),
-			CSP: "script-src " + origin + "; connect-src " + origin}}, nil
+		if h.o.HostProofs == nil {
+			return nil, huma.Error503ServiceUnavailable("tracking host verification is not available")
+		}
+		if s.TrackingHostVerified {
+			return h.trackingSetup(ctx, s)
+		}
+		tctx := authz.WithTenant(ctx, s.OrgID)
+		c, err := h.o.HostProofs.TrackingHostClaim(tctx, s.OrgID, s.TrackingHost)
+		if err != nil {
+			slog.ErrorContext(ctx, "tracking host claim", "err", err)
+			return nil, huma.Error500InternalServerError("could not load the tracking host claim")
+		}
+		var lookup sites.LookupTXT
+		if h.o.HostProbe != nil {
+			lookup = h.o.HostProbe.LookupTXT
+		}
+		ok, _ := sites.ProveHost(ctx, lookup, c) // a failed lookup reads as not found yet
+		err = h.o.HostProofs.RecordHostProof(tctx, s.OrgID, s.TrackingHost, ok)
+		ev := audit.Event{OrgID: s.OrgID, SiteID: s.ID, Action: "site.tracking_host_verified", TargetType: "site",
+			TargetID: fmt.Sprint(s.ID), Details: map[string]any{"tracking_host": s.TrackingHost}}
+		switch {
+		case errors.Is(err, sites.ErrTrackingHostTaken):
+			ev.Outcome = audit.Failure
+			h.audit(ctx, ev)
+			return nil, huma.Error409Conflict(sites.ErrTrackingHostTaken.Error())
+		case err != nil:
+			slog.ErrorContext(ctx, "record tracking host proof", "err", err)
+			return nil, huma.Error500InternalServerError("could not store the verification")
+		case !ok:
+			name, want := sites.ChallengeRecord(c)
+			return nil, huma.Error422UnprocessableEntity(fmt.Sprintf("no TXT record %s with the value %s found yet; DNS changes can take a few minutes", name, want))
+		}
+		h.audit(ctx, ev)
+		if h.o.SitesChanged != nil {
+			h.o.SitesChanged() // the collector serves the host now, not after the next refresh
+		}
+		s.TrackingHostVerified = true
+		return h.trackingSetup(ctx, s)
 	})
 
 	huma.Register(api, op(huma.Operation{
@@ -266,4 +317,35 @@ func cause(err error) string {
 		}
 		err = u
 	}
+}
+
+// HostProofStore keeps the orgs' claims on tracking hosts (sites.HostClaim, migration 00137).
+type HostProofStore interface {
+	TrackingHostClaim(ctx context.Context, orgID uint32, host string) (sites.HostClaim, error)
+	RecordHostProof(ctx context.Context, orgID uint32, host string, proven bool) error
+}
+
+// trackingSetup is the tracking host setup of s, with the TXT record of its claim when it has a host.
+func (h *handlers) trackingSetup(ctx context.Context, s sites.Site) (*TrackingSetupOutput, error) {
+	origin := TrackingOrigin(h.o.BaseURL, s)
+	ips := make([]string, len(h.o.PublicIPs))
+	for i, a := range h.o.PublicIPs {
+		ips[i] = a.String()
+	}
+	admin := ""
+	if len(h.o.AdminHosts) > 0 {
+		admin = h.o.AdminHosts[0]
+	}
+	out := TrackingSetup{TrackingHost: s.TrackingHost, TrackingHostStrict: s.TrackingHostStrict,
+		TrackingHostVerified: s.TrackingHostVerified, AdminHost: admin, PublicIPs: ips, Snippet: h.snippet(ctx, s),
+		SnippetKind: sites.SnippetKind(s), CSP: "script-src " + origin + "; connect-src " + origin}
+	if s.TrackingHost != "" && h.o.HostProofs != nil {
+		c, err := h.o.HostProofs.TrackingHostClaim(authz.WithTenant(ctx, s.OrgID), s.OrgID, s.TrackingHost)
+		if err != nil {
+			slog.ErrorContext(ctx, "tracking host claim", "err", err)
+			return nil, huma.Error500InternalServerError("could not load the tracking host claim")
+		}
+		out.RecordName, out.RecordValue = sites.ChallengeRecord(c)
+	}
+	return &TrackingSetupOutput{Body: out}, nil
 }

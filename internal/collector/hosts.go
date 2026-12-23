@@ -15,8 +15,10 @@ func hostAllowed(site sites.Site, pageURL string) bool {
 }
 
 // viaTrackingHost reports whether an event for site may arrive on reqHost (auth.RequestHost): always, unless the
-// site is in strict mode, which accepts only its own tracking host (docs/tracking/multi-domain.md). Dropped events get
+// site is in strict mode, which accepts only its own verified tracking host (docs/tracking/multi-domain.md; a pending
+// host leaves strict mode off, as the snippet still uses the adnek host). Dropped events get
 // reason "tracking_host"; like every drop the client still sees 202.
 func viaTrackingHost(site sites.Site, reqHost string) bool {
-	return !site.TrackingHostStrict || reqHost == site.TrackingHost
+	host := site.ServedHost()
+	return !site.TrackingHostStrict || host == "" || reqHost == host
 }

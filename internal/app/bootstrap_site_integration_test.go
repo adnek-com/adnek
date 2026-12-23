@@ -101,7 +101,7 @@ func TestBootstrapSite(t *testing.T) {
 		t.Fatalf("websites = %+v; want 1", got)
 	}
 	s := got[0]
-	if s.Name != "www.example.com" || s.Domain != "www.example.com" || s.TrackingHost != "t.example.com" ||
+	if s.Name != "www.example.com" || s.Domain != "www.example.com" || s.TrackingHost != "t.example.com" || !s.TrackingHostVerified ||
 		s.Timezone != "Europe/Berlin" || s.Currency != "CHF" {
 		t.Errorf("site = %+v", s)
 	}

@@ -392,7 +392,7 @@ var registry = []*ToolSpec{
 		Class: ClassAggregate, Toolset: ToolsetTracking, Annotations: readOnly, Phase: "P1",
 		Untrusted: []string{"publishable_keys.name"},
 		Trusted: []string{"kind", "platform", "endpoint", "snippet", "steps", "consent_mode", "consent", "publishable_keys.last4",
-			"publishable_keys.allowed_origins", "key_note", "verify", "settings_url"},
+			"publishable_keys.allowed_origins", "key_note", "verify", "settings_url", "tracking_host_note"},
 		Offered: func(o Options) bool { return o.State != nil }, bind: bind(tools.getTrackingSetup)},
 	{Name: "verify_install", Title: "Verify a tracking install", Description: verifyInstallDescription, Perm: authz.SitesRead,
 		Class: ClassAggregate, Toolset: ToolsetTracking, Annotations: readOnly, Phase: "P1",

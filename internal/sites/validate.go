@@ -19,8 +19,6 @@ import (
 var (
 	ErrInvalidSite = errors.New("invalid site")
 	ErrSiteExists  = errors.New("a site with this domain already exists in the organization (or in its trash: restore it there)")
-	// ErrTrackingHostTaken means a site of another org uses the tracking host (a host serves one org only).
-	ErrTrackingHostTaken = errors.New("this tracking host is used by another organization")
 )
 
 // MaxSiteName is the longest site name in characters.
@@ -76,7 +74,7 @@ func (s *Site) Normalize() error {
 
 // normalizeTrackingHost normalises TrackingHost like a domain and checks that it shares the site domain's
 // registrable domain (public suffix + 1 label: analytics.example.com for www.example.com, adnek.shop.co.uk for
-// shop.co.uk), so a site can only name a host its owner controls. Empty clears the host and strict mode.
+// shop.co.uk). Ownership is proved separately by DNS TXT (hostproof.go). Empty clears the host and strict mode.
 func (s *Site) normalizeTrackingHost() error {
 	if strings.TrimSpace(s.TrackingHost) == "" {
 		s.TrackingHost, s.TrackingHostStrict = "", false

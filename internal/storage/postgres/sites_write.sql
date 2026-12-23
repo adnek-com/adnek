@@ -4,7 +4,7 @@ UPDATE sites SET name = sqlc.arg(name), domain = sqlc.arg(domain), timezone = sq
     tracking_host = nullif(sqlc.arg(tracking_host)::text, ''), tracking_host_strict = sqlc.arg(tracking_host_strict),
     cross_site = sqlc.arg(cross_site), heatmap_sample = sqlc.arg(heatmap_sample)
 WHERE org_id = sqlc.arg(org_id) AND id = sqlc.arg(id)
-RETURNING id, org_id, name, domain, timezone, currency, visitor_log_enabled, coalesce(tracking_host, '')::text AS tracking_host, tracking_host_strict, kind, features, cross_site, all_sites, heatmap_sample;
+RETURNING id, org_id, name, domain, timezone, currency, visitor_log_enabled, coalesce(tracking_host, '')::text AS tracking_host, tracking_host_strict, tracking_host_verified, kind, features, cross_site, all_sites, heatmap_sample;
 
 -- name: DeleteSite :execrows
 DELETE FROM sites WHERE org_id = $1 AND id = $2;
@@ -27,3 +27,31 @@ SELECT id, org_id FROM sites WHERE deleted_at IS NOT NULL ORDER BY id;
 -- PurgeTrashedSites deletes the sites trashed before cutoff; the pending_site_deletions trigger queues their events.
 -- name: PurgeTrashedSites :many
 DELETE FROM sites WHERE deleted_at < sqlc.arg(cutoff)::timestamptz RETURNING id, org_id, name;
+
+-- Tracking host claims (00137): a site's tracking host is served once its org proved the host by DNS TXT.
+-- name: TrackingHostClaim :one
+SELECT token, verified_at FROM tracking_host_claims WHERE org_id = $1 AND host = $2;
+
+-- VerifyTrackingHost marks the claim verified (idempotent) and flags the org's sites with the host; it returns the
+-- number of claims found (0: none). The unique index tracking_host_claims_verified_key refuses a host another org
+-- verified first.
+-- name: VerifyTrackingHost :one
+WITH c AS (
+    UPDATE tracking_host_claims t SET verified_at = coalesce(t.verified_at, now()), checked_at = now()
+    WHERE t.org_id = sqlc.arg(org_id) AND t.host = sqlc.arg(host) RETURNING t.org_id, t.host
+), s AS (
+    UPDATE sites SET tracking_host_verified = true FROM c
+    WHERE sites.org_id = c.org_id AND sites.tracking_host = c.host AND NOT sites.tracking_host_verified
+)
+SELECT count(*) FROM c;
+
+-- name: TrackingHostChecked :exec
+UPDATE tracking_host_claims SET checked_at = now() WHERE org_id = $1 AND host = $2;
+
+-- PendingTrackingHosts are the claims the background check looks up next, across orgs (system scope): pending for at
+-- most 7 days and not checked in the last 10 minutes, the least recently checked first.
+-- name: PendingTrackingHosts :many
+SELECT org_id, host, token FROM tracking_host_claims
+WHERE verified_at IS NULL AND created_at > now() - interval '7 days'
+    AND (checked_at IS NULL OR checked_at < now() - interval '10 minutes')
+ORDER BY checked_at NULLS FIRST, created_at LIMIT $1;

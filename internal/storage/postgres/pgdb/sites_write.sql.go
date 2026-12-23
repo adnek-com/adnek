@@ -27,6 +27,41 @@ func (q *Queries) DeleteSite(ctx context.Context, arg DeleteSiteParams) (int64, 
 	return result.RowsAffected(), nil
 }
 
+const pendingTrackingHosts = `-- name: PendingTrackingHosts :many
+SELECT org_id, host, token FROM tracking_host_claims
+WHERE verified_at IS NULL AND created_at > now() - interval '7 days'
+    AND (checked_at IS NULL OR checked_at < now() - interval '10 minutes')
+ORDER BY checked_at NULLS FIRST, created_at LIMIT $1
+`
+
+type PendingTrackingHostsRow struct {
+	OrgID int32
+	Host  string
+	Token string
+}
+
+// PendingTrackingHosts are the claims the background check looks up next, across orgs (system scope): pending for at
+// most 7 days and not checked in the last 10 minutes, the least recently checked first.
+func (q *Queries) PendingTrackingHosts(ctx context.Context, limit int32) ([]PendingTrackingHostsRow, error) {
+	rows, err := q.db.Query(ctx, pendingTrackingHosts, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PendingTrackingHostsRow
+	for rows.Next() {
+		var i PendingTrackingHostsRow
+		if err := rows.Scan(&i.OrgID, &i.Host, &i.Token); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const purgeTrashedSites = `-- name: PurgeTrashedSites :many
 DELETE FROM sites WHERE deleted_at < $1::timestamptz RETURNING id, org_id, name
 `
@@ -73,6 +108,42 @@ func (q *Queries) RestoreSite(ctx context.Context, arg RestoreSiteParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const trackingHostChecked = `-- name: TrackingHostChecked :exec
+UPDATE tracking_host_claims SET checked_at = now() WHERE org_id = $1 AND host = $2
+`
+
+type TrackingHostCheckedParams struct {
+	OrgID int32
+	Host  string
+}
+
+func (q *Queries) TrackingHostChecked(ctx context.Context, arg TrackingHostCheckedParams) error {
+	_, err := q.db.Exec(ctx, trackingHostChecked, arg.OrgID, arg.Host)
+	return err
+}
+
+const trackingHostClaim = `-- name: TrackingHostClaim :one
+SELECT token, verified_at FROM tracking_host_claims WHERE org_id = $1 AND host = $2
+`
+
+type TrackingHostClaimParams struct {
+	OrgID int32
+	Host  string
+}
+
+type TrackingHostClaimRow struct {
+	Token      string
+	VerifiedAt *time.Time
+}
+
+// Tracking host claims (00137): a site's tracking host is served once its org proved the host by DNS TXT.
+func (q *Queries) TrackingHostClaim(ctx context.Context, arg TrackingHostClaimParams) (TrackingHostClaimRow, error) {
+	row := q.db.QueryRow(ctx, trackingHostClaim, arg.OrgID, arg.Host)
+	var i TrackingHostClaimRow
+	err := row.Scan(&i.Token, &i.VerifiedAt)
+	return i, err
 }
 
 const trashSite = `-- name: TrashSite :execrows
@@ -170,7 +241,7 @@ UPDATE sites SET name = $1, domain = $2, timezone = $3, currency = $4,
     tracking_host = nullif($7::text, ''), tracking_host_strict = $8,
     cross_site = $9, heatmap_sample = $10
 WHERE org_id = $11 AND id = $12
-RETURNING id, org_id, name, domain, timezone, currency, visitor_log_enabled, coalesce(tracking_host, '')::text AS tracking_host, tracking_host_strict, kind, features, cross_site, all_sites, heatmap_sample
+RETURNING id, org_id, name, domain, timezone, currency, visitor_log_enabled, coalesce(tracking_host, '')::text AS tracking_host, tracking_host_strict, tracking_host_verified, kind, features, cross_site, all_sites, heatmap_sample
 `
 
 type UpdateSiteParams struct {
@@ -189,20 +260,21 @@ type UpdateSiteParams struct {
 }
 
 type UpdateSiteRow struct {
-	ID                 int32
-	OrgID              int32
-	Name               string
-	Domain             string
-	Timezone           string
-	Currency           string
-	VisitorLogEnabled  bool
-	TrackingHost       string
-	TrackingHostStrict bool
-	Kind               string
-	Features           []string
-	CrossSite          bool
-	AllSites           bool
-	HeatmapSample      int16
+	ID                   int32
+	OrgID                int32
+	Name                 string
+	Domain               string
+	Timezone             string
+	Currency             string
+	VisitorLogEnabled    bool
+	TrackingHost         string
+	TrackingHostStrict   bool
+	TrackingHostVerified bool
+	Kind                 string
+	Features             []string
+	CrossSite            bool
+	AllSites             bool
+	HeatmapSample        int16
 }
 
 func (q *Queries) UpdateSite(ctx context.Context, arg UpdateSiteParams) (UpdateSiteRow, error) {
@@ -231,6 +303,7 @@ func (q *Queries) UpdateSite(ctx context.Context, arg UpdateSiteParams) (UpdateS
 		&i.VisitorLogEnabled,
 		&i.TrackingHost,
 		&i.TrackingHostStrict,
+		&i.TrackingHostVerified,
 		&i.Kind,
 		&i.Features,
 		&i.CrossSite,
@@ -238,4 +311,30 @@ func (q *Queries) UpdateSite(ctx context.Context, arg UpdateSiteParams) (UpdateS
 		&i.HeatmapSample,
 	)
 	return i, err
+}
+
+const verifyTrackingHost = `-- name: VerifyTrackingHost :one
+WITH c AS (
+    UPDATE tracking_host_claims t SET verified_at = coalesce(t.verified_at, now()), checked_at = now()
+    WHERE t.org_id = $1 AND t.host = $2 RETURNING t.org_id, t.host
+), s AS (
+    UPDATE sites SET tracking_host_verified = true FROM c
+    WHERE sites.org_id = c.org_id AND sites.tracking_host = c.host AND NOT sites.tracking_host_verified
+)
+SELECT count(*) FROM c
+`
+
+type VerifyTrackingHostParams struct {
+	OrgID int32
+	Host  string
+}
+
+// VerifyTrackingHost marks the claim verified (idempotent) and flags the org's sites with the host; it returns the
+// number of claims found (0: none). The unique index tracking_host_claims_verified_key refuses a host another org
+// verified first.
+func (q *Queries) VerifyTrackingHost(ctx context.Context, arg VerifyTrackingHostParams) (int64, error) {
+	row := q.db.QueryRow(ctx, verifyTrackingHost, arg.OrgID, arg.Host)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }

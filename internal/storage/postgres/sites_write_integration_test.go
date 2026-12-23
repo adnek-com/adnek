@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/notify"
 	"github.com/adnek-com/adnek/internal/sites"
 )
@@ -120,7 +121,8 @@ func TestIntegrationSiteWrites(t *testing.T) {
 	}
 }
 
-// A tracking host is stored normalised, may serve several sites of one org, never sites of two orgs, and shows up in
+// A tracking host is stored normalised, may serve several sites of one org, is served for the one org that verified
+// it by DNS TXT (GAP-1), and shows up in
 // every site read (registry included).
 func TestIntegrationSiteTrackingHost(t *testing.T) {
 	ctx, _, db := setup(t)
@@ -139,12 +141,40 @@ func TestIntegrationSiteTrackingHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// GAP-1: a pending claim blocks nobody. Org B (scoped to itself, as a request is) may set the same host; it stays
+	// pending for both orgs until one proves it by DNS TXT, then the other is refused.
+	bctx := authz.WithTenant(ctx, orgB.ID)
 	other.TrackingHost = "analytics.example.com"
-	if _, err := db.UpdateSite(ctx, orgB.ID, other); !errors.Is(err, sites.ErrTrackingHostTaken) {
-		t.Errorf("host of another org: %v, want ErrTrackingHostTaken", err)
+	if other, err = db.UpdateSite(bctx, orgB.ID, other); err != nil || other.TrackingHostVerified {
+		t.Fatalf("pending host of another org: %+v, %v", other, err)
 	}
-	if _, err := db.AddSite(ctx, orgB.ID, sites.Site{Name: "L2", Domain: "x.example.com", TrackingHost: "analytics.example.com"}); !errors.Is(err, sites.ErrTrackingHostTaken) {
-		t.Errorf("AddSite with a host of another org: %v, want ErrTrackingHostTaken", err)
+	ca, errA := db.TrackingHostClaim(authz.WithTenant(ctx, orgA.ID), orgA.ID, "analytics.example.com")
+	cb, errB := db.TrackingHostClaim(bctx, orgB.ID, "analytics.example.com")
+	if errA != nil || errB != nil || ca.Verified || len(cb.Token) != 32 || ca.Token == cb.Token {
+		t.Fatalf("claims = %+v %v, %+v %v", ca, errA, cb, errB)
+	}
+	if _, err := db.TrackingHostClaim(bctx, orgA.ID, "analytics.example.com"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("org A's claim seen in org B's scope: %v", err)
+	}
+	if pending, err := db.PendingTrackingHosts(ctx, 10); err != nil || len(pending) != 2 {
+		t.Errorf("pending = %+v, %v", pending, err)
+	}
+	if err := db.RecordHostProof(bctx, orgB.ID, "analytics.example.com", false); err != nil {
+		t.Fatal(err)
+	}
+	if pending, _ := db.PendingTrackingHosts(ctx, 10); len(pending) != 1 || pending[0].OrgID != orgA.ID {
+		t.Errorf("pending after a check = %+v, want org A's claim only (checked in the last 10 minutes)", pending)
+	}
+	if err := db.RecordHostProof(authz.WithTenant(ctx, orgA.ID), orgA.ID, "analytics.example.com", true); err != nil {
+		t.Fatalf("first verifier: %v", err)
+	}
+	if err := db.RecordHostProof(bctx, orgB.ID, "analytics.example.com", true); !errors.Is(err, sites.ErrTrackingHostTaken) {
+		t.Errorf("second verifier: %v, want ErrTrackingHostTaken", err)
+	}
+	// A site added later to the verifying org's host is verified at once (the trigger copies the claim's state).
+	l2, err := db.AddSite(ctx, orgA.ID, sites.Site{Name: "L2", Domain: "x.example.com", TrackingHost: "analytics.example.com"})
+	if err != nil || !l2.TrackingHostVerified {
+		t.Errorf("later site of the verified org = %+v, %v", l2, err)
 	}
 
 	list, err := db.ListSitesWithPrivacy(ctx)
@@ -155,16 +185,34 @@ func TestIntegrationSiteTrackingHost(t *testing.T) {
 	for _, s := range list {
 		got[s.ID] = s
 	}
-	if got[www.ID].TrackingHost != "analytics.example.com" || !got[www.ID].TrackingHostStrict || got[shop.ID].TrackingHost != "analytics.example.com" ||
-		got[shop.ID].TrackingHostStrict || got[other.ID].TrackingHost != "" {
+	if got[www.ID].TrackingHost != "analytics.example.com" || !got[www.ID].TrackingHostStrict || !got[www.ID].TrackingHostVerified ||
+		got[shop.ID].TrackingHost != "analytics.example.com" || got[shop.ID].TrackingHostStrict || !got[shop.ID].TrackingHostVerified ||
+		got[other.ID].TrackingHost != "analytics.example.com" || got[other.ID].TrackingHostVerified {
 		t.Errorf("listed = %+v", got)
 	}
 
 	shop.TrackingHost, shop.TrackingHostStrict = "", true // clearing the host also clears strict mode
-	if s, err := db.UpdateSite(ctx, orgA.ID, shop); err != nil || s.TrackingHost != "" || s.TrackingHostStrict {
+	if s, err := db.UpdateSite(ctx, orgA.ID, shop); err != nil || s.TrackingHost != "" || s.TrackingHostStrict || s.TrackingHostVerified {
 		t.Errorf("cleared = %+v, %v", s, err)
 	}
-	if byOrg, _ := db.ListSitesByOrg(ctx, orgA.ID); len(ownSites(byOrg)) != 2 || ownSites(byOrg)[0].TrackingHost != "analytics.example.com" {
+	if byOrg, _ := db.ListSitesByOrg(ctx, orgA.ID); len(ownSites(byOrg)) != 3 || ownSites(byOrg)[0].TrackingHost != "analytics.example.com" {
 		t.Errorf("ListSitesByOrg = %+v", byOrg)
+	}
+
+	// Once no site of org A uses the host (trashed sites count until purged), its claim is gone and org B can verify.
+	for _, s := range []sites.Site{www, l2} {
+		s.TrackingHost, s.TrackingHostStrict = "", false
+		if _, err := db.UpdateSite(ctx, orgA.ID, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.TrackingHostClaim(ctx, orgA.ID, "analytics.example.com"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("claim of an unused host: %v, want ErrNotFound", err)
+	}
+	if err := db.RecordHostProof(bctx, orgB.ID, "analytics.example.com", true); err != nil {
+		t.Errorf("verify after the first owner left: %v", err)
+	}
+	if b, err := db.SitesByIDs(ctx, []uint32{other.ID}); err != nil || len(b) != 1 || !b[0].TrackingHostVerified {
+		t.Errorf("org B site = %+v, %v", b, err)
 	}
 }

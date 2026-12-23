@@ -14,8 +14,8 @@ import (
 // used when the site has no tracking host. org lists the sites of s's organization (for OwnDomains); shared are the
 // hosts of the org's websites included in cross-site visitors when consented ids are shared (nil: not shared).
 func Snippet(origin string, s Site, org []Site, shared []string) string {
-	if s.TrackingHost != "" {
-		origin = "https://" + s.TrackingHost
+	if s.ServedHost() != "" {
+		origin = "https://" + s.ServedHost()
 	}
 	if s.Kind == KindApp {
 		return fmt.Sprintf(flutterSnippet, strings.TrimRight(origin, "/"), s.ID)
@@ -24,7 +24,7 @@ func Snippet(origin string, s Site, org []Site, shared []string) string {
 	var b strings.Builder
 	origin = strings.TrimRight(origin, "/")
 	attr := func(name, value string) { fmt.Fprintf(&b, ` %s="%s"`, name, value) }
-	if s.TrackingHost != "" {
+	if s.ServedHost() != "" {
 		// The tracking host's neutral paths (docs/tracking/first-party.md#neutral-paths), out of filter lists' reach.
 		fmt.Fprintf(&b, `<script defer src="%s/a.js" data-site="%d"`, origin, s.ID)
 		attr("data-api", origin+"/e")
@@ -72,7 +72,7 @@ func Snippet(origin string, s Site, org []Site, shared []string) string {
 	// only where the tracking host is first-party for that domain, the website owns the whole registrable domain (no
 	// other website of the org under it: that would share an id across websites outside cross-site visitors) and an id
 	// may be stored at all.
-	if reg := RegistrableDomain(refHost(s.Domain)); reg != "" && !otherUnder(s, org, reg) && underHost(s.TrackingHost, reg) &&
+	if reg := RegistrableDomain(refHost(s.Domain)); reg != "" && !otherUnder(s, org, reg) && underHost(s.ServedHost(), reg) &&
 		p.ConsentMode != ConsentCookieless {
 		attr("data-cookie-domain", reg)
 	}

@@ -76,6 +76,9 @@ func TestHostSeparation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := db.RecordHostProof(sys, orgA.ID, "analytics.site-a.test", true); err != nil { // as if its DNS TXT record was found
+		t.Fatal(err)
+	}
 	siteB, err := db.AddSite(sys, orgB.ID, sites.Site{Name: "Site B", Domain: "www.site-b.test"})
 	if err != nil {
 		t.Fatal(err)
@@ -160,6 +163,9 @@ func TestHostSeparation(t *testing.T) {
 	// start (another process wrote it) is found by the rate-limited reload.
 	siteB.TrackingHost = "analytics.site-b.test"
 	if _, err := db.UpdateSite(sys, orgB.ID, siteB); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.RecordHostProof(sys, orgB.ID, "analytics.site-b.test", true); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(2100 * time.Millisecond) // past sites.MissRefreshInterval of the misses above
