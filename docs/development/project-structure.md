@@ -8,7 +8,7 @@ packages, and the recipes for the most common changes.
 ```
 adnek/
 ├── cmd/adnek/                 CLI entry point: serve, mcp --stdio, migrate, bootstrap, token create, user create|reset-password|verify-email|instance-admin, openapi, healthcheck, version;
-│                              operator commands secrets rotate, dead-letters, repair-sessions, geoip download (maint.go, secrets.go, geoip.go); REST client login|logout|sites|query|export|goals|annotate|realtime (client.go), import-logs (importlogs.go)
+│                              operator commands secrets rotate, audit verify, dead-letters, repair-sessions, geoip download (maint.go, secrets.go, audit.go, geoip.go); REST client login|logout|sites|query|export|goals|annotate|realtime (client.go), import-logs (importlogs.go)
 ├── internal/
 │   ├── app/                   Composition root: opens what the enabled roles need, wires packages, shutdown order
 │   ├── config/                ADNEK_* env config and role constants (no config files)

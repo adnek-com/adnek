@@ -94,6 +94,28 @@ Every variable the server reads, grouped by topic. The source is
 | `ADNEK_SSO_PRIVATE_ISSUERS` | `false` | Single sign-on may reach identity providers and SAML metadata URLs on private addresses (RFC 1918, IPv6 ULA) and over `http`, for example an internal Keycloak or ADFS. Loopback, link-local and cloud metadata addresses stay blocked. Off: identity provider requests go through the same SSRF guard as webhooks (public addresses, `https`). See [single sign-on](sso-and-users.md#single-sign-on-oidc-and-saml). |
 | `ADNEK_AUDIT_RETENTION_MONTHS` | `13` | How long the audit log keeps events (1–1200; `0` keeps everything). A daily job deletes older ones. Requests can only add events: the database refuses to change or delete them for the request role (`adnek_app`), so only that job and an operator can. GDPR requests (`gdpr.*`) and instance-admin actions (`instance.*`) stay at least 36 months (GDPR Art. 5(2)). Instance admins read the log of every organization under Settings › Instance › Audit log; the first user is one, `adnek user instance-admin --email E --grant` adds more. |
 
+#### Audit log integrity
+
+Every audit event is a link in a hash chain: one chain per organization and one for instance-level events. Each
+event stores its position, the hash of the event before it and its own SHA-256 hash over that previous hash and its
+fields (the IP address as its /24 or /48 network, so the 30-day shortening keeps the chain intact). The database
+writes these columns itself when the event is inserted. Changing an event, deleting one or reordering them breaks
+the chain at that event; gaps the retention job leaves before its cutoff do not.
+
+- Settings › Organization › Audit log shows the result of the check under the table (Settings › Instance › Audit log
+  for every chain). The API is `GET /api/v1/orgs/{org_id}/audit-events/verify` and
+  `GET /api/v1/instance/audit-events/verify`.
+- `adnek audit verify [--org N]` runs the same check from the command line and prints each chain's head hash.
+- The chains start with the first event after the upgrade that introduced them. Older events are not chained and
+  not checked.
+- The hash has no secret key. Someone who may write to the database directly can rewrite a whole chain including
+  its head. To detect that, keep the head hashes `adnek audit verify` prints somewhere else (a ticket, a log
+  archive) with their position (`head seq`) and compare later: the event at that position must still have that hash
+  (`audit_events.seq` and `hash`).
+- Deleting the oldest retained events cannot be told apart from retention once the retention job has run.
+- An audit event that cannot be written does not block the action. It is counted in
+  `adnek_audit_write_failures_total` and logged as `audit write failed` ([Operations](operations.md#metrics)).
+
 ### First administrator and website
 
 These create the first account and website at start, so you need no shell or setup link. They seed once and never
