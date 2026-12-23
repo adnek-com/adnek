@@ -71,12 +71,12 @@ type ApiToken struct {
 }
 
 type AuditChainHead struct {
-	OrgID        int32
-	Seq          int64
-	Hash         []byte
-	At           *time.Time
-	StartedAt    time.Time
-	PurgedBefore *time.Time
+	OrgID     int32
+	Seq       int64
+	Hash      []byte
+	StartedAt time.Time
+	PurgedSeq int64
+	Purged    int64
 }
 
 type AuditEvent struct {

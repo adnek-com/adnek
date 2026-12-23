@@ -10,17 +10,21 @@
 -- after the upgrade; audit_chain_heads.started_at records when.
 --
 -- The chain survives the two sanctioned changes: the IP truncation after 30 days (the hash covers the IP's /24 or
--- /48 network only) and the retention purge, which records its cutoff in purged_before so the verifier accepts gaps
--- that start before it. Request work (adnek_app) may read the heads but not change them.
+-- /48 network only) and the retention purge, which records per chain, in the transaction that removes them, how
+-- many chained events it removed (purged) and the highest seq among them (purged_seq). The verifier accepts missing
+-- events only up to purged_seq and only as many as were purged. Request work (adnek_app) may read the heads but not
+-- change them.
 ALTER TABLE audit_events ADD COLUMN seq bigint, ADD COLUMN prev_hash bytea, ADD COLUMN hash bytea;
+-- The verifier reads one chain in seq order.
+CREATE INDEX audit_events_chain_idx ON audit_events (org_id, seq) WHERE seq IS NOT NULL;
 
 CREATE TABLE audit_chain_heads (
     org_id        integer PRIMARY KEY, -- 0 = instance-level events
     seq           bigint NOT NULL DEFAULT 0,
     hash          bytea NOT NULL DEFAULT decode(repeat('00', 32), 'hex'),
-    at            timestamptz,         -- occurred_at of the event at seq
     started_at    timestamptz NOT NULL DEFAULT now(),
-    purged_before timestamptz          -- the latest retention cutoff (audit maintenance job)
+    purged_seq    bigint NOT NULL DEFAULT 0, -- the highest seq the retention purge removed
+    purged        bigint NOT NULL DEFAULT 0  -- chained events the retention purge removed
 );
 ALTER TABLE audit_chain_heads ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant ON audit_chain_heads USING (adnek_tenant_ok(org_id));
@@ -64,7 +68,7 @@ BEGIN
     NEW.hash := adnek_audit_hash(h, NEW.seq, NEW.id, NEW.occurred_at, NEW.org_id, NEW.actor_type, NEW.actor_id,
         NEW.actor_label, NEW.credential_type, NEW.credential_id, NEW.oauth_client_id, NEW.action, NEW.target_type,
         NEW.target_id, NEW.site_id, NEW.outcome, NEW.ip, NEW.user_agent, NEW.request_id, NEW.details);
-    UPDATE audit_chain_heads SET seq = NEW.seq, hash = NEW.hash, at = NEW.occurred_at WHERE org_id = k;
+    UPDATE audit_chain_heads SET seq = NEW.seq, hash = NEW.hash WHERE org_id = k;
     PERFORM set_config('adnek.org_id', prev, true);
     RETURN NEW;
 END $$;

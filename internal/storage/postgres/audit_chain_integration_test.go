@@ -138,4 +138,38 @@ func TestAuditHashChain(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantBreak(purged, 4, audit.BreakTruncated)
+
+	// A purge run that removes nothing excuses nothing: neither the oldest events of a chain nor a gap after a
+	// long-kept event older than the cutoff.
+	head := org("Head")
+	insert(head, 3, 0, "member.added")
+	gap := org("Gap")
+	insert(gap, 1, 3*time.Minute, "gdpr.export")
+	insert(gap, 3, 0, "member.added")
+	if _, _, err := db.PurgeAuditEvents(sys, time.Now().Add(-time.Minute), time.Now().AddDate(-3, 0, 0), audit.LongKept); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Pool.Exec(sys, `DELETE FROM audit_events WHERE (org_id = $1 AND seq = 1) OR (org_id = $2 AND seq IN (2, 3))`, head, gap); err != nil {
+		t.Fatal(err)
+	}
+	wantBreak(head, 2, audit.BreakMissing)
+	wantBreak(gap, 4, audit.BreakMissing)
+
+	// Deleting a kept event among purged ones leaves no gap above purged_seq, but one event more is missing than
+	// the purge removed.
+	kept := org("Kept")
+	insert(kept, 1, 3*time.Minute, "member.added")
+	insert(kept, 1, 2*time.Minute, "gdpr.export")
+	insert(kept, 1, time.Minute, "member.added")
+	if _, _, err := db.PurgeAuditEvents(sys, time.Now().Add(-30*time.Second), time.Now().AddDate(-3, 0, 0), audit.LongKept); err != nil {
+		t.Fatal(err)
+	}
+	insert(kept, 1, 0, "member.added")
+	if st := verify(kept); st.Break != nil {
+		t.Fatalf("kept after purge: %+v", st.Break)
+	}
+	if _, err := db.Pool.Exec(sys, `DELETE FROM audit_events WHERE org_id = $1 AND seq = 2`, kept); err != nil {
+		t.Fatal(err)
+	}
+	wantBreak(kept, 4, audit.BreakMissing)
 }
