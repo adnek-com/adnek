@@ -68,6 +68,25 @@ picker shows what each role can and cannot do; the full matrix is
 - Sensitive actions (changing or inviting owners, creating tokens, security settings) ask for a fresh confirmation ("Confirm
   it's you").
 
+### Sign-in protection
+
+Failed passwords are limited per account and client address and per client address ([limits](configuration.md)), and the
+account owner is emailed after 10 failures in an hour. Guessing one account from many addresses is slowed down without a
+lockout: after 10 failed passwords for an account within 15 minutes, from any addresses, every further password sign-in
+and password reset request for that account must carry a proof of work. The server answers `428 pow_required` with a
+signed challenge (valid 5 minutes, bound to the account, usable once); the browser finds a counter so that SHA-256 of
+`challenge:counter` starts with the requested number of zero bits and retries on its own, showing a short note on the
+form. That takes about a second, at most a few seconds on a phone; the difficulty grows with further failures and is
+capped. No third-party CAPTCHA is involved. A successful sign-in resets the count.
+
+- Passkeys, single sign-on and API tokens (CLI, REST, MCP) are not affected.
+- It also works when adnek is served over plain http (without HTTPS the browser lacks its built-in SHA-256, so the work
+  takes a few times longer). Passkeys need HTTPS, so serve adnek over HTTPS in production anyway.
+- API clients that sign in with a password solve the same challenge: send the string as `pow` with the repeated request
+  ([API](api.md)).
+- With several api replicas, set `ADNEK_SECRET_KEY` (challenges are signed with a key derived from it; without it each
+  process uses its own random key) and `ADNEK_VALKEY_URL` (shared counts and single use across replicas).
+
 ## API tokens and AI clients
 
 | Credential | Prefix | For |

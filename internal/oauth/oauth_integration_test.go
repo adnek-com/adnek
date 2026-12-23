@@ -120,7 +120,7 @@ func setup(t *testing.T) *env {
 	if err := svc.AddMember(ctx, authz.Principal{Kind: authz.KindSystem}, o.ID, u.ID, authz.Membership{Role: authz.RoleAnalyst}); err != nil {
 		t.Fatal(err)
 	}
-	res, err := svc.LoginPassword(ctx, u.Email, password, iam.Client{IP: netip.MustParseAddr("203.0.113.9")})
+	res, err := svc.LoginPassword(ctx, u.Email, password, iam.Client{IP: netip.MustParseAddr("203.0.113.9")}, "")
 	if err != nil || res.Session == nil {
 		t.Fatalf("login = %+v, %v", res, err)
 	}

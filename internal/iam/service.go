@@ -49,6 +49,9 @@ type Service struct {
 	loginIP      *Limiter // password failures per IP (/64): 30 / 15 min
 	secondFactor *Limiter // second-factor failures per account: 10 / hour (across IPs and attempts)
 	loginAlert   *Limiter // password failures per account: the owner is emailed at the 10th in an hour
+	loginPoW     *Limiter // password failures per account across addresses: a proof of work after 10 in 15 min (pow.go)
+	powUsed      *Limiter // nonces of used proof-of-work challenges (replay guard)
+	powKey       []byte   // MAC key of proof-of-work challenges
 }
 
 // New returns a Service.
@@ -59,6 +62,9 @@ func New(store Store, cfg Config) (*Service, error) {
 		loginIP:      NewLimiter("login_ip", 30, 15*time.Minute),
 		secondFactor: NewLimiter("second_factor", 10, time.Hour),
 		loginAlert:   NewLimiter("login_alert", AlertPasswordFailures, time.Hour),
+		loginPoW:     NewLimiter("login_pow", PoWFreeFailures, PoWWindow),
+		powUsed:      NewLimiter("pow_used", 1, PoWChallengeTTL),
+		powKey:       powKeyFrom(cfg.SecretKey),
 	}
 	if s.issuer == "" {
 		s.issuer = "adnek"
@@ -205,23 +211,33 @@ type LoginResult struct {
 func accountKey(email string, c Client) string { return "acct:" + email + "|" + IPKey(c.IP) }
 
 // LoginPassword runs the password step. Unknown emails, wrong passwords and disabled users all return
-// ErrInvalidCredentials after the same amount of hashing work.
-func (s *Service) LoginPassword(ctx context.Context, email, password string, c Client) (LoginResult, error) {
+// ErrInvalidCredentials after the same amount of hashing work. pow is the caller's proof of work ("" if none): after
+// PoWFreeFailures failures for the account from any address it must solve a challenge (*PoWRequiredError, pow.go).
+func (s *Service) LoginPassword(ctx context.Context, email, password string, c Client, pow string) (LoginResult, error) {
 	now := s.now()
 	email = strings.ToLower(strings.TrimSpace(email))
 	// The account counter is per account and client address, so failures from other addresses never lock the owner
-	// out (an anonymous attacker could otherwise keep any account blocked); loginAlert counts per account only.
-	acct, ipk := accountKey(email, c), "ip:"+IPKey(c.IP)
-	// Both limits count the attempt before the password is checked (Try), so a burst of parallel guesses cannot pass
+	// out (an anonymous attacker could otherwise keep any account blocked); loginAlert counts per account only, and
+	// loginPoW per account makes guessing from many addresses cost a proof of work instead of locking anyone out.
+	acct, ipk, pk := accountKey(email, c), "ip:"+IPKey(c.IP), powKey(email)
+	// The limits count the attempt before the password is checked (Try), so a burst of parallel guesses cannot pass
 	// them together; a success or an internal error gives the attempt back.
+	if _, free := s.loginPoW.Try(pk, now); !free {
+		if err := s.checkPoW(email, pow, s.loginPoW.Count(pk, now), now); err != nil {
+			return LoginResult{}, err
+		}
+		s.loginPoW.Add(pk, now) // past the free failures every attempt counts, so the difficulty keeps growing
+	}
 	if ra, ok := s.loginAccount.Try(acct, now); !ok {
+		s.loginPoW.Give(pk, now)
 		return LoginResult{}, &RateLimitError{RetryAfter: ra}
 	}
 	if ra, ok := s.loginIP.Try(ipk, now); !ok {
 		s.loginAccount.Give(acct, now)
+		s.loginPoW.Give(pk, now)
 		return LoginResult{}, &RateLimitError{RetryAfter: ra}
 	}
-	refund := func() { s.loginAccount.Give(acct, now); s.loginIP.Give(ipk, now) }
+	refund := func() { s.loginAccount.Give(acct, now); s.loginIP.Give(ipk, now); s.loginPoW.Give(pk, now) }
 	u, err := s.store.UserByEmail(ctx, email)
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		refund()
@@ -246,6 +262,7 @@ func (s *Service) LoginPassword(ctx context.Context, email, password string, c C
 		return fail()
 	}
 	s.loginAccount.Reset(acct)
+	s.loginPoW.Reset(pk)
 	s.loginIP.Give(ipk, now)
 	if rehash {
 		if h, err := HashPassword(password); err == nil {

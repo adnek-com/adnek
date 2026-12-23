@@ -25,11 +25,13 @@ import (
 
 // Problem is an RFC 9457 problem with adnek's problem types: forbidden, session_required,
 // mfa_required, policy_denied, visitor_data, insufficient_scope, reauth_required (with method), csrf, rate_limited,
-// agent_mcp_only, agent_unsupervised, network_not_allowed.
+// agent_mcp_only, agent_unsupervised, network_not_allowed, pow_required (with challenge and bits).
 type Problem struct {
 	huma.ErrorModel
-	Method  string `json:"method,omitempty" doc:"reauth_required: how to re-authenticate (any)"`
-	headers http.Header
+	Method    string `json:"method,omitempty" doc:"reauth_required: how to re-authenticate (any)"`
+	Challenge string `json:"challenge,omitempty" doc:"pow_required: the proof-of-work challenge (POST /api/v1/auth/login)"`
+	Bits      int    `json:"bits,omitempty" doc:"pow_required: leading zero bits SHA-256 of challenge:counter must have"`
+	headers   http.Header
 }
 
 // GetHeaders implements huma.HeadersError.
@@ -101,11 +103,16 @@ func decisionError(d authz.Decision) error {
 // iamError maps iam errors to responses; unexpected errors are logged and become 500.
 func iamError(ctx context.Context, err error) error {
 	var rl *iam.RateLimitError
+	var pw *iam.PoWRequiredError
 	switch {
 	case err == nil:
 		return nil
 	case errors.As(err, &rl):
 		return rateLimited(rl.RetryAfter)
+	case errors.As(err, &pw):
+		p := problem(http.StatusPreconditionRequired, "pow_required", "too many failed sign-ins for this account; solve the challenge and try again")
+		p.Challenge, p.Bits = pw.Challenge, pw.Bits
+		return p
 	case errors.Is(err, iam.ErrNotFound):
 		return errNotFound("resource")
 	case errors.Is(err, iam.ErrInvalidCredentials):

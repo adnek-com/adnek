@@ -23,6 +23,8 @@ export class ApiError extends Error {
     readonly type?: string,
     /** Seconds from Retry-After (429). */
     readonly retryAfter?: number,
+    /** pow_required (428): the proof-of-work challenge to solve before retrying. */
+    readonly pow?: { challenge: string; bits: number },
   ) {
     super(message)
     this.name = 'ApiError'
@@ -59,13 +61,20 @@ export const setApiErrorHandler = (fn: (e: ApiError) => void) => {
 
 /** The ApiError of a non-2xx response (from its problem body), reported to the app-wide handler. */
 export function apiError(response: Response, body: unknown): ApiError {
-  const problem = (body ?? {}) as { detail?: string; title?: string; type?: string }
+  const problem = (body ?? {}) as {
+    detail?: string
+    title?: string
+    type?: string
+    challenge?: string
+    bits?: number
+  }
   const retry = Number(response.headers?.get('Retry-After'))
   const e = new ApiError(
     response.status,
     problem.detail || problem.title || response.statusText,
     problem.type,
     retry > 0 ? retry : undefined,
+    problem.challenge ? { challenge: problem.challenge, bits: problem.bits ?? 0 } : undefined,
   )
   onApiError(e)
   return e

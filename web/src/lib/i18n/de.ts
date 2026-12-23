@@ -700,6 +700,8 @@ export const de: Catalog = {
   'That passkey isn’t registered here. Sign in with your password instead.':
     'Dieser Passkey ist hier nicht registriert. Stattdessen mit Passwort anmelden.',
   'Sign-in failed. Try again.': 'Anmeldung fehlgeschlagen. Erneut versuchen.',
+  'This account had many failed sign-ins, so your browser runs a short security check. One moment.':
+    'Für dieses Konto gab es viele fehlgeschlagene Anmeldungen, daher führt der Browser eine kurze Sicherheitsprüfung durch. Einen Moment.',
   'Your password was correct. Confirm with your second factor.':
     'Das Passwort war korrekt. Jetzt mit dem zweiten Faktor bestätigen.',
   'This server signs in with API tokens.': 'Dieser Server meldet mit API-Tokens an.',

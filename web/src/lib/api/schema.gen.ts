@@ -140,7 +140,7 @@ export interface paths {
         put?: never;
         /**
          * Sign in with email and password
-         * @description Users without a second factor get the session cookie right away. Users with a passkey or authenticator app get an attempt_token (no session before the second factor) for /auth/login/mfa or the passkey step. Unknown emails and wrong passwords give the same 401. Limits: 5 failures per account and client address and 30 per client address in 15 minutes (429); the account owner is emailed after 10 failures in an hour.
+         * @description Users without a second factor get the session cookie right away. Users with a passkey or authenticator app get an attempt_token (no session before the second factor) for /auth/login/mfa or the passkey step. Unknown emails and wrong passwords give the same 401. Limits: 5 failures per account and client address and 30 per client address in 15 minutes (429); the account owner is emailed after 10 failures in an hour. After 10 failures for the account in 15 minutes from any address the request needs a proof of work: 428 pow_required carries a challenge and bits; find a counter so that SHA-256 of challenge:counter starts with bits zero bits and send that string as pow (each challenge works once, for 5 minutes).
          */
         post: operations["login"];
         delete?: never;
@@ -237,7 +237,7 @@ export interface paths {
         put?: never;
         /**
          * Request a password reset link
-         * @description Always 202 with no body, whether or not the address exists. With SMTP configured a link (30 minutes, single use) is emailed to users that have a password; without SMTP nothing is sent and the link comes from `adnek user reset-password`. At most 3 emails per address and 20 per IP per hour.
+         * @description Always 202 with no body, whether or not the address exists. With SMTP configured a link (30 minutes, single use) is emailed to users that have a password; without SMTP nothing is sent and the link comes from `adnek user reset-password`. At most 3 emails per address and 20 per IP per hour. Like login, after 10 failed passwords for the account in 15 minutes it needs pow (428 pow_required).
          */
         post: operations["forgotPassword"];
         delete?: never;
@@ -4896,6 +4896,8 @@ export interface components {
         };
         EmailInputBody: {
             email: string;
+            /** @description Proof of work after 428 pow_required (see login) */
+            pow?: string;
         };
         EmbedProfile: {
             /** @description Allowed data classes: aggregate (always) and commerce. */
@@ -6140,6 +6142,8 @@ export interface components {
         LoginInputBody: {
             email: string;
             password: string;
+            /** @description Proof of work after 428 pow_required: the challenge, a colon and a counter such that SHA-256 of the string starts with bits zero bits */
+            pow?: string;
         };
         LoginResult: {
             /** @description Login attempt (5 minutes) for the second factor */
