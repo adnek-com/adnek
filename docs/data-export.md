@@ -31,12 +31,13 @@ to pause the export without losing the settings.
 
 **Set it up** under Settings › Organization › Data export (owners and admins, in the browser; saving or removing it asks
 you to confirm your sign-in when it is older than 10 minutes, and tokens cannot change it): the S3 endpoint (e.g.
-`https://s3.eu-central-1.amazonaws.com`, a MinIO, SeaweedFS, Ceph, Cloudflare R2, Hetzner or Wasabi URL), the bucket,
-an optional prefix, the region (empty means `us-east-1`, which most S3-compatible services accept), an access key ID
-and its secret. The secret is stored encrypted with `ADNEK_SECRET_KEY` (without the key the export is unavailable) and
-never shown again. When SMTP is set up, every owner of the organization is emailed whenever the destination is set
-up, changed or removed (who, when, endpoint host and bucket); the audit log records each change either way. Give the key `s3:PutObject` on the prefix and nothing else; requests are path-style
-(`<endpoint>/<bucket>/<key>`), signed with AWS Signature Version 4.
+`https://s3.eu-central-1.amazonaws.com`, a MinIO, SeaweedFS, Ceph, Cloudflare R2, Hetzner or Wasabi URL), the bucket, an
+optional prefix, the region (empty means `us-east-1`, which most S3-compatible services accept), an access key ID and
+its secret. The secret is stored encrypted with `ADNEK_SECRET_KEY` (without the key the export is unavailable) and never
+shown again. When SMTP is set up, every owner of the organization is emailed whenever the destination is set up, changed
+or removed (who, when, endpoint host and bucket); the audit log records each change either way. Give the key
+`s3:PutObject` on the prefix and nothing else; requests are path-style (`<endpoint>/<bucket>/<key>`), signed with AWS
+Signature Version 4.
 
 **When:** a UTC day is written once it is two hours over (visits that cross midnight and late events are in), so
 yesterday's files appear after 02:00 UTC. A new setup writes the day before it on the next hourly check. A day that is
