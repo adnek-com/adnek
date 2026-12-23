@@ -211,6 +211,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 		rollupJob    *semantic.RollupJob // daily rollups of closed days (one pod via advisory lock, semantic/rollup.go)
 		exportJob    *export.Job         // daily raw data export to each org's bucket (worker role, one pod via advisory lock)
 		fxJob        *fx.Job             // exchange rates of the ingest worker (worker role, downloaded on one pod via advisory lock)
+		hostProofJob *sites.HostProofJob // background DNS TXT checks of pending tracking hosts (worker role)
 	)
 	var stateNATS *nats.Conn // the queue's connection, also for MCP resource subscriptions (state changes)
 	if n.queue {
@@ -310,6 +311,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 			}
 			retentionJob = &retention.Job{Store: pg, Events: chdb, Log: log, Deletions: pg, Purger: eraser, Recordings: rec,
 				Audit: &audit.Writer{Store: pg, Log: log}}
+			hostProofJob = &sites.HostProofJob{Store: pg, Log: log}
 			if exportJob, err = newExportJob(cfg, pg, chdb, reg, log); err != nil {
 				return err
 			}
@@ -392,7 +394,7 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 				ErrorGroups: querylimit.Org(lim, eng.ErrorGroups), ErrorStates: pg,
 				Forms: querylimit.Org(lim, eng.Forms), Media: querylimit.Org(lim, eng.Media),
 				Orgs: pg, AllowOrgCreate: cfg.AllowOrgCreate, ResourceOrgs: pg,
-				AdminHosts: hosts.Admin, InstanceID: cfg.InstanceID(), InstanceProbeKey: instanceProbeKey(cfg), PublicIPs: cfg.PublicIPs,
+				AdminHosts: hosts.Admin, InstanceID: cfg.InstanceID(), InstanceProbeKey: instanceProbeKey(cfg), PublicIPs: cfg.PublicIPs, HostProofs: pg,
 				Dashboards: pg,
 				GDPR:       gdpr, VisitDeleter: eraser,
 				CustomReports: pg,
@@ -467,6 +469,9 @@ func Run(ctx context.Context, cfg config.Config, version string) error {
 	}
 	if retentionJob != nil {
 		g.Go(func() error { return retentionJob.Run(sys) })
+	}
+	if hostProofJob != nil {
+		g.Go(func() error { return hostProofJob.Run(sys) })
 	}
 	if auditJob != nil {
 		g.Go(func() error { return auditJob.Run(sys) })

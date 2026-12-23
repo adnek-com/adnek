@@ -87,7 +87,7 @@ func newHarness(t *testing.T) *harness {
 		now: time.Date(2026, 3, 4, 10, 0, 0, 0, time.UTC)}
 	New(Options{
 		Sites: fakeSites{1: {ID: 1, OrgID: 9, Domain: "shop.de", Privacy: &harnessPrivacy}, 2: {ID: 2, OrgID: 9},
-			3: {ID: 3, OrgID: 9, Domain: "www.example.org", TrackingHost: "analytics.example.org", TrackingHostStrict: true},
+			3: {ID: 3, OrgID: 9, Domain: "www.example.org", TrackingHost: "analytics.example.org", TrackingHostStrict: true, TrackingHostVerified: true},
 			4: {ID: 4, OrgID: 9, Trashed: true}},
 		Salts:          h.salts,
 		Publisher:      h.pub,
@@ -634,5 +634,18 @@ func TestURLRulesRewriteBeforeStorage(t *testing.T) {
 	}
 	if e := pub.evs[0]; e.URL != "https://a.de/workouts/:id?x=1" || e.Referrer != "https://a.de/workouts/:id/edit" {
 		t.Errorf("url %q ref %q, want the rewritten ones", e.URL, e.Referrer)
+	}
+}
+
+// A pending tracking host is not served (the snippet still uses the adnek host), so strict mode waits for its DNS
+// verification (GAP-1).
+func TestStrictPendingTrackingHost(t *testing.T) {
+	s := sites.Site{TrackingHost: "t.example.org", TrackingHostStrict: true}
+	if !viaTrackingHost(s, "analytics.example.com") {
+		t.Error("pending host: strict mode applied")
+	}
+	s.TrackingHostVerified = true
+	if viaTrackingHost(s, "analytics.example.com") || !viaTrackingHost(s, "t.example.org") {
+		t.Error("verified host: strict mode not applied")
 	}
 }

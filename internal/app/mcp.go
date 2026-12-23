@@ -198,7 +198,7 @@ func writeAPI(cfg config.Config, pg *postgres.DB, eng *semantic.Engine, cat *sem
 	api.Register(mux, api.Options{
 		Sites: pg, Catalog: cat, Version: version, IAM: id.svc, Audit: id.audit, BaseURL: cfg.BaseURL,
 		Goals: pg, GoalsChanged: eng.ForgetGoals, Segments: pg, CustomReports: pg, ResourceOrgs: pg,
-		SiteWriter: pg, SitesChanged: refreshSites(reg, log), Privacy: pg, CrossSite: pg,
+		SiteWriter: pg, SitesChanged: refreshSites(reg, log), HostProofs: pg, Privacy: pg, CrossSite: pg,
 		Dashboards: pg, Funnels: pg, CalcMetrics: pg, CalcChanged: eng.ForgetCalculatedMetrics, Tracking: pg, SiteKeys: pg,
 		Exception: querylimit.Org(lim, eng.Exception), ErrorStates: pg, AuditLog: pg,
 		Notify: notifier, // alerts, scheduled reports, webhooks and their tests (outbound.go)

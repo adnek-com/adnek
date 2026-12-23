@@ -271,6 +271,20 @@ export const en = {
   'Tracking domain {tracking_host} saved': 'Tracking domain {tracking_host} saved',
   'Tracking domain removed': 'Tracking domain removed',
   'Create the DNS records below, then check.': 'Create the DNS records below, then check.',
+  'Add the TXT record below and verify it, then create the DNS records.':
+    'Add the TXT record below and verify it, then create the DNS records.',
+  'Domain ownership': 'Domain ownership',
+  'Until {host} is verified, the snippet loads from {adminHost}. adnek also looks for the record in the background for 7 days.':
+    'Until {host} is verified, the snippet loads from {adminHost}. adnek also looks for the record in the background for 7 days.',
+  'Verify ownership': 'Verify ownership',
+  'Looks up the TXT record from the server.': 'Looks up the TXT record from the server.',
+  'Tracking domain {host} verified': 'Tracking domain {host} verified',
+  'Verify the ownership of {host} first: until then it is not served.':
+    'Verify the ownership of {host} first: until then it is not served.',
+  'Applies once {host} is verified; until then events arrive through {adminHost}.':
+    'Applies once {host} is verified; until then events arrive through {adminHost}.',
+  'Add its DNS TXT record and verify it; until then adnek.js loads from this adnek instance.':
+    'Add its DNS TXT record and verify it; until then adnek.js loads from this adnek instance.',
   'Tracking domain': 'Tracking domain',
   'A subdomain of {domain}’s own domain that points at this adnek instance. Browsers then load adnek.js from it and send events to it, so tracking stays first-party. Empty: {adminHost}.':
     'A subdomain of {domain}’s own domain that points at this adnek instance. Browsers then load adnek.js from it and send events to it, so tracking stays first-party. Empty: {adminHost}.',

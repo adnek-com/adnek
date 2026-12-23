@@ -24,12 +24,9 @@ issued automatically.
    registrable domain is `example.co.uk`; for `team.github.io` it is `team.github.io` itself (a private suffix), so
    `x.other.github.io` is rejected. IP addresses, `localhost` and the instance's own admin host(s) are rejected.
    A host may be shared by several websites **of one organization** (e.g. `www.example.com` and `shop.example.com` both
-   on `analytics.example.com`); a host used by one organization can never be claimed by another (409, enforced by
-   a database exclusion constraint). The first organization to save a host keeps it; adnek does not check that it
-   owns the domain. On an instance shared by several customers, set `ADNEK_ALLOW_ORG_CREATE=false` so signed-in users
-   cannot create organizations to claim other customers' hosts; an operator frees a wrongly claimed host in PostgreSQL
-   (`UPDATE sites SET tracking_host = NULL, tracking_host_strict = false WHERE tracking_host = '<host>'`).
-2. **Snippet.** With a tracking host the snippet loads `https://<tracking host>/a.js` and posts to
+   on `analytics.example.com`). A new host is **pending** until the organization proves it controls the domain with a
+   DNS TXT record ([below](#verify-the-tracking-domain)); only a verified host is served for the organization.
+2. **Snippet.** With a verified tracking host the snippet loads `https://<tracking host>/a.js` and posts to
    `https://<tracking host>/e`, the [neutral paths](first-party.md#neutral-paths) of `/adnek.js` and `/api/event`.
    Nothing else changes for the website.
 3. **Host separation.** adnek looks at the request host (the `Host` header; `X-Forwarded-Host` only from
@@ -50,7 +47,8 @@ issued automatically.
 4. **Strict mode (optional, per website).** With `tracking_host_strict` the collector accepts the website's events only
    when they arrive via its tracking host. Events through any other host (e.g. an old snippet pointing at the admin
    host) are dropped with `202` like every other drop and counted as
-   `adnek_collector_dropped_total{reason="tracking_host"}`. Turn it on once every page loads the new snippet.
+   `adnek_collector_dropped_total{reason="tracking_host"}`. Turn it on once every page loads the new snippet. It
+   applies once the host is verified.
 5. **Automatic TLS.** Compose: Caddy issues a certificate per tracking host on its first TLS handshake
    ("on-demand TLS"), after asking adnek whether the host is configured. Kubernetes: list the hosts in the Helm
    values; cert-manager issues the certificates.
@@ -58,6 +56,46 @@ issued automatically.
 The registry of websites and apps (and so of tracking hosts) is held in memory by every process with Postgres and reloaded
 every `ADNEK_SITE_REFRESH_INTERVAL` (30 s); the process that saved a change reloads at once, and the TLS `ask`
 reloads on a miss (at most every 2 s).
+
+## Verify the tracking domain
+
+A tracking host is not first-come: saving `analytics.example.com` gives the organization a *claim* on it with a random
+token, and the host stays pending until this DNS TXT record exists (Settings › Tracking & snippets › Domain
+ownership shows it with a copy button):
+
+```
+_adnek-challenge.analytics.example.com.  TXT  "adnek-verification=<token>"
+```
+
+Click **Verify** (or `POST /api/v1/sites/{id}/tracking-host/verify`). The server looks up only that TXT record, with a
+5 s timeout; it opens no connection to the host. Pending hosts are also looked up in the background by the worker,
+each at most every 10 minutes for 7 days, so a host is verified soon after the record appears; after that only
+**Verify** checks it. **Verify** looks up DNS at most 10 times a minute per organization (then `429` with
+`Retry-After`). The token is per organization and host; once verified, the record may be removed.
+
+While a host is pending:
+
+- it is not served: no certificate is issued for it (on-demand TLS answers 404), and with `ADNEK_STRICT_HOSTS=true`
+  requests to it get 404;
+- the snippet, the CSP sources and the setup in the MCP tool `get_tracking_setup` keep using the admin host, so
+  tracking works meanwhile. Replace the snippet after verification;
+- strict mode is not applied yet;
+- the setup check (**Check**) is off, because the host cannot answer yet.
+
+Several organizations may claim the same host; a pending claim blocks nobody. The **first organization that verifies**
+owns the host: from then on it is served for that organization, and **Verify** in any other organization answers
+`409` ("verified by another organization"). When the owning organization removes the host from all its websites
+and apps (websites in the trash count until they are deleted for good), its claim ends and another organization can
+verify. Hosts saved before this check existed, and a host from `ADNEK_BOOTSTRAP_SITE_TRACKING_HOST`, count as
+verified. An operator can free a host in PostgreSQL (`*`: the statement sees every organization):
+
+```sql
+SET adnek.org_id = '*';
+DELETE FROM tracking_host_claims WHERE host = '<host>' AND verified_at IS NOT NULL;
+```
+
+The organization's websites keep the host, but as pending: it is no longer served for them, and they get a new
+token, so their old TXT record no longer verifies it. Another organization can then verify the host.
 
 ## Setup with Docker Compose (one VM)
 
@@ -91,10 +129,12 @@ certificates only for hosts you configured; random names pointed at your VM cann
    address(es), e.g. `ADNEK_PUBLIC_IPS=203.0.113.10,2001:db8::10`. Optionally `ADNEK_STRICT_HOSTS=true`.
    `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --wait`.
 2. Per website, in **Settings › Tracking & snippets › Tracking domain**: enter `analytics.example.com`,
-   save. The pane shows the DNS records to create.
-3. At the website's DNS provider create the records (A for IPv4, AAAA for IPv6):
+   save. The pane shows the TXT record that proves the domain is yours and the DNS records to create.
+3. At the website's DNS provider create the records (TXT for the [verification](#verify-the-tracking-domain), A for
+   IPv4, AAAA for IPv6), then click **Verify** in the pane:
 
    ```
+   _adnek-challenge.analytics.example.com.  TXT  "adnek-verification=<token from the pane>"
    analytics.example.com.  A     203.0.113.10
    analytics.example.com.  AAAA  2001:db8::10
    ```
@@ -119,7 +159,8 @@ API equivalent:
 ```sh
 curl -X PATCH https://adnek.example.net/api/v1/sites/1 -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"tracking_host":"analytics.example.com"}'
-curl https://adnek.example.net/api/v1/sites/1/tracking-host -H "Authorization: Bearer $TOKEN"        # DNS target, snippet, CSP
+curl https://adnek.example.net/api/v1/sites/1/tracking-host -H "Authorization: Bearer $TOKEN"        # TXT record, DNS target, snippet, CSP
+curl -X POST https://adnek.example.net/api/v1/sites/1/tracking-host/verify -H "Authorization: Bearer $TOKEN"
 curl -X POST https://adnek.example.net/api/v1/sites/1/tracking-host/check -H "Authorization: Bearer $TOKEN"
 curl -X PATCH https://adnek.example.net/api/v1/sites/1 -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"tracking_host_strict":true}'
@@ -280,7 +321,8 @@ Adapt to your setup and legal basis; this is not legal advice.
 | Setting | Where | Notes |
 |---|---|---|
 | `tracking_host`, `tracking_host_strict` | website (`PATCH /api/v1/sites/{id}`, `POST /api/v1/sites`) | see above; clearing the host turns strict mode off |
-| `GET /api/v1/sites/{id}/tracking-host` | `sites:read` | DNS target, admin host, snippet, CSP |
+| `GET /api/v1/sites/{id}/tracking-host` | `sites:read` | verification status and TXT record, DNS target, admin host, snippet, CSP |
+| `POST /api/v1/sites/{id}/tracking-host/verify` | `sites:manage` | looks up the TXT record; `422` not found yet, `409` verified by another organization |
 | `POST /api/v1/sites/{id}/tracking-host/check` | `sites:manage` | DNS, TLS, instance; contacts only the saved host |
 | `ADNEK_ADMIN_HOSTS` | env | extra hosts that serve the full surface |
 | `ADNEK_STRICT_HOSTS` | env, default `false` | 404 on hosts that are neither admin nor tracking hosts |

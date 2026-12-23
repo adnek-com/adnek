@@ -629,43 +629,44 @@ type SessionOrgActivity struct {
 }
 
 type Site struct {
-	ID                  int32
-	OrgID               int32
-	Name                string
-	Domain              string
-	Timezone            string
-	CreatedAt           time.Time
-	Currency            string
-	RetentionMonths     int32
-	RespectDnt          bool
-	StoreIpNone         bool
-	ExcludedIps         []netip.Prefix
-	ExcludedUserAgents  []string
-	ExcludedQueryParams []string
-	RetentionRanAt      *time.Time
-	VisitorLogEnabled   bool
-	AllowedHosts        []string
-	TrackingHost        pgtype.Text
-	TrackingHostStrict  bool
-	ConsentMode         string
-	LocationDetail      string
-	SearchParams        []string
-	CrossDomainLinking  bool
-	UserIDEnabled       bool
-	Rollup              bool
-	Profile             string
-	Modules             []string
-	ReferralExclusions  []string
-	Kind                string
-	Features            []string
-	CrossSite           bool
-	AllSites            bool
-	HeatmapSample       int16
-	RecordingSampleRate int32
-	RecordingUnmaskText bool
-	AcceptWithoutKey    bool
-	DeletedAt           *time.Time
-	UrlRules            []byte
+	ID                   int32
+	OrgID                int32
+	Name                 string
+	Domain               string
+	Timezone             string
+	CreatedAt            time.Time
+	Currency             string
+	RetentionMonths      int32
+	RespectDnt           bool
+	StoreIpNone          bool
+	ExcludedIps          []netip.Prefix
+	ExcludedUserAgents   []string
+	ExcludedQueryParams  []string
+	RetentionRanAt       *time.Time
+	VisitorLogEnabled    bool
+	AllowedHosts         []string
+	TrackingHost         pgtype.Text
+	TrackingHostStrict   bool
+	ConsentMode          string
+	LocationDetail       string
+	SearchParams         []string
+	CrossDomainLinking   bool
+	UserIDEnabled        bool
+	Rollup               bool
+	Profile              string
+	Modules              []string
+	ReferralExclusions   []string
+	Kind                 string
+	Features             []string
+	CrossSite            bool
+	AllSites             bool
+	HeatmapSample        int16
+	RecordingSampleRate  int32
+	RecordingUnmaskText  bool
+	AcceptWithoutKey     bool
+	DeletedAt            *time.Time
+	UrlRules             []byte
+	TrackingHostVerified bool
 }
 
 type SiteGrant struct {
@@ -764,6 +765,15 @@ type StoreNotification struct {
 	Key        string
 	Trial      bool
 	ReceivedAt time.Time
+}
+
+type TrackingHostClaim struct {
+	OrgID      int32
+	Host       string
+	Token      string
+	CreatedAt  time.Time
+	CheckedAt  *time.Time
+	VerifiedAt *time.Time
 }
 
 type User struct {

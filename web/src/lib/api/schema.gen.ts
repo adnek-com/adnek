@@ -2202,7 +2202,7 @@ export interface paths {
         put?: never;
         /**
          * Add a website, app or group
-         * @description Returns it with its tracking snippet (none for groups). Domains are unique within an organization (409 otherwise), and so is a tracking host across organizations. The collector accepts events for a new site right away. A group (kind group) reports on several websites and apps of one organization (site_id IN (...)); every report, saved report and annotation works on it. It is never tracked. Reading it needs stats:read on the group and on every member (else 403, never a partial number); visitor-level data is not available on groups. Day boundaries use the group's time zone for all members; revenue sums only across members with the same currency.
+         * @description Returns it with its tracking snippet (none for groups). Domains are unique within an organization (409 otherwise). A new tracking host is pending until the organization verifies it by DNS TXT (verifyTrackingHost). The collector accepts events for a new site right away. A group (kind group) reports on several websites and apps of one organization (site_id IN (...)); every report, saved report and annotation works on it. It is never tracked. Reading it needs stats:read on the group and on every member (else 403, never a partial number); visitor-level data is not available on groups. Day boundaries use the group's time zone for all members; revenue sums only across members with the same currency.
          */
         post: operations["createSite"];
         delete?: never;
@@ -2231,7 +2231,7 @@ export interface paths {
         head?: never;
         /**
          * Change a website, app or group
-         * @description Omitted fields stay as they are. A group takes name, timezone, currency, features and site_ids only; the automatic group (all) takes timezone, currency and features. A new time zone applies to all reports, including past days. Turning the visitor log off stops visitor-level reads (visits log, profiles) on the site at once. A tracking host is served by every collector within ADNEK_SITE_REFRESH_INTERVAL; check it with checkTrackingHost. Domains are unique within an organization (409 otherwise), and so is a tracking host across organizations. The collector accepts events for a new site right away.
+         * @description Omitted fields stay as they are. A group takes name, timezone, currency, features and site_ids only; the automatic group (all) takes timezone, currency and features. A new time zone applies to all reports, including past days. Turning the visitor log off stops visitor-level reads (visits log, profiles) on the site at once. A tracking host is served by every collector within ADNEK_SITE_REFRESH_INTERVAL; check it with checkTrackingHost. Domains are unique within an organization (409 otherwise). A new tracking host is pending until the organization verifies it by DNS TXT (verifyTrackingHost). The collector accepts events for a new site right away.
          */
         patch: operations["updateSite"];
         trace?: never;
@@ -3221,7 +3221,7 @@ export interface paths {
         };
         /**
          * Tracking host setup of a site
-         * @description The tracking host, the DNS target (ADNEK_PUBLIC_IPS), the snippet and the CSP sources for the site. Set the host with updateSite (tracking_host).
+         * @description The tracking host and whether it is verified, the DNS TXT record that verifies it, the DNS target (ADNEK_PUBLIC_IPS), the snippet and the CSP sources for the site. Set the host with updateSite (tracking_host).
          */
         get: operations["getTrackingSetup"];
         put?: never;
@@ -3246,6 +3246,26 @@ export interface paths {
          * @description Resolves the site's saved tracking host and requests https://<host>/healthz (5 s, no redirects, public addresses only): DNS, TLS certificate and whether this instance answers. Only the saved host is ever contacted. 422 without a tracking host.
          */
         post: operations["checkTrackingHost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{id}/tracking-host/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify a site's tracking host by its DNS TXT record
+         * @description Looks up the TXT record record_name of getTrackingSetup (DNS only, 5 s) and, when it has the value record_value, verifies the host for the organization: from then on it serves adnek.js and receives events, and the snippet uses it. Pending hosts are also re-checked in the background for 7 days. 422 while the record is not found or without a tracking host, 409 when another organization verified the host first, 429 after 10 lookups per organization and minute (see Retry-After). Returns the tracking host setup.
+         */
+        post: operations["verifyTrackingHost"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4404,8 +4424,10 @@ export interface components {
             timezone: string;
             /** @description First-party host that serves adnek.js and receives the events of this site, e.g. adnek.example.com for www.example.com; empty: the adnek host of ADNEK_BASE_URL. Must share the site domain's registrable domain. */
             tracking_host: string;
-            /** @description Accept events for this site only when they arrive via tracking_host (dropped otherwise, reason tracking_host). */
+            /** @description Accept events for this site only when they arrive via tracking_host (dropped otherwise, reason tracking_host). Applies once the host is verified. */
             tracking_host_strict: boolean;
+            /** @description The organization proved control of tracking_host with a DNS TXT record (verifyTrackingHost). A pending host is not served: the snippet and the collector use the adnek host until it is verified. */
+            tracking_host_verified: boolean;
             /** @description Whether visitor-level data (visits log, profiles) may be read on this site */
             visitor_log_enabled: boolean;
         };
@@ -7943,8 +7965,10 @@ export interface components {
             timezone: string;
             /** @description First-party host that serves adnek.js and receives the events of this site, e.g. adnek.example.com for www.example.com; empty: the adnek host of ADNEK_BASE_URL. Must share the site domain's registrable domain. */
             tracking_host: string;
-            /** @description Accept events for this site only when they arrive via tracking_host (dropped otherwise, reason tracking_host). */
+            /** @description Accept events for this site only when they arrive via tracking_host (dropped otherwise, reason tracking_host). Applies once the host is verified. */
             tracking_host_strict: boolean;
+            /** @description The organization proved control of tracking_host with a DNS TXT record (verifyTrackingHost). A pending host is not served: the snippet and the collector use the adnek host until it is verified. */
+            tracking_host_verified: boolean;
             /** @description Whether visitor-level data (visits log, profiles) may be read on this site */
             visitor_log_enabled: boolean;
         };
@@ -7982,7 +8006,7 @@ export interface components {
             site_ids?: number[] | null;
             /** @description IANA time zone of the reports, e.g. Europe/Berlin. Required for websites and apps; a group defaults to its first member's. */
             timezone?: string;
-            /** @description Optional first-party tracking host, e.g. adnek.example.com for www.example.com: the website domain's registrable domain or a subdomain of it, not the adnek admin host, and not used by another organization (409). */
+            /** @description Optional first-party tracking host, e.g. adnek.example.com for www.example.com: the website domain's registrable domain or a subdomain of it, not the adnek admin host. Pending until verified by DNS TXT (verifyTrackingHost). */
             tracking_host?: string;
             /** @description Accept this website's or app's events only via tracking_host. */
             tracking_host_strict?: boolean;
@@ -8323,7 +8347,11 @@ export interface components {
             csp: string;
             /** @description Addresses the tracking host's A/AAAA records must point at (ADNEK_PUBLIC_IPS); empty if not configured. */
             public_ips: string[];
-            /** @description Setup code (snippet_kind): the adnek.js tag, loaded from the tracking host when set; for app sites the Flutter package setup. */
+            /** @description DNS TXT record that proves control of the tracking host; empty without one. */
+            record_name: string;
+            /** @description Value of the TXT record (adnek-verification=<token>). */
+            record_value: string;
+            /** @description Setup code (snippet_kind): the adnek.js tag, loaded from the tracking host once verified; for app sites the Flutter package setup. */
             snippet: string;
             /**
              * @description html (script tag) or flutter (pubspec.yaml dependency and main.dart lines).
@@ -8333,6 +8361,8 @@ export interface components {
             /** @description The site's tracking host; empty if none. */
             tracking_host: string;
             tracking_host_strict: boolean;
+            /** @description The organization proved control of the host (verifyTrackingHost). Pending: not served, the snippet uses the adnek host. */
+            tracking_host_verified: boolean;
         };
         TransitionGroup: {
             /** @description Entrances only: the visit's channel (direct, search, social, ai_assistant, campaign, email, other_websites, own_websites). */
@@ -16302,6 +16332,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrackingHostCheck"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    verifyTrackingHost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The website, app or group (site id) */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackingSetup"];
                 };
             };
             /** @description Error */

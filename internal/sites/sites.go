@@ -25,7 +25,9 @@ type Site struct {
 	// TrackingHost is the site's first-party tracking host (docs/tracking/multi-domain.md); "" = the instance's own host.
 	TrackingHost string `json:"tracking_host" doc:"First-party host that serves adnek.js and receives the events of this site, e.g. adnek.example.com for www.example.com; empty: the adnek host of ADNEK_BASE_URL. Must share the site domain's registrable domain."`
 	// TrackingHostStrict: the collector drops events for this site that do not arrive via TrackingHost.
-	TrackingHostStrict bool `json:"tracking_host_strict" doc:"Accept events for this site only when they arrive via tracking_host (dropped otherwise, reason tracking_host)."`
+	TrackingHostStrict bool `json:"tracking_host_strict" doc:"Accept events for this site only when they arrive via tracking_host (dropped otherwise, reason tracking_host). Applies once the host is verified."`
+	// TrackingHostVerified: the org proved the host by DNS TXT (hostproof.go); until then it is pending (ServedHost).
+	TrackingHostVerified bool `json:"tracking_host_verified" doc:"The organization proved control of tracking_host with a DNS TXT record (verifyTrackingHost). A pending host is not served: the snippet and the collector use the adnek host until it is verified."`
 	// Kind is what the site is (features.go): website, app or group. Chosen at creation, never changed.
 	Kind string `json:"kind" enum:"website,app,group" doc:"What it is: website, app (a mobile or desktop app; its domain and hosts are app ids) or group (a saved set of websites and apps reported together, listed in site_ids; never tracked, no domain). Chosen at creation."`
 	// Features are the features that are on, comma-separated in display order (a string keeps Site comparable;
@@ -229,8 +231,8 @@ func (r *Registry) Refresh(ctx context.Context) error {
 		}
 		m[s.ID] = s
 		byOrg[s.OrgID] = append(byOrg[s.OrgID], s)
-		if s.TrackingHost != "" {
-			hosts[s.TrackingHost] = s.OrgID
+		if h := s.ServedHost(); h != "" {
+			hosts[h] = s.OrgID
 		}
 	}
 	var creds Credentials

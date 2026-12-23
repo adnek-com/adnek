@@ -26,7 +26,15 @@ export interface ChecklistItem {
 }
 
 export interface ChecklistInput {
-  site: Pick<Site, 'domain' | 'tracking_host' | 'tracking_host_strict' | 'last_event_at' | 'kind'>
+  site: Pick<
+    Site,
+    | 'domain'
+    | 'tracking_host'
+    | 'tracking_host_strict'
+    | 'tracking_host_verified'
+    | 'last_event_at'
+    | 'kind'
+  >
   snippet?: string
   privacy?: Pick<Privacy, 'allowed_hosts' | 'consent_mode' | 'user_id_enabled'>
   drops?: {
@@ -91,17 +99,23 @@ export function checklistItems(i: ChecklistInput): ChecklistItem[] {
     items.push({
       id: 'tracking_host',
       label: t('Tracking host'),
-      fact: site.tracking_host
-        ? [
-            { tone: 'good', text: site.tracking_host },
-            ...(site.tracking_host_strict ? [t('strict')] : []),
-          ]
-        : [t('Not set')],
-      detail: site.tracking_host
-        ? t('adnek.js and the events go through your own subdomain.')
-        : t(
+      fact: !site.tracking_host
+        ? [t('Not set')]
+        : site.tracking_host_verified
+          ? [
+              { tone: 'good', text: site.tracking_host },
+              ...(site.tracking_host_strict ? [t('strict')] : []),
+            ]
+          : [site.tracking_host, { tone: 'attention', text: t('Not verified yet') }],
+      detail: !site.tracking_host
+        ? t(
             'Optional: a subdomain of your own serves adnek.js first-party, is blocked less often and lets subdomains share the consent id.',
-          ),
+          )
+        : site.tracking_host_verified
+          ? t('adnek.js and the events go through your own subdomain.')
+          : t(
+              'Add its DNS TXT record and verify it; until then adnek.js loads from this adnek instance.',
+            ),
       pane: 'tracking',
     })
   }

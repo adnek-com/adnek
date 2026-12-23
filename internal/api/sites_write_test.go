@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"reflect"
 	"strconv"
@@ -25,6 +26,9 @@ type memSites struct {
 	next  uint32
 	m     map[uint32]sites.Site
 	trash map[uint32]sites.Site
+	// verified are the tracking host claims proven by DNS TXT, by host: the org that verified it (HostProofStore).
+	verified map[string]uint32
+	noClaim  bool // TrackingHostClaim answers sites.ErrNoHostClaim (an operator freed the host)
 }
 
 func newMemSites(list ...sites.Site) *memSites {
@@ -67,13 +71,43 @@ func (f *memSites) put(orgID uint32, s sites.Site) (sites.Site, error) {
 		if o.OrgID == orgID && o.ID != s.ID && o.Domain == s.Domain {
 			return sites.Site{}, sites.ErrSiteExists
 		}
-		if o.OrgID != orgID && s.TrackingHost != "" && o.TrackingHost == s.TrackingHost {
-			return sites.Site{}, sites.ErrTrackingHostTaken
-		}
 	}
 	s.OrgID = orgID
+	s.TrackingHostVerified = s.TrackingHost != "" && f.verified[s.TrackingHost] == orgID // a pending claim blocks nobody
 	f.m[s.ID] = s
 	return s, nil
+}
+
+// TrackingHostClaim and RecordHostProof are the claims of migration 00137: token tok-<org>, first verifier wins.
+func (f *memSites) TrackingHostClaim(_ context.Context, orgID uint32, host string) (sites.HostClaim, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.noClaim {
+		return sites.HostClaim{}, sites.ErrNoHostClaim
+	}
+	return sites.HostClaim{OrgID: orgID, Host: host, Token: fmt.Sprintf("tok-%d", orgID), Verified: f.verified[host] == orgID}, nil
+}
+
+func (f *memSites) RecordHostProof(_ context.Context, orgID uint32, host string, proven bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !proven {
+		return nil
+	}
+	if o, ok := f.verified[host]; ok && o != orgID {
+		return sites.ErrTrackingHostTaken
+	}
+	if f.verified == nil {
+		f.verified = map[string]uint32{}
+	}
+	f.verified[host] = orgID
+	for id, s := range f.m {
+		if s.OrgID == orgID && s.TrackingHost == host {
+			s.TrackingHostVerified = true
+			f.m[id] = s
+		}
+	}
+	return nil
 }
 
 func (f *memSites) AddSite(_ context.Context, orgID uint32, s sites.Site) (sites.Site, error) {

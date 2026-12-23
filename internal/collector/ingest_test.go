@@ -78,7 +78,7 @@ func newIngestHarness(t *testing.T, opt func(*Options)) (*harness, *fakeCreds) {
 		now: time.Date(2026, 3, 4, 10, 0, 0, 0, time.UTC)}
 	o := Options{
 		Sites: fakeSites{1: {ID: 1, OrgID: 9, Domain: "shop.de", Privacy: &harnessPrivacy, Features: "heatmaps"}, 2: {ID: 2, OrgID: 9},
-			3: {ID: 3, OrgID: 9, Domain: "www.example.org", TrackingHost: "analytics.example.org", TrackingHostStrict: true},
+			3: {ID: 3, OrgID: 9, Domain: "www.example.org", TrackingHost: "analytics.example.org", TrackingHostStrict: true, TrackingHostVerified: true},
 			4: {ID: 4, OrgID: 9, Domain: "com.example.shop", Kind: sites.KindApp},
 			5: {ID: 5, OrgID: 9, Domain: "locked.example", Privacy: &locked}},
 		Salts: h.salts, Publisher: h.pub, Credentials: creds,

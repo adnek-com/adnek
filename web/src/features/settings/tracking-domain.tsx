@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { EditRow } from '@/components/settings/edit-row'
 import { Group, Row, Value } from '@/components/settings/page'
 import { GroupSaveActions, useDirtyGroup } from '@/components/settings/save-bar'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { CodeBlock } from '@/components/ui/code-block'
 import { Input } from '@/components/ui/input'
@@ -12,18 +13,24 @@ import { toast } from '@/components/ui/toast'
 import {
   normalizeDomain,
   type TrackingHostCheck,
+  type TrackingSetup,
   useCheckTrackingHost,
   useTrackingSetup,
   useUpdateSite,
+  useVerifyTrackingHost,
 } from '@/features/sites/sites-api'
 import { ApiError, type Site } from '@/lib/api/client'
 import { t, tr } from '@/lib/i18n'
 
-/** Where a site's browsers load adnek.js from and send events to (docs/tracking/multi-domain.md). */
+/**
+ * Where a site's browsers load adnek.js from and send events to (docs/tracking/multi-domain.md): the tracking host
+ * once it is verified, else this instance.
+ */
 export const trackingOrigin = (
-  site: Pick<Site, 'tracking_host'>,
+  site: Pick<Site, 'tracking_host' | 'tracking_host_verified'>,
   fallback = window.location.origin,
-) => (site.tracking_host ? `https://${site.tracking_host}` : fallback)
+) =>
+  site.tracking_host && site.tracking_host_verified ? `https://${site.tracking_host}` : fallback
 
 /** A suggestion for the input: analytics.<site domain without www.>. */
 const suggestion = (domain: string) => `analytics.${domain.replace(/^www\./, '')}`
@@ -48,6 +55,9 @@ export function TrackingDomain({ site, canManage }: { site: Site; canManage: boo
       <HostForm site={site} canManage={canManage} adminHost={adminHost}>
         <Strict site={site} canManage={canManage} adminHost={adminHost} />
       </HostForm>
+      {host && setup && (
+        <Ownership site={site} setup={setup} canManage={canManage} adminHost={adminHost} />
+      )}
       {host && (
         <Group
           title={t('DNS and certificate')}
@@ -61,7 +71,7 @@ export function TrackingDomain({ site, canManage }: { site: Site; canManage: boo
               label={t('Copy DNS records')}
             />
           </Row>
-          {canManage && <CheckRow site={site} host={host} />}
+          {canManage && <CheckRow site={site} host={host} verified={site.tracking_host_verified} />}
         </Group>
       )}
       <DataFlow site={site} adminHost={adminHost} csp={setup?.csp} />
@@ -115,9 +125,11 @@ function HostForm({
             title: s.tracking_host
               ? t('Tracking domain {tracking_host} saved', { tracking_host: s.tracking_host })
               : t('Tracking domain removed'),
-            description: s.tracking_host
-              ? t('Create the DNS records below, then check.')
-              : undefined,
+            description: !s.tracking_host
+              ? undefined
+              : s.tracking_host_verified
+                ? t('Create the DNS records below, then check.')
+                : t('Add the TXT record below and verify it, then create the DNS records.'),
             tone: 'success',
           })
         },
@@ -185,25 +197,106 @@ function HostForm({
   )
 }
 
+/**
+ * Domain ownership (GAP-1): a new tracking domain is pending until its DNS TXT record proves the organization controls
+ * it. Status badge, the record to copy and the Verify action; the server also re-checks in the background.
+ */
+function Ownership({
+  site,
+  setup,
+  canManage,
+  adminHost,
+}: {
+  site: Site
+  setup: TrackingSetup
+  canManage: boolean
+  adminHost: string
+}) {
+  const verify = useVerifyTrackingHost(site.id)
+  const host = site.tracking_host
+  const verified = site.tracking_host_verified
+  return (
+    <Group
+      title={t('Domain ownership')}
+      footer={
+        verified
+          ? undefined
+          : t(
+              'Until {host} is verified, the snippet loads from {adminHost}. adnek also looks for the record in the background for 7 days.',
+              { host, adminHost },
+            )
+      }
+    >
+      <Row label={host}>
+        <Badge variant={verified ? 'success' : 'warning'}>
+          {verified ? t('Verified') : t('Not verified yet')}
+        </Badge>
+      </Row>
+      {!verified && setup.record_name && (
+        <Row label={t('Add this TXT record at your DNS provider, then verify.')} stacked>
+          <CodeBlock
+            code={`${setup.record_name}  TXT  "${setup.record_value}"`}
+            label={t('Copy record')}
+          />
+        </Row>
+      )}
+      {!verified && canManage && (
+        <>
+          <Row
+            label={t('Verify ownership')}
+            description={t('Looks up the TXT record from the server.')}
+          >
+            <Button
+              onClick={() =>
+                verify.mutate(undefined, {
+                  onSuccess: () =>
+                    toast({
+                      title: t('Tracking domain {host} verified', { host }),
+                      tone: 'success',
+                    }),
+                })
+              }
+              loading={verify.isPending}
+            >
+              {t('Verify')}
+            </Button>
+          </Row>
+          <div role="status" aria-live="polite" className="contents">
+            {verify.error && (
+              <p className="border-t px-(--card-p) py-2 text-callout text-danger">
+                {verify.error.message}
+              </p>
+            )}
+          </div>
+        </>
+      )}
+    </Group>
+  )
+}
+
 const STEPS = [
   ['dns', 'DNS'],
   ['tls', t('HTTPS certificate')],
   ['instance', t('Reaches this instance')],
 ] as const
 
-function CheckRow({ site, host }: { site: Site; host: string }) {
+function CheckRow({ site, host, verified }: { site: Site; host: string; verified: boolean }) {
   const check = useCheckTrackingHost(site.id)
   const res: TrackingHostCheck | undefined = check.data?.host === host ? check.data : undefined
   return (
     <>
       <Row
         label={t('Check the setup')}
-        description={t('Looks up {host} and requests {url} from the server.', {
-          host,
-          url: `https://${host}/healthz`,
-        })}
+        description={
+          verified
+            ? t('Looks up {host} and requests {url} from the server.', {
+                host,
+                url: `https://${host}/healthz`,
+              })
+            : t('Verify the ownership of {host} first: until then it is not served.', { host })
+        }
       >
-        <Button onClick={() => check.mutate()} loading={check.isPending}>
+        <Button onClick={() => check.mutate()} loading={check.isPending} disabled={!verified}>
           {t('Check')}
         </Button>
       </Row>
@@ -259,12 +352,17 @@ function Strict({
   const on = save.isPending
     ? (save.variables?.tracking_host_strict ?? site.tracking_host_strict)
     : site.tracking_host_strict
-  const help = host
-    ? t(
-        'Drops events for {name} that arrive through another host, such as {adminHost}. Turn it on once every page loads the snippet from {host}.',
-        { name: site.name, adminHost, host },
-      )
-    : t('Needs a tracking domain.')
+  const help = !host
+    ? t('Needs a tracking domain.')
+    : site.tracking_host_verified
+      ? t(
+          'Drops events for {name} that arrive through another host, such as {adminHost}. Turn it on once every page loads the snippet from {host}.',
+          { name: site.name, adminHost, host },
+        )
+      : t('Applies once {host} is verified; until then events arrive through {adminHost}.', {
+          host,
+          adminHost,
+        })
 
   function commit(v: boolean, undo = false) {
     save.mutate(
@@ -321,7 +419,7 @@ function Strict({
 /** "Data flow": the plain statement site owners can rely on, and the CSP line for their site. */
 function DataFlow({ site, adminHost, csp }: { site: Site; adminHost: string; csp?: string }) {
   const origin = trackingOrigin(site)
-  const host = site.tracking_host
+  const host = site.tracking_host_verified ? site.tracking_host : ''
   return (
     <Group title={t('Data flow')}>
       <Row label={t('Where visitor data goes')} stacked>

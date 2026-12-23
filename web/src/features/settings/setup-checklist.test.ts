@@ -14,6 +14,7 @@ const base: ChecklistInput = {
     domain: 'example.com',
     tracking_host: 'analytics.example.com',
     tracking_host_strict: false,
+    tracking_host_verified: true,
     last_event_at: '2026-12-13T10:00:00Z',
     kind: 'website',
   },

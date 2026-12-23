@@ -352,7 +352,9 @@ preset first, field by field under the same rules.
 ### Tracking and website settings
 
 - `update_tracking_config` changes the first-party tracking host (`""` removes it and strict mode), strict mode and the
-  heatmap sample. It is always T2. adnek has no custom JavaScript setting.
+  heatmap sample. It is always T2. A new host stays pending until a person verifies it by DNS TXT record in the UI
+  ([verify the tracking domain](tracking/multi-domain.md#verify-the-tracking-domain)); `get_tracking_setup` says so in
+  `tracking_host_note`. adnek has no custom JavaScript setting.
 - `update_site` is T1, except where it changes data collection, which is T2: a new domain (an app's app id) decides
   which events are accepted, and a currency without an ECB reference rate, before or after, rejects amounts sent in
   another currency. The same domain in another spelling (`https://Shop.Example/`) is no change. Name, time zone, a
