@@ -26,6 +26,7 @@ import (
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/auth"
 	"github.com/adnek-com/adnek/internal/authz"
+	"github.com/adnek-com/adnek/internal/export"
 	"github.com/adnek-com/adnek/internal/iam"
 	"github.com/adnek-com/adnek/internal/mail"
 	"github.com/adnek-com/adnek/internal/mcpserver"
@@ -123,11 +124,16 @@ func newHarness(t *testing.T) *harness {
 	if s, err := db.SitesByIDs(ctx, []uint32{res.SiteID}); err != nil || len(s) != 1 || s[0].Domain != "a.example" {
 		t.Fatalf("bootstrap site = %+v, %v; want domain a.example", s, err)
 	}
+	sealer, err := iam.NewSealer(bytes.Repeat([]byte{7}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
 	h := &harness{t: t, ctx: ctx, db: db, svc: svc, mail: &fakeMail{}, org: res.OrgIDs[0], site: res.SiteID}
 	h.api = humatest.Wrap(t, api.Register(http.NewServeMux(), api.Options{
 		Sites: db, Names: db, ResourceOrgs: db, Auth: auth.New(svc, nil), IAM: svc, Audit: &audit.Writer{Store: db}, Mail: h.mail,
 		BaseURL: "https://adnek.test", Version: "test", AuditLog: db, OAuthGrants: db,
-		Goals: db, Segments: db, SiteWriter: db, CustomReports: db, Privacy: db, Approvals: db, Requesters: tokenRequesters{svc},
+		Export: &export.Service{Store: db, Sealer: sealer},
+		Goals:  db, Segments: db, SiteWriter: db, CustomReports: db, Privacy: db, Approvals: db, Requesters: tokenRequesters{svc},
 		Replan: mcpserver.Replanner(replanOptions(db, svc)), // approvals_integration_test.go
 		// what approved MCP changes run against (configtools_integration_test.go)
 		Catalog: semantic.DefaultCatalog(), Dashboards: db, Funnels: db, CalcMetrics: db, Tracking: db, SiteKeys: db, Notify: notifier(db),
@@ -639,6 +645,13 @@ func TestIAMHandlers(t *testing.T) {
 		}
 		h.expect(http.StatusOK, h.do(owner, http.MethodPatch, h.orgPath("/service-accounts/%d", id), map[string]any{"disabled": true}))
 		h.expect(http.StatusUnauthorized, h.do(st, http.MethodGet, "/api/v1/me", nil))
+		// Enabling revives its tokens: a token may not (session_required), a fresh session may.
+		admin := h.expect(http.StatusCreated, h.do(owner, http.MethodPost, h.orgPath("/service-accounts"), map[string]any{"name": "enabler", "role": "admin"}))
+		at2 := h.expect(http.StatusCreated, h.do(owner, http.MethodPost, h.orgPath("/service-accounts/%v/tokens", admin["id"]),
+			map[string]any{"name": "enabler", "scopes": []string{"service_accounts:manage"}, "expires_in_days": 7}))
+		if m := h.expect(http.StatusForbidden, h.do(c(at2["token"].(string)), http.MethodPatch, h.orgPath("/service-accounts/%d", id), map[string]any{"disabled": false})); m["type"] != "session_required" {
+			t.Errorf("token enable = %v", m)
+		}
 		h.expect(http.StatusOK, h.do(owner, http.MethodPatch, h.orgPath("/service-accounts/%d", id), map[string]any{"disabled": false, "role": "viewer"}))
 		h.expect(http.StatusOK, h.do(st, http.MethodGet, "/api/v1/me", nil))
 		h.expect(http.StatusNotFound, h.do(owner, http.MethodDelete, h.orgPath("/service-accounts/%d/tokens/999999", id), nil))

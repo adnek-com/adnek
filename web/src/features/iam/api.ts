@@ -508,7 +508,7 @@ export const createServiceAccount = (org: number, body: S['CreateServiceAccountI
 
 const saPath = (org_id: number, id: number) => ({ params: { path: { org_id, id } } })
 
-/** Role, visitor data and agent fields (group, supervisor, allowed networks) need a fresh sign-in, as creating does. */
+/** Role, visitor data, enabling and agent fields (group, supervisor, allowed networks) need a fresh sign-in. */
 export const updateServiceAccount = (
   org: number,
   id: number,
