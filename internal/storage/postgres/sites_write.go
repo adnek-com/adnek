@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/adnek-com/adnek/internal/sites"
 	"github.com/adnek-com/adnek/internal/storage/postgres/pgdb"
@@ -147,7 +148,7 @@ func siteWriteErr(err error) error {
 	return mapErr(err)
 }
 
-// TrackingHostClaim returns org orgID's claim on a tracking host (migration 00137), or ErrNotFound.
+// TrackingHostClaim returns org orgID's claim on a tracking host (migration 00137), or ErrNotFound (and sites.ErrNoHostClaim).
 func (db *DB) TrackingHostClaim(ctx context.Context, orgID uint32, host string) (sites.HostClaim, error) {
 	oid, err := dbID(orgID)
 	if err != nil {
@@ -155,7 +156,7 @@ func (db *DB) TrackingHostClaim(ctx context.Context, orgID uint32, host string) 
 	}
 	r, err := db.q.TrackingHostClaim(ctx, pgdb.TrackingHostClaimParams{OrgID: oid, Host: host})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return sites.HostClaim{}, ErrNotFound
+		return sites.HostClaim{}, fmt.Errorf("%w: %w", ErrNotFound, sites.ErrNoHostClaim)
 	}
 	if err != nil {
 		return sites.HostClaim{}, fmt.Errorf("tracking host claim: %w", err)
@@ -173,17 +174,23 @@ func (db *DB) RecordHostProof(ctx context.Context, orgID uint32, host string, pr
 	if !proven {
 		return db.q.TrackingHostChecked(ctx, pgdb.TrackingHostCheckedParams{OrgID: oid, Host: host})
 	}
-	n, err := db.q.VerifyTrackingHost(ctx, pgdb.VerifyTrackingHostParams{OrgID: oid, Host: host})
-	var pgErr *pgconn.PgError
-	switch {
-	case errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "tracking_host_claims_verified_key":
-		return sites.ErrTrackingHostTaken
-	case err != nil:
-		return fmt.Errorf("verify tracking host: %w", err)
-	case n == 0:
-		return ErrNotFound
-	}
-	return nil
+	return pgx.BeginFunc(ctx, db.Pool, func(tx pgx.Tx) error {
+		q := db.q.WithTx(tx)
+		n, err := q.VerifyTrackingHost(ctx, pgdb.VerifyTrackingHostParams{OrgID: oid, Host: host})
+		var pgErr *pgconn.PgError
+		switch {
+		case errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "tracking_host_claims_verified_key":
+			return sites.ErrTrackingHostTaken
+		case err != nil:
+			return fmt.Errorf("verify tracking host: %w", err)
+		case n == 0:
+			return ErrNotFound
+		}
+		if err := q.FlagVerifiedSites(ctx, pgdb.FlagVerifiedSitesParams{OrgID: oid, Host: pgtype.Text{String: host, Valid: true}}); err != nil {
+			return fmt.Errorf("flag verified sites: %w", err)
+		}
+		return nil
+	})
 }
 
 // PendingTrackingHosts implements sites.HostProofStore (ctx: system scope, the claims of every org).

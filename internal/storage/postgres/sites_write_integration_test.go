@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/adnek-com/adnek/internal/authz"
 	"github.com/adnek-com/adnek/internal/notify"
@@ -214,5 +215,102 @@ func TestIntegrationSiteTrackingHost(t *testing.T) {
 	}
 	if b, err := db.SitesByIDs(ctx, []uint32{other.ID}); err != nil || len(b) != 1 || !b[0].TrackingHostVerified {
 		t.Errorf("org B site = %+v, %v", b, err)
+	}
+}
+
+// An operator frees a verified host (docs/tracking/multi-domain.md): the old org's sites go back to pending with a
+// new token (migration 00138), another org verifies, and only that org's site is served for the host. Then the two
+// races of a site saved while the claim is verified: either order ends with the site verified.
+func TestIntegrationTrackingHostFreed(t *testing.T) {
+	ctx, _, db := setup(t)
+	const host = "analytics.example.com"
+	orgA, _ := db.CreateOrg(ctx, "Org A")
+	orgB, _ := db.CreateOrg(ctx, "Org B")
+	actx, bctx := authz.WithTenant(ctx, orgA.ID), authz.WithTenant(ctx, orgB.ID)
+	if _, err := db.AddSite(ctx, orgA.ID, sites.Site{Name: "A", Domain: "www.example.com", TrackingHost: host}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := db.AddSite(ctx, orgB.ID, sites.Site{Name: "B", Domain: "shop.example.com", TrackingHost: host})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.RecordHostProof(actx, orgA.ID, host, true); err != nil {
+		t.Fatal(err)
+	}
+	old, _ := db.TrackingHostClaim(actx, orgA.ID, host)
+
+	// The documented operator statement (with adnek.org_id = '*': every org).
+	if _, err := db.Pool.Exec(ctx, `DELETE FROM tracking_host_claims WHERE host = $1 AND verified_at IS NOT NULL`, host); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := db.TrackingHostClaim(actx, orgA.ID, host); err != nil || c.Verified || c.Token == old.Token {
+		t.Errorf("org A's claim after the delete = %+v, %v; want pending with a new token", c, err)
+	}
+	if err := db.RecordHostProof(bctx, orgB.ID, host, true); err != nil {
+		t.Fatalf("org B verifies the freed host: %v", err)
+	}
+	list, err := db.ListSitesWithPrivacy(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range list {
+		if s.TrackingHost == host && s.TrackingHostVerified != (s.ID == b.ID) {
+			t.Errorf("site %d (org %d) verified = %v; only org B's site may be served", s.ID, s.OrgID, s.TrackingHostVerified)
+		}
+	}
+
+	// Races (org B owns the host now): a site saved before the claim's verification commits is flagged by its second
+	// statement; a site saved while an uncommitted verification holds the claim waits for it (FOR SHARE).
+	const h2, h3 = "t2.example.com", "t3.example.com"
+	for _, h := range []string{h2, h3} {
+		if _, err := db.AddSite(ctx, orgB.ID, sites.Site{Name: h, Domain: "x." + h, TrackingHost: h}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	verified := func(id uint32) bool {
+		got, _ := db.SitesByIDs(ctx, []uint32{id})
+		return len(got) == 1 && got[0].TrackingHostVerified
+	}
+	tx, err := db.Pool.Begin(bctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(bctx, `UPDATE sites SET tracking_host = $1 WHERE id = $2`, h2, b.ID); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- db.RecordHostProof(bctx, orgB.ID, h2, true) }()
+	time.Sleep(300 * time.Millisecond) // the verification waits on the claim row the site trigger locked
+	if err := tx.Commit(bctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil || !verified(b.ID) {
+		t.Errorf("site saved first: verify = %v, site verified = %v", err, verified(b.ID))
+	}
+
+	tx, err = db.Pool.Begin(bctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(bctx, `UPDATE tracking_host_claims SET verified_at = now() WHERE org_id = $1 AND host = $2`, orgB.ID, h3); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		s := b
+		s.TrackingHost = h3
+		_, err := db.UpdateSite(bctx, orgB.ID, s)
+		done <- err
+	}()
+	time.Sleep(300 * time.Millisecond) // the site trigger waits on the uncommitted verification
+	if err := tx.Commit(bctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil || !verified(b.ID) {
+		t.Errorf("verification first: update = %v, site verified = %v", err, verified(b.ID))
+	}
+
+	// Deleting the org cascades through its sites and claims (the claim trigger skips a deleted org).
+	if err := db.DeleteOrg(ctx, orgA.ID); err != nil {
+		t.Errorf("delete org A: %v", err)
 	}
 }

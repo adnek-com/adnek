@@ -70,7 +70,8 @@ _adnek-challenge.analytics.example.com.  TXT  "adnek-verification=<token>"
 Click **Verify** (or `POST /api/v1/sites/{id}/tracking-host/verify`). The server looks up only that TXT record, with a
 5 s timeout; it opens no connection to the host. Pending hosts are also looked up in the background by the worker,
 each at most every 10 minutes for 7 days, so a host is verified soon after the record appears; after that only
-**Verify** checks it. The token is per organization and host; once verified, the record may be removed.
+**Verify** checks it. **Verify** looks up DNS at most 10 times a minute per organization (then `429` with
+`Retry-After`). The token is per organization and host; once verified, the record may be removed.
 
 While a host is pending:
 
@@ -86,9 +87,15 @@ owns the host: from then on it is served for that organization, and **Verify** i
 `409` ("verified by another organization"). When the owning organization removes the host from all its websites
 and apps (websites in the trash count until they are deleted for good), its claim ends and another organization can
 verify. Hosts saved before this check existed, and a host from `ADNEK_BOOTSTRAP_SITE_TRACKING_HOST`, count as
-verified. An operator can free a host in PostgreSQL:
-`DELETE FROM tracking_host_claims WHERE host = '<host>' AND verified_at IS NOT NULL;` (the organization's
-websites keep the host as pending).
+verified. An operator can free a host in PostgreSQL (`*`: the statement sees every organization):
+
+```sql
+SET adnek.org_id = '*';
+DELETE FROM tracking_host_claims WHERE host = '<host>' AND verified_at IS NOT NULL;
+```
+
+The organization's websites keep the host, but as pending: it is no longer served for them, and they get a new
+token, so their old TXT record no longer verifies it. Another organization can then verify the host.
 
 ## Setup with Docker Compose (one VM)
 

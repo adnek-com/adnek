@@ -32,18 +32,17 @@ DELETE FROM sites WHERE deleted_at < sqlc.arg(cutoff)::timestamptz RETURNING id,
 -- name: TrackingHostClaim :one
 SELECT token, verified_at FROM tracking_host_claims WHERE org_id = $1 AND host = $2;
 
--- VerifyTrackingHost marks the claim verified (idempotent) and flags the org's sites with the host; it returns the
--- number of claims found (0: none). The unique index tracking_host_claims_verified_key refuses a host another org
--- verified first.
--- name: VerifyTrackingHost :one
-WITH c AS (
-    UPDATE tracking_host_claims t SET verified_at = coalesce(t.verified_at, now()), checked_at = now()
-    WHERE t.org_id = sqlc.arg(org_id) AND t.host = sqlc.arg(host) RETURNING t.org_id, t.host
-), s AS (
-    UPDATE sites SET tracking_host_verified = true FROM c
-    WHERE sites.org_id = c.org_id AND sites.tracking_host = c.host AND NOT sites.tracking_host_verified
-)
-SELECT count(*) FROM c;
+-- VerifyTrackingHost marks the claim verified (idempotent) and returns the number of claims found (0: none). The
+-- unique index tracking_host_claims_verified_key refuses a host another org verified first. FlagVerifiedSites follows
+-- in the same transaction as its own statement, so it sees a site saved while the claim was being verified (the site
+-- trigger waits on the claim row, migration 00138).
+-- name: VerifyTrackingHost :execrows
+UPDATE tracking_host_claims SET verified_at = coalesce(verified_at, now()), checked_at = now()
+WHERE org_id = sqlc.arg(org_id) AND host = sqlc.arg(host);
+
+-- name: FlagVerifiedSites :exec
+UPDATE sites SET tracking_host_verified = true
+WHERE org_id = sqlc.arg(org_id) AND tracking_host = sqlc.arg(host) AND NOT tracking_host_verified;
 
 -- name: TrackingHostChecked :exec
 UPDATE tracking_host_claims SET checked_at = now() WHERE org_id = $1 AND host = $2;

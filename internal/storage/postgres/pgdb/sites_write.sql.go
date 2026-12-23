@@ -8,6 +8,8 @@ package pgdb
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const deleteSite = `-- name: DeleteSite :execrows
@@ -25,6 +27,21 @@ func (q *Queries) DeleteSite(ctx context.Context, arg DeleteSiteParams) (int64, 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const flagVerifiedSites = `-- name: FlagVerifiedSites :exec
+UPDATE sites SET tracking_host_verified = true
+WHERE org_id = $1 AND tracking_host = $2 AND NOT tracking_host_verified
+`
+
+type FlagVerifiedSitesParams struct {
+	OrgID int32
+	Host  pgtype.Text
+}
+
+func (q *Queries) FlagVerifiedSites(ctx context.Context, arg FlagVerifiedSitesParams) error {
+	_, err := q.db.Exec(ctx, flagVerifiedSites, arg.OrgID, arg.Host)
+	return err
 }
 
 const pendingTrackingHosts = `-- name: PendingTrackingHosts :many
@@ -313,15 +330,9 @@ func (q *Queries) UpdateSite(ctx context.Context, arg UpdateSiteParams) (UpdateS
 	return i, err
 }
 
-const verifyTrackingHost = `-- name: VerifyTrackingHost :one
-WITH c AS (
-    UPDATE tracking_host_claims t SET verified_at = coalesce(t.verified_at, now()), checked_at = now()
-    WHERE t.org_id = $1 AND t.host = $2 RETURNING t.org_id, t.host
-), s AS (
-    UPDATE sites SET tracking_host_verified = true FROM c
-    WHERE sites.org_id = c.org_id AND sites.tracking_host = c.host AND NOT sites.tracking_host_verified
-)
-SELECT count(*) FROM c
+const verifyTrackingHost = `-- name: VerifyTrackingHost :execrows
+UPDATE tracking_host_claims SET verified_at = coalesce(verified_at, now()), checked_at = now()
+WHERE org_id = $1 AND host = $2
 `
 
 type VerifyTrackingHostParams struct {
@@ -329,12 +340,14 @@ type VerifyTrackingHostParams struct {
 	Host  string
 }
 
-// VerifyTrackingHost marks the claim verified (idempotent) and flags the org's sites with the host; it returns the
-// number of claims found (0: none). The unique index tracking_host_claims_verified_key refuses a host another org
-// verified first.
+// VerifyTrackingHost marks the claim verified (idempotent) and returns the number of claims found (0: none). The
+// unique index tracking_host_claims_verified_key refuses a host another org verified first. FlagVerifiedSites follows
+// in the same transaction as its own statement, so it sees a site saved while the claim was being verified (the site
+// trigger waits on the claim row, migration 00138).
 func (q *Queries) VerifyTrackingHost(ctx context.Context, arg VerifyTrackingHostParams) (int64, error) {
-	row := q.db.QueryRow(ctx, verifyTrackingHost, arg.OrgID, arg.Host)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+	result, err := q.db.Exec(ctx, verifyTrackingHost, arg.OrgID, arg.Host)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

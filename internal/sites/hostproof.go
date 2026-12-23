@@ -20,6 +20,9 @@ import (
 // ErrTrackingHostTaken means another org verified the tracking host first (a host serves one org only).
 var ErrTrackingHostTaken = errors.New("this tracking host is verified by another organization; ask the administrator of this adnek instance if it is yours")
 
+// ErrNoHostClaim means the org has no claim on the host (an operator freed it); the host reads as pending.
+var ErrNoHostClaim = errors.New("no claim on the tracking host")
+
 // HostClaim is an org's claim on a tracking host.
 type HostClaim struct {
 	OrgID    uint32
