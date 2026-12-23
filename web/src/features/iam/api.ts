@@ -11,6 +11,7 @@ import {
   storedUiLanguage,
   type UiLanguage,
 } from '@/lib/locale'
+import { solveInWorker } from './pow'
 import { withReauth } from './reauth'
 import { createPasskey, getPasskey } from './webauthn'
 
@@ -68,8 +69,32 @@ export function useSetupStatus() {
 
 export const completeSetup = (body: SetupInput) => unwrap(api.POST('/api/v1/auth/setup', { body }))
 
-export const login = (email: string, password: string) =>
-  unwrap(api.POST('/api/v1/auth/login', { body: { email, password } }))
+/**
+ * Runs a password call; while the account is under attack (428 pow_required) solves the server's
+ * proof-of-work challenge in a worker and retries. onWork tells the form to show that it is working.
+ */
+export async function withPoW<T>(
+  call: (pow?: string) => Promise<T>,
+  onWork?: () => void,
+): Promise<T> {
+  let pow: string | undefined
+  for (let i = 0; ; i++) {
+    try {
+      return await call(pow)
+    } catch (e) {
+      // Another challenge after a solved one: it expired or another replica issued it. At most two solves.
+      if (!(e instanceof ApiError) || !e.pow || i >= 2) throw e
+      onWork?.()
+      pow = await solveInWorker(e.pow.challenge, e.pow.bits)
+    }
+  }
+}
+
+export const login = (email: string, password: string, onWork?: () => void) =>
+  withPoW(
+    (pow) => unwrap(api.POST('/api/v1/auth/login', { body: { email, password, pow } })),
+    onWork,
+  )
 
 export const loginSecondFactor = (
   attempt_token: string,
@@ -104,8 +129,11 @@ export async function reauthWithPasskey(): Promise<void> {
   await unwrap(api.POST('/api/v1/auth/reauth', { body: { state, credential } }))
 }
 
-export const forgotPassword = (email: string) =>
-  unwrapEmpty(api.POST('/api/v1/auth/password/forgot', { body: { email } }))
+export const forgotPassword = (email: string, onWork?: () => void) =>
+  withPoW(
+    (pow) => unwrapEmpty(api.POST('/api/v1/auth/password/forgot', { body: { email, pow } })),
+    onWork,
+  )
 
 export const resetPassword = (token: string, password: string) =>
   unwrapEmpty(api.POST('/api/v1/auth/password/reset', { body: { token, password } }))

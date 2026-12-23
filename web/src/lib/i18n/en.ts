@@ -689,6 +689,8 @@ export const en = {
   'That passkey isn’t registered here. Sign in with your password instead.':
     'That passkey isn’t registered here. Sign in with your password instead.',
   'Sign-in failed. Try again.': 'Sign-in failed. Try again.',
+  'This account had many failed sign-ins, so your browser runs a short security check. One moment.':
+    'This account had many failed sign-ins, so your browser runs a short security check. One moment.',
   'Your password was correct. Confirm with your second factor.':
     'Your password was correct. Confirm with your second factor.',
   'This server signs in with API tokens.': 'This server signs in with API tokens.',

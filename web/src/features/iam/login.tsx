@@ -166,6 +166,7 @@ function PasswordStep({
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState<'password' | 'passkey'>()
+  const [working, setWorking] = useState(false)
 
   async function run(kind: 'password' | 'passkey', fn: () => Promise<LoginResult>) {
     setBusy(kind)
@@ -176,6 +177,7 @@ function PasswordStep({
       setError(signInError(e, kind))
     } finally {
       setBusy(undefined)
+      setWorking(false)
     }
   }
 
@@ -185,7 +187,7 @@ function PasswordStep({
       setError(t('Enter your email and password.'))
       return
     }
-    void run('password', () => login(email.trim(), password))
+    void run('password', () => login(email.trim(), password, () => setWorking(true)))
   }
 
   const describedBy = error ? `${id}-error` : undefined
@@ -256,6 +258,7 @@ function PasswordStep({
         <Button type="submit" variant="primary" className="w-full" loading={busy === 'password'}>
           {t('Sign in')}
         </Button>
+        <PoWStatus working={working} />
       </form>
       <p className="border-t pt-4 text-callout text-fg-muted">
         {t('Automation or a server without accounts?')}
@@ -397,6 +400,7 @@ function ForgotStep({
   const [email, setEmail] = useState(initial)
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
+  const [working, setWorking] = useState(false)
   if (!smtp) {
     return (
       <div className="flex flex-col gap-4 text-body text-fg">
@@ -418,7 +422,7 @@ function ForgotStep({
     }
     setBusy(true)
     try {
-      await forgotPassword(email.trim())
+      await forgotPassword(email.trim(), () => setWorking(true))
       onBack(
         t('If an account exists for {email}, we sent a reset link. It works for 30 minutes.', {
           email: email.trim(),
@@ -428,6 +432,7 @@ function ForgotStep({
       setError(errorText(err))
     } finally {
       setBusy(false)
+      setWorking(false)
     }
   }
   return (
@@ -452,6 +457,7 @@ function ForgotStep({
           {t('Send reset link')}
         </Button>
       </div>
+      <PoWStatus working={working} />
     </form>
   )
 }
@@ -579,5 +585,18 @@ function SSOStep({
         </Button>
       </div>
     </form>
+  )
+}
+
+/** Quiet note while the browser solves a proof of work (the account had many failed sign-ins). */
+function PoWStatus({ working }: { working: boolean }) {
+  return (
+    <p role="status" className="text-callout text-fg-muted empty:hidden">
+      {working
+        ? t(
+            'This account had many failed sign-ins, so your browser runs a short security check. One moment.',
+          )
+        : null}
+    </p>
   )
 }
