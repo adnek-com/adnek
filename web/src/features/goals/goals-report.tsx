@@ -29,7 +29,7 @@ import {
   DEFAULT_MODEL,
   useAttribution,
 } from './attribution'
-import { type Goal, goalMetric, matchSummary, useGoals } from './goals-api'
+import { GOAL_KPIS, type Goal, goalMetric, matchSummary, useGoals } from './goals-api'
 import { GoalEditorSheet } from './goals-pane'
 
 /** Revenue in the site currency ("€1,234.50"); "–" when the goal has no value. */
@@ -88,7 +88,7 @@ export function GoalsReport() {
           </EmptyState>
         ) : (
           <Stack>
-            <MetricsPanel kpis={['conversions', 'conversion_rate', 'visits']} />
+            <MetricsPanel kpis={GOAL_KPIS} />
             <GoalsTable goals={active} />
           </Stack>
         )}

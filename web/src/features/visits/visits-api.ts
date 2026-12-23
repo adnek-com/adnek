@@ -1,6 +1,13 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import {
+  infiniteQueryOptions,
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+} from '@tanstack/react-query'
 import { ApiError, api, type Json, unwrap } from '@/lib/api/client'
 import type { paths } from '@/lib/api/schema.gen'
+import type { Period } from '@/lib/dates'
+import { type FilterChip, serializeFilters } from '@/lib/filters'
 
 export type VisitList = Json<paths['/api/v1/sites/{id}/visits']['get']['responses']['200']>
 export type Visit = VisitList['visits'][number]
@@ -48,18 +55,27 @@ const page = (s: VisitsScope, cursor?: string) =>
 /** 4xx answers are final (no access, log off, bad filter): no retries. */
 const retry = (n: number, e: unknown) => !(e instanceof ApiError && e.status < 500) && n < 2
 
-/** Keyset pages of the visits log, newest first ("Load more visits"). */
-export function useVisitPages(s: VisitsScope, enabled: boolean) {
-  return useInfiniteQuery({
+/** The scope of the page: the site, the period and the `f` filter chips. */
+export const visitsScope = (siteId: number, period: Period, chips: FilterChip[]): VisitsScope => ({
+  siteId,
+  from: period.from,
+  to: period.to,
+  filter: serializeFilters(chips) || undefined,
+})
+
+/** Keyset pages of the visits log, newest first ("Load more visits"); shared by the route loader. */
+export const visitPagesQuery = (s: VisitsScope) =>
+  infiniteQueryOptions({
     queryKey: ['visits', s],
     queryFn: ({ pageParam }) => page(s, pageParam),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor || undefined,
-    enabled,
     retry,
     staleTime: 30_000,
-    placeholderData: keepPreviousData,
   })
+
+export function useVisitPages(s: VisitsScope, enabled: boolean) {
+  return useInfiniteQuery({ ...visitPagesQuery(s), enabled, placeholderData: keepPreviousData })
 }
 
 /** Live mode: the newest page, polled every 10 s while `active` (paused on hover/focus). */

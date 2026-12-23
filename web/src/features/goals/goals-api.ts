@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, type Json, type Query, unwrap, unwrapEmpty } from '@/lib/api/client'
 import { keys } from '@/lib/api/keys'
 import type { paths } from '@/lib/api/schema.gen'
@@ -95,17 +95,25 @@ export function matchSummary(
   return `${item?.label ?? g.match_type} ${g.match_value}${unit}${where}`
 }
 
-/** All goals of a site, active first (archived ones included). */
-export function useGoals(siteId: number | undefined) {
-  return useQuery({
+/** All goals of a site, active first (archived ones included); shared by useGoals and route loaders. */
+export const goalsQuery = (siteId: number | undefined) =>
+  queryOptions({
     queryKey: ['goals', siteId],
     queryFn: () =>
       unwrap(api.GET('/api/v1/sites/{id}/goals', { params: { path: { id: siteId as number } } })),
-    enabled: siteId !== undefined,
-    select: (d) => d.goals ?? [],
     staleTime: 30_000,
   })
+
+export function useGoals(siteId: number | undefined) {
+  return useQuery({
+    ...goalsQuery(siteId),
+    enabled: siteId !== undefined,
+    select: (d) => d.goals ?? [],
+  })
 }
+
+/** The Goals report's KPI strip. */
+export const GOAL_KPIS = ['conversions', 'conversion_rate', 'visits']
 
 /** Creates (no id) or changes a goal; refreshes goals and every figure, since conversions changed. */
 export function useSaveGoal(siteId: number) {

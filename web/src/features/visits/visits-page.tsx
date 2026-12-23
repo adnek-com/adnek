@@ -10,7 +10,6 @@ import { useCan } from '@/features/iam/api'
 import { useSite } from '@/features/report/site-context'
 import { SiteToolbar } from '@/features/report/site-toolbar'
 import { ApiError } from '@/lib/api/client'
-import { serializeFilters } from '@/lib/filters'
 import { formatRelativeTime } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { useNow } from '@/lib/realtime'
@@ -23,7 +22,7 @@ import {
   PAGE_SIZE,
   useVisitPages,
   useVisitsHead,
-  type VisitsScope,
+  visitsScope,
 } from './visits-api'
 
 /**
@@ -122,8 +121,8 @@ function VisitsLog({
   }
   const tz = site.timezone || 'UTC'
   const currency = site.currency || 'EUR'
-  const filter = serializeFilters(chips) || undefined
-  const scope: VisitsScope = { siteId: site.id, from: period.from, to: period.to, filter }
+  // The route loader starts the first page with the same scope (first-queries.ts).
+  const scope = visitsScope(site.id, period, chips)
 
   const [hover, setHover] = useState(false)
   const [focus, setFocus] = useState(false)

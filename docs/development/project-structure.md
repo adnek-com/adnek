@@ -250,6 +250,9 @@ its batch, then stores and NATS close.
    so imperative calls behave like queries. Shared cache keys come from `src/lib/api/keys.ts` (`keys.me()`,
    `keys.sites()`, `keys.site(id)`, `keys.query(body)`; `invalidateSite` refreshes list and detail). A route
    that needs shared data first warms it in a `loader` with `context.queryClient` (see `_app.sites.$siteId.tsx`),
-   so hover preloading fetches data too.
+   so hover preloading fetches data too. A site report starts its first query there with `warmSitePage` from
+   `features/report/first-queries.ts`: the builder derives the query from the cached site and the URL
+   (`siteState` in `lib/search-params.ts`, what `SiteProvider` derives), and the page calls the same builder,
+   so both use one cache key (`first-queries.test.tsx` checks this per route).
 3. Reuse `src/components/ui`; add shadcn components with `pnpm dlx shadcn add <name>`.
 4. `pnpm --filter @adnek/web typecheck && pnpm --filter @adnek/web test && pnpm exec biome check web`.
