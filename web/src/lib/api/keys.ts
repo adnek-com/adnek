@@ -15,6 +15,14 @@ export const keys = {
   site: (id?: number) => (id === undefined ? (['site'] as const) : (['site', id] as const)),
   /** POST /query; the query body (or a name plus its inputs) identifies the result. */
   query: (...part: unknown[]) => ['query', ...part] as const,
+  /** GET /sites/{id}/goals (goals report, overview, funnels, settings). */
+  goals: (siteId: number | undefined) => ['goals', siteId] as const,
+  /** GET /sites/{id}/funnels. */
+  funnels: (siteId: number | undefined) => ['funnels', siteId] as const,
+  /** Funnel runs of a site: (funnel id, body) or ('batch', ids, body); keys.funnelRun(id) is every run. */
+  funnelRun: (siteId: number, ...part: unknown[]) => ['funnel-run', siteId, ...part] as const,
+  /** GET /sites/{id}/visits pages; the scope is site, period and filter. */
+  visits: (scope: unknown) => ['visits', scope] as const,
 }
 
 /** A website or app changed: its fields live in the list and in the detail, so both refresh. */

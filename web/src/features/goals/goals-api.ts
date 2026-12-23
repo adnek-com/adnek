@@ -98,7 +98,7 @@ export function matchSummary(
 /** All goals of a site, active first (archived ones included); shared by useGoals and route loaders. */
 export const goalsQuery = (siteId: number | undefined) =>
   queryOptions({
-    queryKey: ['goals', siteId],
+    queryKey: keys.goals(siteId),
     queryFn: () =>
       unwrap(api.GET('/api/v1/sites/{id}/goals', { params: { path: { id: siteId as number } } })),
     staleTime: 30_000,
@@ -138,7 +138,7 @@ export function useSaveGoal(siteId: number) {
           ),
     onSuccess: (g) => {
       // The list shows the goal at once (the new row can take focus), then refetches.
-      qc.setQueryData<{ goals: Goal[] | null }>(['goals', siteId], (d) => {
+      qc.setQueryData<{ goals: Goal[] | null }>(keys.goals(siteId), (d) => {
         if (!d) return d
         const all = d.goals ?? []
         return {
@@ -147,7 +147,7 @@ export function useSaveGoal(siteId: number) {
             : [...all, g],
         }
       })
-      qc.invalidateQueries({ queryKey: ['goals', siteId] })
+      qc.invalidateQueries({ queryKey: keys.goals(siteId) })
       qc.invalidateQueries({ queryKey: keys.query() })
     },
   })
@@ -194,7 +194,7 @@ export function useDeleteGoal(siteId: number) {
         }),
       ),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['goals', siteId] })
+      qc.invalidateQueries({ queryKey: keys.goals(siteId) })
       qc.invalidateQueries({ queryKey: keys.query() })
     },
   })

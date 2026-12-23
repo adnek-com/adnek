@@ -5,6 +5,7 @@ import {
   useQuery,
 } from '@tanstack/react-query'
 import { ApiError, api, type Json, unwrap } from '@/lib/api/client'
+import { keys } from '@/lib/api/keys'
 import type { paths } from '@/lib/api/schema.gen'
 import type { Period } from '@/lib/dates'
 import { type FilterChip, serializeFilters } from '@/lib/filters'
@@ -66,7 +67,7 @@ export const visitsScope = (siteId: number, period: Period, chips: FilterChip[])
 /** Keyset pages of the visits log, newest first ("Load more visits"); shared by the route loader. */
 export const visitPagesQuery = (s: VisitsScope) =>
   infiniteQueryOptions({
-    queryKey: ['visits', s],
+    queryKey: keys.visits(s),
     queryFn: ({ pageParam }) => page(s, pageParam),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor || undefined,
