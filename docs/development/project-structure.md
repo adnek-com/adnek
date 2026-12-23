@@ -248,11 +248,14 @@ its batch, then stores and NATS close.
    (semantic query) or a typed `api.GET/POST` call from `src/lib/api/client.ts`, resolved with `unwrap`
    (or `unwrapEmpty` for 204): both hand 401, `sso_required` and `reauth_required` to the app-wide handler,
    so imperative calls behave like queries. Shared cache keys come from `src/lib/api/keys.ts` (`keys.me()`,
-   `keys.sites()`, `keys.site(id)`, `keys.query(body)`; `invalidateSite` refreshes list and detail). A route
+   `keys.sites()`, `keys.site(id)`, `keys.query(body)`, `keys.goals(id)`, `keys.funnels(id)`, `keys.funnelRun(id, …)`,
+   `keys.visits(scope)`; `invalidateSite` refreshes list and detail). A route
    that needs shared data first warms it in a `loader` with `context.queryClient` (see `_app.sites.$siteId.tsx`),
    so hover preloading fetches data too. A site report starts its first query there with `warmSitePage` from
    `features/report/first-queries.ts`: the builder derives the query from the cached site and the URL
    (`siteState` in `lib/search-params.ts`, what `SiteProvider` derives), and the page calls the same builder,
-   so both use one cache key (`first-queries.test.tsx` checks this per route).
+   so both use one cache key (`first-queries.test.tsx` checks this per route). Warmers use `ensureQueryData`
+   (they fill an empty cache, never refetch what the page has) and the route's `loaderDeps` is `warmDeps(search)`,
+   so profile or dialog params (`?visitor=`, `?action=new`) do not run the loader again.
 3. Reuse `src/components/ui`; add shadcn components with `pnpm dlx shadcn add <name>`.
 4. `pnpm --filter @adnek/web typecheck && pnpm --filter @adnek/web test && pnpm exec biome check web`.

@@ -115,8 +115,27 @@ export interface PageScope {
 type First = (qc: QueryClient, p: PageScope) => Promise<unknown> | undefined
 
 /**
+ * The URL params the first queries read (period, comparison, filter, tab, sort, KPI): a route's loaderDeps, so
+ * opening a profile (?visitor=, ?user=) or the builder (?action=new) does not run the loader again.
+ */
+export const warmDeps = ({
+  range,
+  from,
+  to,
+  compare,
+  cfrom,
+  cto,
+  f,
+  tab,
+  sort,
+  metric,
+}: SiteSearch): SiteSearch => ({ range, from, to, compare, cfrom, cto, f, tab, sort, metric })
+
+/**
  * Starts a site page's first queries; the route loader does not await it, so navigation never waits and a
  * failure is left to the page's own query (its retry and error state). Resolves once they are in the cache.
+ * Warmers only fill an empty cache (ensure*Data): data the page already has is never fetched again here, a
+ * stale entry is the page's own query's to refresh.
  */
 export async function warmSitePage(
   qc: QueryClient,
@@ -140,14 +159,14 @@ export async function warmSitePage(
 
 export const firstOfOverview: First = async (qc, { site, today, state }) => {
   const probe = overviewProbe(site, today)
-  if (probe) return qc.prefetchQuery(statsQuery(probe))
+  if (probe) return qc.ensureQueryData(statsQuery(probe))
   const [{ goalsQuery }, { hasActiveGoal, withGoalKpis }] = await Promise.all([
     import('../goals/goals-api'),
     import('../goals/goal-kpis'),
   ])
   const goals = await qc.ensureQueryData(goalsQuery(site.id))
   const metrics = withGoalKpis(overviewKpis(site), hasActiveGoal(goals.goals))
-  return qc.prefetchQuery(statsQuery(kpiQuery(state.base, state.period, metrics)))
+  return qc.ensureQueryData(statsQuery(kpiQuery(state.base, state.period, metrics)))
 }
 
 /** Custom dimensions have a report of their own; it is not warmed. */
@@ -157,13 +176,15 @@ export const firstOfArea =
     const def = areaById(areaId)
     if (!def || def.id === 'dimensions') return undefined
     const { table } = areaTable(def, site, search, state.base, state.period, '')
-    return qc.prefetchQuery(statsQuery(areaRows(table, AREA_PAGE)))
+    return qc.ensureQueryData(statsQuery(areaRows(table, AREA_PAGE)))
   }
 
 export const firstOfVisits: First = async (qc, { site, state }) => {
   if (!site.visitor_log_enabled || state.filterError) return
   const { visitPagesQuery, visitsScope } = await import('../visits/visits-api')
-  return qc.prefetchInfiniteQuery(visitPagesQuery(visitsScope(site.id, state.period, state.chips)))
+  return qc.ensureInfiniteQueryData(
+    visitPagesQuery(visitsScope(site.id, state.period, state.chips)),
+  )
 }
 
 export const firstOfFunnels: First = async (qc, { site, state }) => {
@@ -172,7 +193,7 @@ export const firstOfFunnels: First = async (qc, { site, state }) => {
   const body = runBody(state)
   if (!body) return
   const active = (list.funnels ?? []).filter((f) => !f.archived).map((f) => f.id)
-  return Promise.all(funnelHeadlineQueries(site.id, active, body).map((q) => qc.prefetchQuery(q)))
+  return Promise.all(funnelHeadlineQueries(site.id, active, body).map((q) => qc.ensureQueryData(q)))
 }
 
 export const firstOfGoals: First = async (qc, { site, state }) => {
@@ -184,5 +205,5 @@ export const firstOfGoals: First = async (qc, { site, state }) => {
   // Without an active goal the page shows its empty state, no figures.
   if (!hasActiveGoal(goals.goals)) return
   const metrics = withGoalKpis(GOAL_KPIS, true)
-  return qc.prefetchQuery(statsQuery(kpiQuery(state.base, state.period, metrics)))
+  return qc.ensureQueryData(statsQuery(kpiQuery(state.base, state.period, metrics)))
 }
