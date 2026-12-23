@@ -1,4 +1,4 @@
-import { Ban, CircleX, Download } from 'lucide-react'
+import { AlertTriangle, Ban, CircleX, Download } from 'lucide-react'
 import { type ReactNode, useId, useState } from 'react'
 import { CollectionPage, FormPage, NoAccess } from '@/components/settings/page'
 import { rowEl } from '@/components/settings/row-focus'
@@ -19,19 +19,23 @@ import { Select } from '@/components/ui/select'
 import { toast } from '@/components/ui/toast'
 import { save } from '@/features/export/export'
 import { useSites } from '@/lib/api/client'
+import { formatCount } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { currentLocale } from '@/lib/locale'
 import { useDebounced } from '@/lib/use-debounced'
 import {
   type AuditEvent,
   type AuditFilters,
+  type AuditVerify,
   errorText,
   exportAuditCsv,
   exportInstanceAuditCsv,
   holds,
   useAuditEvents,
+  useAuditVerify,
   useCurrentOrg,
   useInstanceAuditEvents,
+  useInstanceAuditVerify,
   useInstanceOrgs,
   useMe,
   useMembers,
@@ -352,9 +356,14 @@ function AuditLog({ instance = false }: { instance?: boolean }) {
   const orgQ = useAuditEvents(org?.id, filters, can && !instance)
   const instQ = useInstanceAuditEvents(scopeOrg, filters, can && instance)
   const q = instance ? instQ : orgQ
+  const orgVerify = useAuditVerify(org?.id, can && !instance)
+  const instVerify = useInstanceAuditVerify(scopeOrg, can && instance)
   const rows = q.data?.pages.flatMap((p) => p.events) ?? []
+  const verify = instance ? instVerify : orgVerify
   const [openId, setOpenId] = useState<number>()
-  const open = rows.find((r) => r.id === openId)
+  // The event a chain break names opens even when it is not on a loaded page.
+  const broken = verify.data?.break?.event
+  const open = rows.find((r) => r.id === openId) ?? (broken?.id === openId ? broken : undefined)
   // Instance view: no org's member list applies, so targets show their kind and id.
   const { target, site } = useTargetLabel(instance ? undefined : org?.id, perms)
 
@@ -534,9 +543,24 @@ function AuditLog({ instance = false }: { instance?: boolean }) {
           </label>
         </div>
       }
-      footnote={t(
-        'IP addresses are shortened to their network after 30 days. Export CSV uses the same filters (up to 10,000 events).',
-      )}
+      footnote={
+        <>
+          <Integrity
+            q={verify}
+            label={
+              instance
+                ? scopeOrg
+                  ? (orgs.data?.find((o) => o.id === scopeOrg)?.name ?? `#${scopeOrg}`)
+                  : t('Instance-level events')
+                : undefined
+            }
+            onOpen={setOpenId}
+          />
+          {t(
+            'IP addresses are shortened to their network after 30 days. Export CSV uses the same filters (up to 10,000 events).',
+          )}
+        </>
+      }
       sheet={
         open && (
           <Sheet open onOpenChange={(o) => !o && setOpenId(undefined)}>
@@ -601,6 +625,82 @@ function AuditLog({ instance = false }: { instance?: boolean }) {
   )
 }
 
+type ChainBreak = NonNullable<AuditVerify['break']>
+
+/** The break in words: by the event's time when it still exists, else by its position in the chain. */
+const breakText = (b: ChainBreak) => {
+  const when = b.occurred_at ? absolute(b.occurred_at) : undefined
+  const seq = formatCount(b.seq)
+  switch (b.reason) {
+    case 'altered':
+      return when
+        ? t('Integrity check failed: the event of {when} was changed after it was recorded.', {
+            when,
+          })
+        : t(
+            'Integrity check failed: the event at chain position {seq} was changed after it was recorded.',
+            { seq },
+          )
+    case 'unlinked':
+      return when
+        ? t('Integrity check failed: the event of {when} does not follow the event before it.', {
+            when,
+          })
+        : t(
+            'Integrity check failed: the event at chain position {seq} does not follow the event before it.',
+            { seq },
+          )
+    case 'missing':
+      return when
+        ? t('Integrity check failed: events before the event of {when} were deleted.', { when })
+        : t('Integrity check failed: events before chain position {seq} were deleted.', { seq })
+    default:
+      return t(
+        'Integrity check failed: the newest events from chain position {seq} on were deleted.',
+        { seq },
+      )
+  }
+}
+
+/** One line above the footnote: the hash-chain check (silent while it runs). label names the chain (instance view). */
+function Integrity({
+  q,
+  label,
+  onOpen,
+}: {
+  q: { data?: AuditVerify; isError: boolean }
+  label?: string
+  onOpen: (id: number) => void
+}) {
+  if (q.isError)
+    return <span className="block">{t('Couldn’t check the audit log’s integrity.')}</span>
+  const v = q.data
+  if (!v) return null
+  const prefix = label ? `${label}: ` : ''
+  if (v.break) {
+    const ev = v.break.event
+    return (
+      <span role="status" className="flex flex-wrap items-center gap-x-1.5 text-danger">
+        <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
+        {prefix + breakText(v.break)}
+        {ev && (
+          <Button variant="link" onClick={() => onOpen(ev.id)}>
+            {t('Show event {id}', { id: String(ev.id) })}
+          </Button>
+        )}
+      </span>
+    )
+  }
+  return (
+    <span className="block">
+      {prefix +
+        t('Integrity checked: {n} chained events, none changed or deleted.', {
+          n: formatCount(v.events),
+        })}
+    </span>
+  )
+}
+
 /** The detail panel: every field of the event and its details as a readable list. */
 function AuditDetails({
   event: e,
@@ -650,6 +750,7 @@ function AuditDetails({
     [t('IP address'), e.ip || '–'],
     [t('Browser'), e.user_agent || '–'],
     ...(e.request_id ? [[t('Request ID'), e.request_id] as [string, string]] : []),
+    [t('Event ID'), String(e.id)],
   ]
   const details = Object.entries(e.details)
   return (

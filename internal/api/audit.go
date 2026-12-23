@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/csv"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -12,9 +13,11 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"golang.org/x/sync/singleflight"
 
 	"github.com/adnek-com/adnek/internal/audit"
 	"github.com/adnek-com/adnek/internal/authz"
@@ -26,6 +29,107 @@ type AuditLog interface {
 	ListAuditEvents(ctx context.Context, f audit.Filter) ([]audit.Record, error)
 	// AuditOrgs lists every org by name for the instance-wide view's filter (instance admins only).
 	AuditOrgs(ctx context.Context) ([]audit.Org, error)
+	// VerifyAuditChain checks the hash chain of an org's audit events (0: the instance-level events).
+	VerifyAuditChain(ctx context.Context, orgID uint32) (audit.ChainStatus, error)
+}
+
+// AuditVerifyOutput is the response of verifyAuditEvents and verifyInstanceAuditEvents.
+type AuditVerifyOutput struct {
+	Body struct {
+		OK        bool             `json:"ok" doc:"The chain is intact"`
+		Events    int64            `json:"events" doc:"Chained events checked; events from before the upgrade that introduced the chain are not chained"`
+		Head      string           `json:"head,omitempty" doc:"Hex SHA-256 of the newest event. Kept elsewhere, it proves later that the log was not rewritten"`
+		Break     *AuditChainBreak `json:"break,omitempty" doc:"The first event that does not verify"`
+		CheckedAt time.Time        `json:"checked_at" doc:"When the chain was walked; a result is reused for up to 5 minutes"`
+	}
+}
+
+// AuditChainBreak is where a hash chain stops verifying.
+type AuditChainBreak struct {
+	OrgID      uint32          `json:"org_id,omitempty" doc:"The chain's organization; absent for the instance-level chain"`
+	Seq        int64           `json:"seq" doc:"Position in the chain"`
+	EventID    int64           `json:"event_id,omitempty" doc:"The event; absent when it is missing"`
+	OccurredAt *time.Time      `json:"occurred_at,omitempty"`
+	Event      *AuditEventInfo `json:"event,omitempty" doc:"The event as stored now, when it still exists"`
+	Reason     string          `json:"reason" enum:"altered,unlinked,missing,truncated" doc:"altered: the event was changed; unlinked: it does not follow the event before it; missing: events within retention before it were deleted; truncated: the newest events were deleted"`
+}
+
+// auditVerifyTTL is how long a chain's check result is reused (per process): the check reads every chained event.
+const auditVerifyTTL = 5 * time.Minute
+
+// chainChecks caches VerifyAuditChain per chain and runs one check per chain at a time.
+type chainChecks struct {
+	mu     sync.Mutex
+	m      map[uint32]chainCheck // ponytail: one entry per chain checked, never evicted; bounded by the org count
+	flight singleflight.Group
+}
+
+type chainCheck struct {
+	at time.Time
+	st audit.ChainStatus
+}
+
+// verifyChain checks org's chain (0: the instance-level one), at most once per auditVerifyTTL. Callers have been
+// authorized for that chain, so they share the result.
+func (h *handlers) verifyChain(ctx context.Context, org uint32) (chainCheck, error) {
+	c := &h.chains
+	c.mu.Lock()
+	e, ok := c.m[org]
+	c.mu.Unlock()
+	if ok && time.Since(e.at) < auditVerifyTTL {
+		return e, nil
+	}
+	v, err, _ := c.flight.Do(strconv.FormatUint(uint64(org), 10), func() (any, error) {
+		st, err := h.o.AuditLog.VerifyAuditChain(context.WithoutCancel(ctx), org)
+		if err != nil {
+			return nil, err
+		}
+		e := chainCheck{at: time.Now(), st: st}
+		c.mu.Lock()
+		if c.m == nil {
+			c.m = map[uint32]chainCheck{}
+		}
+		c.m[org] = e
+		c.mu.Unlock()
+		return e, nil
+	})
+	if err != nil {
+		return chainCheck{}, err
+	}
+	return v.(chainCheck), nil //nolint:forcetypeassert // the func above returns a chainCheck
+}
+
+// auditVerify checks org's chain (0: the instance-level one) and reports its first break, with the broken event when
+// it still exists. allOrgs: ctx may read every org (the instance-wide view).
+func (h *handlers) auditVerify(ctx context.Context, org uint32, allOrgs bool) (*AuditVerifyOutput, error) {
+	c, err := h.verifyChain(ctx, org)
+	if err != nil {
+		slog.ErrorContext(ctx, "verify audit chain", "org_id", org, "err", err)
+		return nil, huma.Error500InternalServerError("could not verify the audit log")
+	}
+	out := &AuditVerifyOutput{}
+	out.Body.Events, out.Body.CheckedAt = c.st.Events, c.at
+	if len(c.st.Head) > 0 {
+		out.Body.Head = hex.EncodeToString(c.st.Head)
+	}
+	if b := c.st.Break; b != nil {
+		out.Body.Break = &AuditChainBreak{OrgID: b.OrgID, Seq: b.Seq, EventID: b.EventID, Reason: b.Reason}
+		if !b.OccurredAt.IsZero() {
+			at := b.OccurredAt
+			out.Body.Break.OccurredAt = &at
+			// The one event at (at, id): the list's cursor is exclusive, so it starts just after it.
+			recs, err := h.o.AuditLog.ListAuditEvents(ctx, audit.Filter{OrgID: org, AllOrgs: allOrgs, From: at,
+				To: at.Add(time.Microsecond), BeforeAt: at, BeforeID: b.EventID + 1, Limit: 1})
+			if err != nil {
+				slog.ErrorContext(ctx, "load broken audit event", "org_id", org, "err", err)
+			} else if len(recs) == 1 && recs[0].ID == b.EventID {
+				ev := auditInfo(recs[0])
+				out.Body.Break.Event = &ev
+			}
+		}
+	}
+	out.Body.OK = out.Body.Break == nil
+	return out, nil
 }
 
 const (
@@ -147,6 +251,21 @@ func registerAudit(api huma.API, h *handlers) {
 			return nil, err
 		}
 		return h.auditExport(ctx, f, fmt.Sprint(f.OrgID))
+	})
+
+	huma.Register(api, op(huma.Operation{
+		OperationID: "verifyAuditEvents", Method: http.MethodGet, Path: "/api/v1/orgs/{org_id}/audit-events/verify",
+		Summary: "Verify the organization's audit log", Tags: []string{"audit"},
+		Description: "Walks the organization's hash chain of audit events and reports the first event that was changed, " +
+			"moved or deleted. Gaps left by the retention purge are not breaks. Reads every chained event: seconds on a large log.",
+	}, string(authz.AuditRead), false), func(ctx context.Context, in *OrgInput) (*AuditVerifyOutput, error) {
+		if _, err := h.require(ctx, authz.AuditRead, authz.Org(in.OrgID)); err != nil {
+			return nil, err
+		}
+		if h.o.AuditLog == nil {
+			return nil, huma.Error503ServiceUnavailable("the audit log is not available")
+		}
+		return h.auditVerify(ctx, in.OrgID, false)
 	})
 }
 

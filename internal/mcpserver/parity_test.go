@@ -97,6 +97,8 @@ var readExcluded = map[string]string{
 	"GET /api/v1/roles":                                       "IAM: role definitions",
 	"GET /api/v1/instance/audit-events":                       "instance administration",
 	"GET /api/v1/instance/audit-events/export":                "instance administration",
+	"GET /api/v1/instance/audit-events/verify":                "instance administration",
+	"GET /api/v1/orgs/{org_id}/audit-events/verify":           "audit log integrity check for people and operators (adnek audit verify); an agent reads the events with list_audit_events",
 	"GET /api/v1/instance/orgs":                               "instance administration",
 	"GET /api/v1/orgs/{org_id}":                               "organization settings and privacy policy (cross-site visitors)",
 	"GET /api/v1/orgs/{org_id}/data-export":                   "raw export settings with bucket credentials",

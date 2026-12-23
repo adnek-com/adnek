@@ -70,6 +70,15 @@ type ApiToken struct {
 	ClientJwks       []byte
 }
 
+type AuditChainHead struct {
+	OrgID     int32
+	Seq       int64
+	Hash      []byte
+	StartedAt time.Time
+	PurgedSeq int64
+	Purged    int64
+}
+
 type AuditEvent struct {
 	ID             int64
 	OccurredAt     time.Time
@@ -89,6 +98,9 @@ type AuditEvent struct {
 	UserAgent      pgtype.Text
 	RequestID      pgtype.Text
 	Details        []byte
+	Seq            pgtype.Int8
+	PrevHash       []byte
+	Hash           []byte
 }
 
 type AuthLink struct {

@@ -4744,6 +4744,26 @@ export const en = {
     'Put it into the server’s .env as {line} and never commit that file.',
   'IP addresses are shortened to their network after 30 days. Export CSV uses the same filters (up to 10,000 events).':
     'IP addresses are shortened to their network after 30 days. Export CSV uses the same filters (up to 10,000 events).',
+  'Instance-level events': 'Instance-level events',
+  'Integrity check failed: the event of {when} was changed after it was recorded.':
+    'Integrity check failed: the event of {when} was changed after it was recorded.',
+  'Integrity check failed: the event at chain position {seq} was changed after it was recorded.':
+    'Integrity check failed: the event at chain position {seq} was changed after it was recorded.',
+  'Integrity check failed: the event of {when} does not follow the event before it.':
+    'Integrity check failed: the event of {when} does not follow the event before it.',
+  'Integrity check failed: the event at chain position {seq} does not follow the event before it.':
+    'Integrity check failed: the event at chain position {seq} does not follow the event before it.',
+  'Integrity check failed: events before the event of {when} were deleted.':
+    'Integrity check failed: events before the event of {when} were deleted.',
+  'Integrity check failed: events before chain position {seq} were deleted.':
+    'Integrity check failed: events before chain position {seq} were deleted.',
+  'Integrity check failed: the newest events from chain position {seq} on were deleted.':
+    'Integrity check failed: the newest events from chain position {seq} on were deleted.',
+  'Show event {id}': 'Show event {id}',
+  'Event ID': 'Event ID',
+  'Couldn’t check the audit log’s integrity.': 'Couldn’t check the audit log’s integrity.',
+  'Integrity checked: {n} chained events, none changed or deleted.':
+    'Integrity checked: {n} chained events, none changed or deleted.',
   'A token never has more access than your role. Removing you from an organization revokes your tokens there.':
     'A token never has more access than your role. Removing you from an organization revokes your tokens there.',
   'Adds funnels, Web Vitals and errors. User IDs need consent.':

@@ -571,6 +571,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/instance/audit-events/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Verify the instance-wide audit log
+         * @description Instance admins only. Walks the hash chain of org_id's audit events, or without it the chain of the instance-level events, and reports the first break, as verifyAuditEvents. `adnek audit verify` checks every chain.
+         */
+        get: operations["verifyInstanceAuditEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/instance/orgs": {
         parameters: {
             query?: never;
@@ -1389,6 +1409,26 @@ export interface paths {
          * @description The same filters as listAuditEvents, newest first, at most 10,000 rows (X-adnek-Truncated: true when cut). Cells starting with = + - @, tab or CR are prefixed with ' so spreadsheets do not run them as formulas.
          */
         get: operations["exportAuditEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/audit-events/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Verify the organization's audit log
+         * @description Walks the organization's hash chain of audit events and reports the first event that was changed, moved or deleted. Gaps left by the retention purge are not breaks. Reads every chained event: seconds on a large log.
+         */
+        get: operations["verifyAuditEvents"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3889,6 +3929,32 @@ export interface components {
             /** @enum {string} */
             type: "user" | "service_account" | "staff" | "cli" | "system" | "anonymous";
         };
+        AuditChainBreak: {
+            /** @description The event as stored now, when it still exists */
+            event?: components["schemas"]["AuditEventInfo"];
+            /**
+             * Format: int64
+             * @description The event; absent when it is missing
+             */
+            event_id?: number;
+            /** Format: date-time */
+            occurred_at?: string;
+            /**
+             * Format: int32
+             * @description The chain's organization; absent for the instance-level chain
+             */
+            org_id?: number;
+            /**
+             * @description altered: the event was changed; unlinked: it does not follow the event before it; missing: events within retention before it were deleted; truncated: the newest events were deleted
+             * @enum {string}
+             */
+            reason: "altered" | "unlinked" | "missing" | "truncated";
+            /**
+             * Format: int64
+             * @description Position in the chain
+             */
+            seq: number;
+        };
         AuditEventInfo: {
             /** @description e.g. member.role_changed, token.created, authz.denied */
             action: string;
@@ -3924,6 +3990,24 @@ export interface components {
             events: components["schemas"]["AuditEventInfo"][];
             /** @description Pass as cursor for older events; absent on the last page */
             next_cursor?: string;
+        };
+        AuditVerifyOutputBody: {
+            /** @description The first event that does not verify */
+            break?: components["schemas"]["AuditChainBreak"];
+            /**
+             * Format: date-time
+             * @description When the chain was walked; a result is reused for up to 5 minutes
+             */
+            checked_at: string;
+            /**
+             * Format: int64
+             * @description Chained events checked; events from before the upgrade that introduced the chain are not chained
+             */
+            events: number;
+            /** @description Hex SHA-256 of the newest event. Kept elsewhere, it proves later that the log was not rewritten */
+            head?: string;
+            /** @description The chain is intact */
+            ok: boolean;
         };
         BotCount: {
             /** Format: int64 */
@@ -10143,6 +10227,38 @@ export interface operations {
             };
         };
     };
+    verifyInstanceAuditEvents: {
+        parameters: {
+            query?: {
+                /** @description This organization's chain. Default: the chain of the instance-level events */
+                org_id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditVerifyOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     listInstanceOrgs: {
         parameters: {
             query?: never;
@@ -12062,6 +12178,38 @@ export interface operations {
                 };
                 content: {
                     "text/csv": string;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    verifyAuditEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization id */
+                org_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditVerifyOutputBody"];
                 };
             };
             /** @description Error */
