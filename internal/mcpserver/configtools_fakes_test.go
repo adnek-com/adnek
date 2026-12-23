@@ -362,7 +362,6 @@ func (m *memConfig) AuditOrgs(context.Context) ([]audit.Org, error) { return nil
 func (m *memConfig) VerifyAuditChain(context.Context, uint32) (audit.ChainStatus, error) {
 	return audit.ChainStatus{}, nil
 }
-func (m *memConfig) AuditChainOrgs(context.Context) ([]uint32, error) { return nil, nil }
 
 // cfgExplore is the tools' ExploreStore over memConfig's saved reports.
 type cfgExplore struct {

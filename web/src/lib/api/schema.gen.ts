@@ -580,7 +580,7 @@ export interface paths {
         };
         /**
          * Verify the instance-wide audit log
-         * @description Instance admins only. Walks the hash chain of org_id's audit events, or without it every chain (each organization's and the instance-level one), and reports the first break, as verifyAuditEvents.
+         * @description Instance admins only. Walks the hash chain of org_id's audit events, or without it the chain of the instance-level events, and reports the first break, as verifyAuditEvents. `adnek audit verify` checks every chain.
          */
         get: operations["verifyInstanceAuditEvents"];
         put?: never;
@@ -3930,6 +3930,8 @@ export interface components {
             type: "user" | "service_account" | "staff" | "cli" | "system" | "anonymous";
         };
         AuditChainBreak: {
+            /** @description The event as stored now, when it still exists */
+            event?: components["schemas"]["AuditEventInfo"];
             /**
              * Format: int64
              * @description The event; absent when it is missing
@@ -3943,7 +3945,7 @@ export interface components {
              */
             org_id?: number;
             /**
-             * @description altered: the event was changed; unlinked: it does not follow the event before it; missing: events within retention were deleted; truncated: the newest events were deleted
+             * @description altered: the event was changed; unlinked: it does not follow the event before it; missing: events within retention before it were deleted; truncated: the newest events were deleted
              * @enum {string}
              */
             reason: "altered" | "unlinked" | "missing" | "truncated";
@@ -3993,18 +3995,18 @@ export interface components {
             /** @description The first event that does not verify */
             break?: components["schemas"]["AuditChainBreak"];
             /**
-             * Format: int64
-             * @description Hash chains checked (one per organization, one for instance-level events)
+             * Format: date-time
+             * @description When the chain was walked; a result is reused for up to 5 minutes
              */
-            chains: number;
+            checked_at: string;
             /**
              * Format: int64
              * @description Chained events checked; events from before the upgrade that introduced the chain are not chained
              */
             events: number;
-            /** @description Hex SHA-256 of the newest event (one chain only). Kept elsewhere, it proves later that the log was not rewritten */
+            /** @description Hex SHA-256 of the newest event. Kept elsewhere, it proves later that the log was not rewritten */
             head?: string;
-            /** @description Every checked chain is intact */
+            /** @description The chain is intact */
             ok: boolean;
         };
         BotCount: {
@@ -10228,7 +10230,7 @@ export interface operations {
     verifyInstanceAuditEvents: {
         parameters: {
             query?: {
-                /** @description Only this organization's chain. Default: every chain */
+                /** @description This organization's chain. Default: the chain of the instance-level events */
                 org_id?: number;
             };
             header?: never;

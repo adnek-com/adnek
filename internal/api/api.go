@@ -268,6 +268,7 @@ type handlers struct {
 	forgotEmail *iam.Limiter // reset and verification emails per address: 3 / hour
 	forgotIP    *iam.Limiter // ... per client IP: 20 / hour
 	resends     *iam.Limiter // invitation resends per invitation: 3 / hour (and they count as invitations)
+	chains      chainChecks  // audit hash-chain checks, cached per chain (audit.go)
 	self        http.Handler // the mux the API is registered on: approved MCP changes are dispatched into it (dispatch.go)
 }
 
