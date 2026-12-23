@@ -67,6 +67,7 @@ const SITE = {
   visitor_log_enabled: true,
   tracking_host: '',
   tracking_host_strict: false,
+  tracking_host_verified: false,
   kind: 'website',
   features: ['behavior', 'internal_search', 'insights'],
 }
@@ -269,6 +270,9 @@ describe('Site › Tracking & snippets › Tracking domain', () => {
   const setup = (host: string) => ({
     tracking_host: host,
     tracking_host_strict: false,
+    tracking_host_verified: true,
+    record_name: host ? `_adnek-challenge.${host}` : '',
+    record_value: host ? 'adnek-verification=tok' : '',
     admin_host: 'adnek.example.net',
     public_ips: ['203.0.113.10', '2001:db8::10'],
     snippet: '',
@@ -301,9 +305,14 @@ describe('Site › Tracking & snippets › Tracking domain', () => {
       expect.objectContaining({ body: { tracking_host: 'analytics.shop.example' } }),
     )
     qc.setQueryData(['tracking-setup', 1], setup('analytics.shop.example'))
+    // As if the TXT record was verified (the pending state has its own test below).
+    qc.setQueryData(['sites'], {
+      sites: [{ ...SITE, tracking_host: 'analytics.shop.example', tracking_host_verified: true }],
+    })
     qc.setQueryData(['site', 1], {
       ...SITE,
       tracking_host: 'analytics.shop.example',
+      tracking_host_verified: true,
       snippet:
         '<script defer src="https://analytics.shop.example/adnek.js" data-site="1"></script>',
     })
@@ -376,7 +385,11 @@ describe('Site › Tracking & snippets › Tracking domain', () => {
         : ok({ columns: [], rows: [] }),
     )
     const { qc } = renderAt('/settings/tracking')
-    const withHost = { ...SITE, tracking_host: 'analytics.shop.example' }
+    const withHost = {
+      ...SITE,
+      tracking_host: 'analytics.shop.example',
+      tracking_host_verified: true,
+    }
     qc.setQueryData(['sites'], { sites: [withHost] })
     qc.setQueryData(['site', 1], withHost)
     const user = userEvent.setup()
@@ -386,6 +399,38 @@ describe('Site › Tracking & snippets › Tracking domain', () => {
     expect(results).toHaveTextContent('HTTPS certificate: OK.')
     expect(results).toHaveTextContent(
       'Reaches this instance: Not OK. The host is not routed to adnek.',
+    )
+  })
+
+  it('shows a pending host’s TXT record, keeps the check off and verifies it', async () => {
+    http.POST.mockImplementation((path: string) =>
+      path === '/api/v1/sites/{id}/tracking-host/verify'
+        ? ok(setup('analytics.shop.example'))
+        : ok({ columns: [], rows: [] }),
+    )
+    const { qc } = renderAt('/settings/tracking')
+    const pending = { ...SITE, tracking_host: 'analytics.shop.example' }
+    qc.setQueryData(['sites'], { sites: [pending] })
+    qc.setQueryData(['site', 1], pending)
+    qc.setQueryData(['tracking-setup', 1], {
+      ...setup('analytics.shop.example'),
+      tracking_host_verified: false,
+    })
+    expect(await screen.findByText('Not verified yet')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        (_, el) =>
+          el?.tagName === 'CODE' &&
+          el.textContent ===
+            '_adnek-challenge.analytics.shop.example  TXT  "adnek-verification=tok"',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Check' })).toBeDisabled()
+    expect(screen.getByText(/send data to/)).toHaveTextContent('adnek.example.net')
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Verify' }))
+    expect(http.POST).toHaveBeenCalledWith(
+      '/api/v1/sites/{id}/tracking-host/verify',
+      expect.objectContaining({ params: { path: { id: 1 } } }),
     )
   })
 

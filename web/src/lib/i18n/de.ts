@@ -267,6 +267,20 @@ export const de: Catalog = {
   'Tracking domain {tracking_host} saved': 'Tracking-Domain {tracking_host} gespeichert',
   'Tracking domain removed': 'Tracking-Domain entfernt',
   'Create the DNS records below, then check.': 'Die DNS-Einträge unten anlegen, dann prüfen.',
+  'Add the TXT record below and verify it, then create the DNS records.':
+    'Den TXT-Eintrag unten anlegen und bestätigen, dann die DNS-Einträge anlegen.',
+  'Domain ownership': 'Inhaberschaft der Domain',
+  'Until {host} is verified, the snippet loads from {adminHost}. adnek also looks for the record in the background for 7 days.':
+    'Bis {host} bestätigt ist, lädt das Snippet von {adminHost}. adnek sucht den Eintrag außerdem 7 Tage lang im Hintergrund.',
+  'Verify ownership': 'Inhaberschaft bestätigen',
+  'Looks up the TXT record from the server.': 'Fragt den TXT-Eintrag vom Server aus ab.',
+  'Tracking domain {host} verified': 'Tracking-Domain {host} bestätigt',
+  'Verify the ownership of {host} first: until then it is not served.':
+    'Zuerst die Inhaberschaft von {host} bestätigen: bis dahin ist die Domain nicht aktiv.',
+  'Applies once {host} is verified; until then events arrive through {adminHost}.':
+    'Gilt, sobald {host} bestätigt ist; bis dahin kommen Ereignisse über {adminHost}.',
+  'Add its DNS TXT record and verify it; until then adnek.js loads from this adnek instance.':
+    'Den DNS-TXT-Eintrag anlegen und bestätigen; bis dahin lädt adnek.js von dieser adnek-Instanz.',
   'Tracking domain': 'Tracking-Domain',
   'A subdomain of {domain}’s own domain that points at this adnek instance. Browsers then load adnek.js from it and send events to it, so tracking stays first-party. Empty: {adminHost}.':
     'Eine Subdomain der Domain von {domain}, die auf diese adnek-Instanz zeigt. Browser laden adnek.js dann von dort und senden Ereignisse dorthin, das Tracking bleibt First-Party. Leer: {adminHost}.',

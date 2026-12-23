@@ -19,7 +19,11 @@ export const SDKS = [
  * repository, whose README has the quick start. Used by the first-event step, the App reports' empty
  * state and Settings › Tracking.
  */
-export function AppSetup({ site }: { site: Pick<Site, 'id' | 'tracking_host'> }) {
+export function AppSetup({
+  site,
+}: {
+  site: Pick<Site, 'id' | 'tracking_host' | 'tracking_host_verified'>
+}) {
   const s = flutterSetup(site.id, trackingOrigin(site))
   return (
     <div className="flex flex-col gap-3">

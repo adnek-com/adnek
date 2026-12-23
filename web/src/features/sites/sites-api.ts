@@ -228,3 +228,19 @@ export function useCheckTrackingHost(siteId: number) {
       ),
   })
 }
+
+/** POST /sites/{id}/tracking-host/verify: looks up the DNS TXT record; the site and its setup refetch. */
+export function useVerifyTrackingHost(siteId: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.POST('/api/v1/sites/{id}/tracking-host/verify', { params: { path: { id: siteId } } }),
+      ),
+    onSuccess: (setup) => {
+      qc.setQueryData(['tracking-setup', siteId], setup)
+      void qc.invalidateQueries({ queryKey: keys.site(siteId) })
+      void qc.invalidateQueries({ queryKey: keys.sites() })
+    },
+  })
+}

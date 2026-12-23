@@ -333,7 +333,7 @@ function KeyDialog({
 function KeyUsage({ site, keyText }: { site: Site; keyText: string }) {
   if (isAppSite(site)) return t('Use it as the key in your app SDK.')
   const origin = trackingOrigin(site)
-  const endpoint = site.tracking_host ? `${origin}/e` : `${origin}/api/event`
+  const endpoint = site.tracking_host_verified ? `${origin}/e` : `${origin}/api/event`
   return tr('Use it as {attr} in the snippet, or as the key in your app SDK.', {
     attr: <code className="font-mono break-all">{`data-api="${endpoint}?key=${keyText}"`}</code>,
   })

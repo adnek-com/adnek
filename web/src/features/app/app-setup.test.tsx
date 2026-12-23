@@ -7,7 +7,7 @@ describe('AppSetup', () => {
   it('links every SDK to its GitHub repository in a new tab', () => {
     render(
       <TooltipProvider>
-        <AppSetup site={{ id: 7, tracking_host: '' }} />
+        <AppSetup site={{ id: 7, tracking_host: '', tracking_host_verified: false }} />
       </TooltipProvider>,
     )
     const list = screen.getByRole('list', { name: 'SDKs on GitHub' })
