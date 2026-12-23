@@ -64,13 +64,17 @@ export const useRevokeSession = (done: () => void) =>
 export const useRevokeOtherSessions = () =>
   useWrite(iam.revokeOtherSessions, () => [keys.me('sessions')])
 
-export const useCreateMyToken = () => useWrite(iam.createMyToken, () => [keys.me('tokens')])
+// Your own tokens and connections are also rows of the org lists, and the other way round.
+export const useCreateMyToken = () =>
+  useWrite(iam.createMyToken, (org) => [keys.me('tokens'), keys.org(org, 'tokens')])
 export const useRevokeMyToken = (done: () => void) =>
-  useWrite(iam.revokeMyToken, () => [keys.me('tokens')], { done })
+  useWrite(iam.revokeMyToken, () => [keys.me('tokens'), keys.org()], { done })
 export const useRevokeMyOAuthGrant = (done: () => void) =>
-  useWrite(iam.revokeMyOAuthGrant, () => [keys.me('oauth-grants')], { done })
+  useWrite(iam.revokeMyOAuthGrant, () => [keys.me('oauth-grants'), keys.org()], { done })
 export const useSetMyOAuthGrantRestrictions = () =>
-  useWrite(iam.setMyOAuthGrantRestrictions, () => [keys.org()], { wait: false })
+  useWrite(iam.setMyOAuthGrantRestrictions, () => [keys.me('oauth-grants'), keys.org()], {
+    wait: false,
+  })
 
 /** Step-up confirmation: `confirm` is one of the reauthWith… calls. */
 export function useReauth() {
@@ -209,10 +213,11 @@ export const useSetWriteWithoutConfirmation = () =>
   useWrite(iam.setWriteWithoutConfirmation, (org) => [keys.org(org)])
 
 export const useRevokeOrgToken = (done: () => void) =>
-  useWrite(iam.revokeOrgToken, (org) => [keys.org(org, 'tokens')], { done })
+  useWrite(iam.revokeOrgToken, (org) => [keys.org(org, 'tokens'), keys.me('tokens')], { done })
 export const useRevokeOrgOAuthGrant = () =>
-  useWrite(iam.revokeOrgOAuthGrant, (org) => [keys.org(org)])
-export const useRevokeAllAIAccess = () => useWrite(iam.revokeAllAIAccess, (org) => [keys.org(org)])
+  useWrite(iam.revokeOrgOAuthGrant, (org) => [keys.org(org), keys.me('oauth-grants')])
+export const useRevokeAllAIAccess = () =>
+  useWrite(iam.revokeAllAIAccess, (org) => [keys.org(org), keys.me('oauth-grants')])
 
 export const useCreateEmbedProfile = () =>
   useWrite(iam.createEmbedProfile, (org) => [keys.org(org)], { wait: false })
